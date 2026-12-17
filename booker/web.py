@@ -388,6 +388,8 @@ def slip_job(params: SlipParams) -> dict:
 @app.post("/api/jobs/tickets")
 def tickets_job(params: TicketParams) -> dict:
     p = _plan(params.slip_params())
+    # Football falls back to total odds of 3 in service.plan; other sports have no default,
+    # so without this a non-football request would cut tickets with no common target.
     if p.spec.total_odds is None:
         raise HTTPException(400, "Set the total odds per ticket (e.g. 3) so every ticket aims at the same target.")
     return _start_job("tickets", lambda log: _tickets_payload(params, p, log))

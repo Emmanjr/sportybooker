@@ -11,7 +11,8 @@ import json
 import math
 import random
 import sys
-from datetime import date, datetime, timezone
+from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from .client import REGIONS, SportyBetClient, SportyBetError
@@ -77,105 +78,139 @@ def book_parlay_prob(picks: list[Candidate]) -> float:
     return math.prod((c.market_prob if c.market_prob is not None else c.probability) for c in picks) if picks else 0.0
 
 
+def ladder(stake: float, odds: float, p: float, days: int) -> list[dict]:
+    """Day-by-day bankroll if every day lands, and the chance of surviving to each rung."""
+    rows, bank = [], stake
+    for d in range(1, days + 1):
+        bank *= odds
+        rows.append({"day": d, "bankroll": bank, "survive": p ** d})
+    return rows
+
+
 def _print_ladder(stake: float, odds: float, p: float, days: int) -> None:
     print(f"\nLadder from {stake:,.0f} at {odds:.2f}x/day (model win chance {p:.0%} per day):")
     print(f"{'Day':>4}  {'Bankroll':>14}  {'Survive to here':>16}")
-    bank = stake
-    for d in range(1, days + 1):
-        bank *= odds
-        print(f"{d:>4}  {bank:>14,.0f}  {p ** d:>15.1%}")
+    for r in ladder(stake, odds, p, days):
+        print(f"{r['day']:>4}  {r['bankroll']:>14,.0f}  {r['survive']:>15.1%}")
+
+
+@dataclass
+class RolloverResult:
+    picks: list[Candidate]
+    pool_size: int
+    off_target: bool
+    result: dict
+    describe: str
+    notes: list[str] = field(default_factory=list)
+
+
+def run(args: argparse.Namespace, client: SportyBetClient, log=lambda _m: None) -> RolloverResult:
+    """Build the rollover slip. No printing; progress goes to `log`."""
+    from .service import day_window_ms, pick_day, pick_to_dict
+
+    lo, hi = (args.legs.split("-", 1) if "-" in args.legs else (args.legs, args.legs))
+    day = pick_day(args) or date.today()
+    window = None if args.hours else day_window_ms(day, args.time)
+    leagues = resolve_leagues(args.league, args.tier)
+    excludes = resolve_excludes(args.exclude)
+    spec = OddsSpec(
+        min_odds=args.min_odds,
+        max_odds=args.max_odds,
+        total_odds=args.odds,
+        tolerance=args.tolerance,
+        min_legs=int(lo),
+        max_legs=int(hi),
+        outcome_filter=args.outcome,
+        hours_ahead=args.hours,
+        window_ms=window,
+        leagues=tuple(leagues) if leagues else None,
+        include_srl=args.include_srl,
+        excludes=tuple(excludes) if excludes else None,
+        min_book_prob=args.min_book_prob,
+        strategy="rollover",
+    )
+    spec.validate()
+    if not (0 < args.min_prob < 1) or not (0 <= args.min_book_prob < 1):
+        raise ValueError("--min-prob and --min-book-prob must be between 0 and 1")
+
+    sport_id = resolve_sport(args.sport)
+    market_ids = resolve_markets(args.markets, sport_id)
+    if args.markets is None:
+        market_ids = [m for m in market_ids if m != "29"]
+
+    when = f"{day.isoformat()}{' ' + args.time if args.time else ''}" if window else f"next {args.hours:g}h"
+    describe = (f"Rollover for {when}: {args.sport} on sportybet.com/{args.region}"
+                f" | target {spec.total_odds:.2f} +/-{spec.tolerance:.0%} | legs {spec.min_legs}-{spec.max_legs}"
+                f" | pick odds {spec.min_odds:.2f}-{spec.max_odds:.2f} | min edge {args.min_edge:+.0%}"
+                f" | min prob {args.min_prob:.0%} (book {args.min_book_prob:.0%})"
+                + (f" | leagues: {args.league or ''}{' tier=' + args.tier if args.tier else ''}" if (args.league or args.tier) else "")
+                + (f" | exclude: {args.exclude}" if args.exclude else ""))
+    log(describe)
+
+    events = list(client.iter_upcoming_events(sport_id, market_ids, max_pages=args.max_pages))
+    cands = extract_candidates(events, spec)
+    n_matches = len({c.event_id for c in cands})
+    log(f"{len(events)} events scanned, {len(cands)} outcomes in range across {n_matches} matches")
+
+    if cands:
+        cache_dir = None if args.no_cache else Path(".booker_cache")
+        calib = None if args.no_calibration else load_calibration(cache_dir, model_group(sport_id))
+        cfg = EdgeConfig(form_games=args.form_games, model_weight=args.model_weight, calibration=calib)
+        stats = StatsClient(cache_dir=cache_dir)
+        if calib:
+            log(f"Applying saved calibration (a={calib[0]:.2f}, b={calib[1]:+.2f})")
+        log(f"Pulling form + head-to-head for {n_matches if args.max_matches <= 0 else min(args.max_matches, n_matches)} fixtures...")
+        cands, summary = rate_candidates(cands, stats, cfg, max_matches=None if args.max_matches <= 0 else args.max_matches)
+        log(f"Model rated {summary['rated']} fixtures ({summary['unrated']} without enough stats)")
+        cands = [c for c in cands
+                 if c.edge is not None and c.edge >= args.min_edge
+                 and c.win_prob >= args.min_prob
+                 and (c.market_prob if c.market_prob is not None else c.probability) >= args.min_book_prob]
+
+    pool = one_per_event(cands, "rollover", random.Random())
+    if args.prefer_early:
+        pool.sort(key=lambda c: c.start_ms)
+        picks = build_slip(pool, spec, score_fn=lambda c: -c.start_ms)
+    else:
+        picks = build_slip(pool, spec, score_fn=lambda c: math.log(c.win_prob))
+    qualify = (f"{len(pool)} matches qualify (edge >= {args.min_edge:+.0%}, blended prob >= {args.min_prob:.0%}, "
+               f"book prob >= {args.min_book_prob:.0%})")
+    log(qualify)
+
+    got = total_odds(picks)
+    off_target = bool(picks) and abs(got / spec.total_odds - 1) > spec.tolerance
+    p_model, p_book = parlay_prob(picks), book_parlay_prob(picks)
+
+    result = {
+        "date": day.isoformat(),
+        "sport": sport_id,
+        "region": args.region,
+        "legs": len(picks),
+        "totalOdds": round(got, 2) if picks else None,
+        "targetOdds": spec.total_odds,
+        "modelWinProb": p_model if picks else None,
+        "bookWinProb": p_book if picks else None,
+        "expectedReturn": (p_model * got - 1) if picks else None,
+        "avgEdge": (sum(c.edge for c in picks) / len(picks)) if picks else None,
+        "offTarget": off_target,
+        "selections": [pick_to_dict(c) for c in picks],
+        "ladder": ladder(args.stake, got, p_model, args.days) if (picks and args.stake) else None,
+        "booking": None,
+    }
+    out = RolloverResult(picks, len(pool), off_target, result, describe, [qualify])
+    return out
 
 
 def main(argv: list[str]) -> int:
-    from .cli import _day_window_ms, _pick_day, _pick_to_dict, _print_slip
+    from .cli import _print_slip
+    from .service import book
 
     args = build_parser().parse_args(argv)
     client = SportyBetClient(region=args.region)
+    log = (lambda *a: None) if args.json else (lambda *a: print(*a, file=sys.stderr))
     try:
-        lo, hi = (args.legs.split("-", 1) if "-" in args.legs else (args.legs, args.legs))
-        day = _pick_day(args) or date.today()
-        window = None if args.hours else _day_window_ms(day, args.time)
-        leagues = resolve_leagues(args.league, args.tier)
-        excludes = resolve_excludes(args.exclude)
-        spec = OddsSpec(
-            min_odds=args.min_odds,
-            max_odds=args.max_odds,
-            total_odds=args.odds,
-            tolerance=args.tolerance,
-            min_legs=int(lo),
-            max_legs=int(hi),
-            outcome_filter=args.outcome,
-            hours_ahead=args.hours,
-            window_ms=window,
-            leagues=tuple(leagues) if leagues else None,
-            include_srl=args.include_srl,
-            excludes=tuple(excludes) if excludes else None,
-            min_book_prob=args.min_book_prob,
-            strategy="rollover",
-        )
-        spec.validate()
-        if not (0 < args.min_prob < 1) or not (0 <= args.min_book_prob < 1):
-            raise ValueError("--min-prob and --min-book-prob must be between 0 and 1")
-
-        sport_id = resolve_sport(args.sport)
-        market_ids = resolve_markets(args.markets, sport_id)
-        if args.markets is None:
-            market_ids = [m for m in market_ids if m != "29"]
-        log = (lambda *a: None) if args.json else (lambda *a: print(*a, file=sys.stderr))
-
-        when = f"{day.isoformat()}{' ' + args.time if args.time else ''}" if window else f"next {args.hours:g}h"
-        log(f"Rollover for {when}: {args.sport} on sportybet.com/{args.region}"
-            f" | target {spec.total_odds:.2f} +/-{spec.tolerance:.0%} | legs {spec.min_legs}-{spec.max_legs}"
-            f" | pick odds {spec.min_odds:.2f}-{spec.max_odds:.2f} | min edge {args.min_edge:+.0%}"
-            f" | min prob {args.min_prob:.0%} (book {args.min_book_prob:.0%})"
-            + (f" | leagues: {args.league or ''}{' tier=' + args.tier if args.tier else ''}" if (args.league or args.tier) else "")
-            + (f" | exclude: {args.exclude}" if args.exclude else ""))
-
-        events = list(client.iter_upcoming_events(sport_id, market_ids, max_pages=args.max_pages))
-        cands = extract_candidates(events, spec)
-        n_matches = len({c.event_id for c in cands})
-        log(f"{len(events)} events scanned, {len(cands)} outcomes in range across {n_matches} matches")
-
-        if cands:
-            cache_dir = None if args.no_cache else Path(".booker_cache")
-            calib = None if args.no_calibration else load_calibration(cache_dir, model_group(sport_id))
-            cfg = EdgeConfig(form_games=args.form_games, model_weight=args.model_weight, calibration=calib)
-            stats = StatsClient(cache_dir=cache_dir)
-            if calib:
-                log(f"Applying saved calibration (a={calib[0]:.2f}, b={calib[1]:+.2f})")
-            log(f"Pulling form + head-to-head for {n_matches if args.max_matches <= 0 else min(args.max_matches, n_matches)} fixtures...")
-            cands, summary = rate_candidates(cands, stats, cfg, max_matches=None if args.max_matches <= 0 else args.max_matches)
-            log(f"Model rated {summary['rated']} fixtures ({summary['unrated']} without enough stats)")
-            cands = [c for c in cands
-                     if c.edge is not None and c.edge >= args.min_edge
-                     and c.win_prob >= args.min_prob
-                     and (c.market_prob if c.market_prob is not None else c.probability) >= args.min_book_prob]
-
-        pool = one_per_event(cands, "rollover", random.Random())
-        if args.prefer_early:
-            pool.sort(key=lambda c: c.start_ms)
-            picks = build_slip(pool, spec, score_fn=lambda c: -c.start_ms)
-        else:
-            picks = build_slip(pool, spec, score_fn=lambda c: math.log(c.win_prob))
-        log(f"{len(pool)} matches qualify (edge >= {args.min_edge:+.0%}, blended prob >= {args.min_prob:.0%}, "
-            f"book prob >= {args.min_book_prob:.0%})")
-
-        got = total_odds(picks)
-        off_target = bool(picks) and abs(got / spec.total_odds - 1) > spec.tolerance
-        p_model, p_book = parlay_prob(picks), book_parlay_prob(picks)
-
-        result = {
-            "date": day.isoformat(),
-            "sport": sport_id,
-            "legs": len(picks),
-            "totalOdds": round(got, 2) if picks else None,
-            "modelWinProb": p_model if picks else None,
-            "bookWinProb": p_book if picks else None,
-            "expectedReturn": (p_model * got - 1) if picks else None,
-            "offTarget": off_target,
-            "selections": [_pick_to_dict(c) for c in picks],
-            "booking": None,
-        }
+        res = run(args, client, log=log)
+        picks, result, off_target = res.picks, res.result, res.off_target
 
         if not picks:
             if args.json:
@@ -184,18 +219,15 @@ def main(argv: list[str]) -> int:
                 print("No qualifying picks. Loosen --min-edge / --min-prob, widen the odds range, or drop --league.")
             return 2
 
+        got, p_model, p_book = total_odds(picks), result["modelWinProb"], result["bookWinProb"]
         if off_target:
-            log(f"Warning: closest achievable total was {got:.2f}, outside +/-{spec.tolerance:.0%} of {spec.total_odds:.2f}.")
+            log(f"Warning: closest achievable total was {got:.2f}, outside +/-{args.tolerance:.0%} of {args.odds:.2f}.")
 
         if args.book and not (off_target and not args.force):
-            booking = client.book([c.to_selection() for c in picks])
-            result["booking"] = {
-                "shareCode": booking.share_code,
-                "shareUrl": booking.share_url,
-                "deadline": datetime.fromtimestamp(booking.deadline_ms / 1000, tz=timezone.utc).isoformat()
-                if booking.deadline_ms else None,
-                "raw": booking.raw,
-            }
+            result["booking"] = book(client, [c.to_selection() for c in picks])
+            from . import history
+
+            history.record(result, kind="rollover", stake=args.stake)
 
         if args.json:
             print(json.dumps(result, indent=2))

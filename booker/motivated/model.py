@@ -1,13 +1,22 @@
-"""Rate Win/Draw (1X/X2) and Handicap picks using team form, head-to-head, and league table motivation."""
+"""Price Win/Draw (1X/X2) and handicap picks with the shared Poisson goal model, shifted by league-table
+motivation, and blend with the bookmaker's de-vigged probability.
+
+Edge is the same as in booker.edge: blended_prob * odds - 1, the expected profit per unit staked at the
+price actually offered. SportyBet's 7-9% margin on these markets is a real cost, so it counts against
+the pick; a positive edge needs the model to disagree with the bookmaker by more than that margin.
+"""
 
 from __future__ import annotations
 
 import json
-import math
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable, Iterable
 
+from ..edge import FOOTBALL_SPORTS, GoalModel, _clamp, fit_goal_model, market_probability  # noqa: F401
+from ..edge import EdgeConfig as _BaseConfig
+from ..selector import Candidate
+from ..stats import StatsClient, sr_numeric_id
+from .markets import parse_asian_handicap, parse_euro_handicap
 from .motivation import (
     LeagueTable,
     TeamMotivation,
@@ -15,39 +24,16 @@ from .motivation import (
     parse_season_tables,
     select_table_for_fixture,
 )
-from .selector import Candidate, parse_asian_handicap, parse_euro_handicap
-from .stats import MatchResult, StatsClient, TeamStats, sr_numeric_id
 
-FOOTBALL_SPORTS = {"sr:sport:1", "sr:sport:137", "sr:sport:29"}
 CALIBRATION_FILE = "motivated_calibration.json"
 
 
 @dataclass(frozen=True)
-class EdgeConfig:
-    form_games: int = 10
+class EdgeConfig(_BaseConfig):
+    """booker's model config with this mode's defaults: a bit more model weight, motivation on."""
+
     model_weight: float = 0.45
-    home_advantage: float = 1.10
-    decay: float = 0.85
-    h2h_weight: float = 0.20
-    motivation_boost: float = 0.12  # xG multiplier shift per unit of motivation gap (mot_home - mot_away)
-    min_matches: int = 4
-    min_table_games: int = 2
-    max_goals: int = 10
-    calibration: tuple[float, float] | None = None
-
-    def validate(self) -> None:
-        if not (0 <= self.model_weight <= 1):
-            raise ValueError("--model-weight must be between 0 and 1")
-        if self.form_games < 3:
-            raise ValueError("--form-games must be at least 3")
-
-    def calibrate(self, p: float) -> float:
-        if self.calibration is None:
-            return p
-        a, b = self.calibration
-        p = _clamp(p, 1e-6, 1 - 1e-6)
-        z = a * math.log(p / (1 - p)) + b
-        return 1 / (1 + math.exp(-z))
+    motivation_boost: float = 0.12
 
 
 def load_calibration(cache_dir: Path | None, group: str = "football") -> tuple[float, float] | None:
@@ -62,128 +48,6 @@ def load_calibration(cache_dir: Path | None, group: str = "football") -> tuple[f
         return (float(entry["a"]), float(entry["b"])) if entry else None
     except (ValueError, KeyError, TypeError, OSError):
         return None
-
-
-def _weighted_mean(matches: Iterable[MatchResult], fn: Callable[[MatchResult], float], decay: float) -> float | None:
-    num = den = 0.0
-    w = 1.0
-    for m in matches:
-        num += fn(m) * w
-        den += w
-        w *= decay
-    return num / den if den else None
-
-
-def _clamp(x: float, lo: float, hi: float) -> float:
-    return max(lo, min(hi, x))
-
-
-def _pois(k: int, lam: float) -> float:
-    return math.exp(-lam) * lam**k / math.factorial(k)
-
-
-@dataclass(frozen=True)
-class GoalModel:
-    lam_home: float
-    lam_away: float
-    max_goals: int = 10
-
-    def matrix(self) -> list[list[float]]:
-        ph = [_pois(i, self.lam_home) for i in range(self.max_goals + 1)]
-        pa = [_pois(j, self.lam_away) for j in range(self.max_goals + 1)]
-        return [[ph[i] * pa[j] for j in range(self.max_goals + 1)] for i in range(self.max_goals + 1)]
-
-    def outcomes(self) -> dict[str, float]:
-        m = self.matrix()
-        n = self.max_goals + 1
-        home = sum(m[i][j] for i in range(n) for j in range(n) if i > j)
-        draw = sum(m[i][i] for i in range(n))
-        away = sum(m[i][j] for i in range(n) for j in range(n) if i < j)
-        total = home + draw + away
-        return {
-            "home": home / total,
-            "draw": draw / total,
-            "away": away / total,
-        }
-
-    def double_chance(self, side: str) -> float:
-        """Win or Draw probability for 'home' (1X) or 'away' (X2)."""
-        o = self.outcomes()
-        return (o["home"] + o["draw"]) if side == "home" else (o["draw"] + o["away"])
-
-    def euro_handicap(self, side: str, home_hcp: int, away_hcp: int) -> float:
-        """3-Way European Handicap win probability after adding `home_hcp` to Home and `away_hcp` to Away."""
-        m = self.matrix()
-        n = self.max_goals + 1
-        total = sum(m[i][j] for i in range(n) for j in range(n))
-        if total <= 0:
-            return 0.5
-        if side == "home":
-            won = sum(m[i][j] for i in range(n) for j in range(n) if (i + home_hcp) > (j + away_hcp))
-        else:
-            won = sum(m[i][j] for i in range(n) for j in range(n) if (j + away_hcp) > (i + home_hcp))
-        return won / total
-
-    def _asian_single_line(self, side: str, team_hcp: float) -> float:
-        """Win probability for a half-goal or whole-goal Asian Handicap line (whole-goal pushes excluded)."""
-        m = self.matrix()
-        n = self.max_goals + 1
-        won = lost = 0.0
-        for i in range(n):
-            for j in range(n):
-                diff = (i - j + team_hcp) if side == "home" else (j - i + team_hcp)
-                if diff > 1e-9:
-                    won += m[i][j]
-                elif diff < -1e-9:
-                    lost += m[i][j]
-        z = won + lost
-        return won / z if z > 0 else 0.5
-
-    def asian_handicap(self, side: str, team_hcp: float) -> float:
-        """Asian Handicap win probability for `side` given `team_hcp` (supports .0, .25, .5, .75 lines)."""
-        rem = abs(team_hcp) % 1.0
-        if abs(rem - 0.25) < 1e-6 or abs(rem - 0.75) < 1e-6:
-            return 0.5 * (
-                self._asian_single_line(side, team_hcp - 0.25)
-                + self._asian_single_line(side, team_hcp + 0.25)
-            )
-        return self._asian_single_line(side, team_hcp)
-
-
-def fit_goal_model(
-    home: TeamStats,
-    away: TeamStats,
-    cfg: EdgeConfig,
-    mot_home: TeamMotivation | None = None,
-    mot_away: TeamMotivation | None = None,
-) -> GoalModel | None:
-    """Fit Poisson expected goals from recent form, head-to-head, and table motivation disparity."""
-    if len(home.recent) < cfg.min_matches or len(away.recent) < cfg.min_matches:
-        return None
-    gf_h = _weighted_mean(home.recent, lambda m: m.goals_for(home.uid), cfg.decay)
-    ga_h = _weighted_mean(home.recent, lambda m: m.goals_against(home.uid), cfg.decay)
-    gf_a = _weighted_mean(away.recent, lambda m: m.goals_for(away.uid), cfg.decay)
-    ga_a = _weighted_mean(away.recent, lambda m: m.goals_against(away.uid), cfg.decay)
-    if None in (gf_h, ga_h, gf_a, ga_a):
-        return None
-
-    lam_h = ((gf_h + ga_a) / 2) * cfg.home_advantage
-    lam_a = ((gf_a + ga_h) / 2) / cfg.home_advantage
-
-    if len(home.h2h) >= 3:
-        h2h_h = _weighted_mean(home.h2h, lambda m: m.goals_for(home.uid), cfg.decay)
-        h2h_a = _weighted_mean(home.h2h, lambda m: m.goals_for(away.uid), cfg.decay)
-        if h2h_h is not None and h2h_a is not None:
-            lam_h = (1 - cfg.h2h_weight) * lam_h + cfg.h2h_weight * h2h_h
-            lam_a = (1 - cfg.h2h_weight) * lam_a + cfg.h2h_weight * h2h_a
-
-    # Apply table motivation adjustment when standings data is available
-    if mot_home is not None and mot_away is not None and cfg.motivation_boost > 0:
-        delta = mot_home.score - mot_away.score
-        lam_h *= 1.0 + cfg.motivation_boost * delta
-        lam_a *= 1.0 - cfg.motivation_boost * delta
-
-    return GoalModel(_clamp(lam_h, 0.15, 5.0), _clamp(lam_a, 0.15, 5.0), cfg.max_goals)
 
 
 def outcome_prob(c: Candidate, model: GoalModel) -> float | None:
@@ -201,13 +65,6 @@ def outcome_prob(c: Candidate, model: GoalModel) -> float | None:
             return None
         return model.asian_handicap(c.side, team_hcp)
     return None
-
-
-def market_probability(c: Candidate) -> float:
-    p = c.probability
-    if 0 < p < 1 and p * c.odds <= 1.05:
-        return p
-    return 1.0 / c.odds
 
 
 def rate_candidates(
@@ -307,9 +164,8 @@ def rate_candidates(
 
             p_model = cfg.calibrate(p_model)
             blended = w * p_model + (1 - w) * p_mkt
-            # Compare blended win probability to the bookmaker's de-vigged baseline probability p_mkt
-            # so SportyBet's 7-9% handicap/DC overround doesn't artificially penalize the (1 - w) * p_mkt prior.
-            edge = (blended / p_mkt - 1.0) if p_mkt > 0 else (blended * c.odds - 1.0)
+            # Expected profit at the offered odds (the bookmaker's margin is part of the price you pay).
+            edge = blended * c.odds - 1.0
             out.append(replace(
                 c,
                 market_prob=p_mkt,

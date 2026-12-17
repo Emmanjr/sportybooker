@@ -15,10 +15,13 @@ import math
 import re
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import TYPE_CHECKING, Callable, Iterable
 
 from .selector import Candidate
 from .stats import MatchResult, StatsClient, TeamStats, sr_numeric_id
+
+if TYPE_CHECKING:
+    from .motivated.motivation import TeamMotivation
 
 FOOTBALL_SPORTS = {"sr:sport:1", "sr:sport:137", "sr:sport:29"}  # football, eSoccer, futsal
 
@@ -32,6 +35,9 @@ class EdgeConfig:
     h2h_weight: float = 0.20  # how much head-to-head history nudges expected goals / win rate
     min_matches: int = 4  # below this many recent games a team is considered unrated
     max_goals: int = 10
+    # League-table motivation (booker.motivated): xG shift per unit of motivation gap. 0 = off.
+    motivation_boost: float = 0.0
+    min_table_games: int = 2  # league games played before table motivation fully applies
     # Platt-scaling (a, b) fitted by `booker backtest`: p' = sigmoid(a * logit(p) + b). None = raw model.
     calibration: tuple[float, float] | None = None
 
@@ -134,8 +140,55 @@ class GoalModel:
         z = over + under
         return (over / z, under / z) if z else (0.5, 0.5)
 
+    def double_chance(self, side: str) -> float:
+        """Win-or-draw probability for 'home' (1X) or 'away' (X2)."""
+        o = self.outcomes()
+        return (o["home"] + o["draw"]) if side == "home" else (o["draw"] + o["away"])
 
-def fit_goal_model(home: TeamStats, away: TeamStats, cfg: EdgeConfig) -> GoalModel | None:
+    def euro_handicap(self, side: str, home_hcp: int, away_hcp: int) -> float:
+        """3-way European handicap: P(`side` wins after adding home_hcp / away_hcp goals)."""
+        m = self.matrix()
+        n = self.max_goals + 1
+        total = sum(m[i][j] for i in range(n) for j in range(n))
+        if total <= 0:
+            return 0.5
+        if side == "home":
+            won = sum(m[i][j] for i in range(n) for j in range(n) if (i + home_hcp) > (j + away_hcp))
+        else:
+            won = sum(m[i][j] for i in range(n) for j in range(n) if (j + away_hcp) > (i + home_hcp))
+        return won / total
+
+    def _asian_single_line(self, side: str, team_hcp: float) -> float:
+        """Half- or whole-goal Asian handicap win probability; a whole-goal push is excluded."""
+        m = self.matrix()
+        n = self.max_goals + 1
+        won = lost = 0.0
+        for i in range(n):
+            for j in range(n):
+                diff = (i - j + team_hcp) if side == "home" else (j - i + team_hcp)
+                if diff > 1e-9:
+                    won += m[i][j]
+                elif diff < -1e-9:
+                    lost += m[i][j]
+        z = won + lost
+        return won / z if z > 0 else 0.5
+
+    def asian_handicap(self, side: str, team_hcp: float) -> float:
+        """Asian handicap win probability for `side` (.0 / .25 / .5 / .75 lines; quarter lines split)."""
+        rem = abs(team_hcp) % 1.0
+        if abs(rem - 0.25) < 1e-6 or abs(rem - 0.75) < 1e-6:
+            return 0.5 * (self._asian_single_line(side, team_hcp - 0.25) + self._asian_single_line(side, team_hcp + 0.25))
+        return self._asian_single_line(side, team_hcp)
+
+
+def fit_goal_model(
+    home: TeamStats,
+    away: TeamStats,
+    cfg: EdgeConfig,
+    mot_home: TeamMotivation | None = None,
+    mot_away: TeamMotivation | None = None,
+) -> GoalModel | None:
+    """Poisson expected goals from recent form and head-to-head, optionally shifted by table motivation."""
     if len(home.recent) < cfg.min_matches or len(away.recent) < cfg.min_matches:
         return None
     gf_h = _weighted_mean(home.recent, lambda m: m.goals_for(home.uid), cfg.decay)
@@ -154,6 +207,11 @@ def fit_goal_model(home: TeamStats, away: TeamStats, cfg: EdgeConfig) -> GoalMod
         if h2h_h is not None and h2h_a is not None:
             lam_h = (1 - cfg.h2h_weight) * lam_h + cfg.h2h_weight * h2h_h
             lam_a = (1 - cfg.h2h_weight) * lam_a + cfg.h2h_weight * h2h_a
+
+    if mot_home is not None and mot_away is not None and cfg.motivation_boost > 0:
+        delta = mot_home.score - mot_away.score
+        lam_h *= 1.0 + cfg.motivation_boost * delta
+        lam_a *= 1.0 - cfg.motivation_boost * delta
 
     return GoalModel(_clamp(lam_h, 0.15, 5.0), _clamp(lam_a, 0.15, 5.0), cfg.max_goals)
 

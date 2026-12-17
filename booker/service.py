@@ -1,0 +1,508 @@
+"""Slip-building pipeline with no printing: shared by the CLI (`booker.cli`) and the web UI (`booker.web`).
+
+Every step returns data. Progress messages go to an optional `log` callback, and warnings / notes are
+collected on the result so each front end can show them its own way.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import random
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from .client import Booking, Selection, SportyBetClient
+from .edge import EdgeConfig, load_calibration, model_group, rate_candidates
+from .selector import (
+    Candidate,
+    OddsSpec,
+    build_slip,
+    event_in_window,
+    event_league,
+    extract_candidates,
+    league_matches,
+    one_per_event,
+    total_odds,
+)
+from .sports import resolve_excludes, resolve_leagues, resolve_markets, resolve_sport
+from .stats import StatsClient
+
+# Real football only. eSoccer/futsal share the Poisson pricer but are too noisy for stats-first defaults.
+STATS_FIRST_SPORTS = {"sr:sport:1"}
+# --leg 1.20 keeps picks at that price, not 1.80s: allow this much room above the asked price.
+LEG_HEADROOM = 0.20
+MAX_AUTO_LEGS = 16
+CACHE_DIR = Path(".booker_cache")
+
+Log = Callable[[str], None]
+
+
+def _noop(_msg: str) -> None:
+    pass
+
+
+# --------------------------------------------------------------------------- argument resolution
+
+
+def configure_pick_mode(args: argparse.Namespace, sport_id: str) -> bool:
+    """Apply football stats-first defaults. Returns whether the edge model will run.
+
+    Football is no longer an odds-range filler: unless the user explicitly asks for
+    `--strategy safest` or `random`, every pick must be rated and clear edge / probability gates.
+    Other sports keep the old safest-by-price default.
+    """
+    stats_first = sport_id in STATS_FIRST_SPORTS and args.strategy not in ("safest", "random")
+    if stats_first:
+        if args.strategy is None:
+            args.strategy = "rollover"
+        if args.min_edge is None:
+            args.min_edge = 0.02
+        if args.min_prob is None:
+            args.min_prob = 0.55
+        if args.min_book_prob is None:
+            args.min_book_prob = 0.50
+        if args.exclude is None:
+            args.exclude = "default"
+        if args.tier is None and not args.league:
+            args.tier = "top"
+        if args.parlay is None and args.total_odds is None:
+            args.parlay = 3.0
+    elif args.strategy is None:
+        args.strategy = "safest"
+
+    use_edge = bool(args.edge or args.min_edge is not None or args.strategy in ("edge", "rollover"))
+    if use_edge and args.strategy == "safest":
+        args.strategy = "edge"
+    return use_edge
+
+
+def stats_first_markets(market_ids: list[str], sport_id: str, markets_arg: str | None, use_edge: bool) -> list[str]:
+    """Drop BTTS unless the user asked for it: the football backtest prices GG/NG worse than the base rate."""
+    if markets_arg is None and use_edge and sport_id in STATS_FIRST_SPORTS:
+        return [m for m in market_ids if m != "29"]
+    return market_ids
+
+
+def auto_legs(min_odds: float, max_odds: float, total: float, tolerance: float) -> str:
+    """Leg range that can actually hit `total` given the per-pick odds band."""
+    lo_band = total * (1 - tolerance)
+    hi_band = total * (1 + tolerance)
+    n_min = max(1, math.ceil(math.log(lo_band) / math.log(max_odds)))
+    n_max = max(n_min, math.floor(math.log(hi_band) / math.log(min_odds)))
+    n_max = min(MAX_AUTO_LEGS, n_max)
+    avg = math.exp(0.5 * (math.log(min_odds) + math.log(max_odds)))
+    need = max(n_min, min(n_max, math.ceil(math.log(total) / math.log(avg))))
+    lo = max(n_min, need - 2)
+    hi = min(n_max, max(need + 1, lo))
+    if lo > hi:
+        lo, hi = n_min, max(n_min, n_max)
+    return f"{lo}-{hi}"
+
+
+def apply_odds_shortcuts(args: argparse.Namespace) -> None:
+    """Fill min/max/total/legs from `--leg` and `--parlay` so the long flags are optional."""
+    if args.parlay is not None and args.total_odds is not None and args.parlay != args.total_odds:
+        raise ValueError("pass --parlay or --total-odds, not both")
+    if args.parlay is not None:
+        args.total_odds = args.parlay
+
+    if args.leg is not None:
+        if args.leg <= 1.0:
+            raise ValueError("--leg must be > 1.0")
+        if args.min_odds is None:
+            args.min_odds = args.leg
+        if args.max_odds is None:
+            args.max_odds = max(args.min_odds + 0.01, args.leg * (1 + LEG_HEADROOM))
+
+    if args.min_odds is None:
+        args.min_odds = 1.20
+    if args.max_odds is None:
+        args.max_odds = 2.00
+
+    if args.legs is None:
+        if args.total_odds is not None:
+            args.legs = auto_legs(args.min_odds, args.max_odds, args.total_odds, args.tolerance)
+        else:
+            args.legs = "1-8"
+
+
+def parse_legs(value: str) -> tuple[int, int]:
+    """'5' -> (5, 5); '3-6' -> (3, 6)."""
+    if "-" in value:
+        lo, hi = value.split("-", 1)
+        return int(lo), int(hi)
+    n = int(value)
+    return n, n
+
+
+def parse_time_range(spec: str) -> tuple[time, time]:
+    """'12:00-23:59' -> (time(12, 0), time(23, 59)); '18:00' alone means from 18:00 to end of day.
+
+    An end at or before the start (e.g. '23:00-02:00') runs past midnight into the next day.
+    """
+    lo, _, hi = spec.partition("-")
+    start = time.fromisoformat(lo.strip())
+    end = time.fromisoformat(hi.strip()) if hi.strip() else time(23, 59, 59)
+    if end == start:
+        raise ValueError(f"--time range {spec!r} is empty; give an end time after the start")
+    return start, end
+
+
+def day_window_ms(day: date, time_range: str | None = None) -> tuple[int, int]:
+    """[start, end) of `day` in local time as epoch ms; `time_range` ('HH:MM-HH:MM') narrows it."""
+    if time_range:
+        t0, t1 = parse_time_range(time_range)
+        end_day = day + timedelta(days=1) if t1 < t0 else day
+        start = datetime.combine(day, t0).astimezone()
+        end = datetime.combine(end_day, t1).astimezone() + timedelta(seconds=1)
+    else:
+        start = datetime.combine(day, datetime.min.time()).astimezone()
+        end = datetime.combine(day + timedelta(days=1), datetime.min.time()).astimezone()
+    return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
+
+
+def pick_day(args: argparse.Namespace) -> date | None:
+    """Which local calendar day the user asked for, or None for a rolling --hours window."""
+    if args.date:
+        return date.fromisoformat(args.date)
+    if getattr(args, "tomorrow", False):
+        return date.today() + timedelta(days=1)
+    if getattr(args, "today", False) or args.time:
+        return date.today()
+    return None
+
+
+def fmt_time(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).astimezone().strftime("%a %d %b %H:%M")
+
+
+def pick_to_dict(c: Candidate) -> dict:
+    return {
+        "eventId": c.event_id,
+        "fixture": c.fixture,
+        "tournament": c.tournament,
+        "country": c.category,
+        "league": c.league_label,
+        "startTime": datetime.fromtimestamp(c.start_ms / 1000, tz=timezone.utc).isoformat(),
+        "marketId": c.market_id,
+        "market": c.market_label,
+        "specifier": c.specifier,
+        "outcomeId": c.outcome_id,
+        "pick": c.outcome_desc,
+        "odds": c.odds,
+        "bookProb": c.market_prob,
+        "modelProb": c.model_prob,
+        "edge": c.edge,
+        "formHome": c.form_home or None,
+        "formAway": c.form_away or None,
+        "sportId": c.sport_id or None,
+        "homeId": c.home_id or None,  # sr:competitor ids, used to settle the pick later
+        "awayId": c.away_id or None,
+    }
+
+
+def booking_to_dict(booking: Booking) -> dict:
+    return {
+        "shareCode": booking.share_code,
+        "shareUrl": booking.share_url,
+        "deadline": datetime.fromtimestamp(booking.deadline_ms / 1000, tz=timezone.utc).isoformat()
+        if booking.deadline_ms else None,
+        "unavailable": len((booking.raw or {}).get("unavailableOutcomes") or []),
+        "raw": booking.raw,
+    }
+
+
+# --------------------------------------------------------------------------- pipeline
+
+
+@dataclass
+class Plan:
+    """Resolved settings for one run, derived from CLI-style args."""
+
+    args: argparse.Namespace
+    sport_id: str
+    use_edge: bool
+    spec: OddsSpec
+    day: date | None
+    window: tuple[int, int] | None
+    market_ids: list[str]
+
+    def describe(self) -> str:
+        a, spec = self.args, self.spec
+        return (
+            f"Scanning {a.sport} ({self.sport_id}) on sportybet.com/{a.region} | markets {','.join(self.market_ids)} "
+            f"| odds {spec.min_odds:.2f}-{spec.max_odds:.2f}"
+            + (f" | target {spec.total_odds:.2f} +/-{spec.tolerance:.0%}" if spec.total_odds else "")
+            + (f" | kick-offs on {self.day.isoformat()}" + (f" {a.time}" if a.time else "") if self.window and self.day else "")
+            + (f" | leagues: {a.league or ''}{' tier=' + a.tier if a.tier else ''}" if (a.league or a.tier) else "")
+            + (f" | exclude: {a.exclude}" if a.exclude else "")
+            + (f" | book prob >= {a.min_book_prob:.0%}" if a.min_book_prob is not None else "")
+            + (f" | min edge {a.min_edge:+.0%}" if a.min_edge is not None else "")
+            + (f" | min model prob {a.min_prob:.0%}" if a.min_prob is not None else "")
+        )
+
+
+def plan(args: argparse.Namespace) -> Plan:
+    """Resolve sport, defaults and odds shortcuts into an OddsSpec. Mutates `args` with the filled-in defaults."""
+    sport_id = resolve_sport(args.sport)
+    use_edge = configure_pick_mode(args, sport_id)
+    apply_odds_shortcuts(args)
+
+    day = pick_day(args)
+    window = day_window_ms(day, args.time) if day else None
+
+    min_legs, max_legs = parse_legs(args.legs)
+    leagues = resolve_leagues(args.league, args.tier)
+    excludes = resolve_excludes(args.exclude)
+    spec = OddsSpec(
+        min_odds=args.min_odds,
+        max_odds=args.max_odds,
+        total_odds=args.total_odds,
+        tolerance=args.tolerance,
+        min_legs=min_legs,
+        max_legs=max_legs,
+        outcome_filter=args.outcome,
+        hours_ahead=None if args.hours <= 0 else args.hours,
+        window_ms=window,
+        leagues=tuple(leagues) if leagues else None,
+        include_srl=args.include_srl,
+        excludes=tuple(excludes) if excludes else None,
+        min_book_prob=args.min_book_prob,
+        strategy=args.strategy,
+    )
+    spec.validate()
+    if args.min_prob is not None and not (0 <= args.min_prob < 1):
+        raise ValueError("--min-prob must be between 0 and 1")
+
+    market_ids = stats_first_markets(resolve_markets(args.markets, sport_id), sport_id, args.markets, use_edge)
+    return Plan(args, sport_id, use_edge, spec, day, window, market_ids)
+
+
+def list_leagues(p: Plan, client: SportyBetClient) -> list[dict]:
+    """Leagues with events in the plan's time window, busiest first."""
+    now_ms = int(datetime.now(tz=timezone.utc).timestamp() * 1000)
+    counts: dict[tuple[str, str], int] = {}
+    for ev in client.iter_upcoming_events(p.sport_id, p.market_ids[:1], max_pages=p.args.max_pages):
+        if event_in_window(ev, p.spec, now_ms):
+            key = event_league(ev)
+            if league_matches(*key, p.spec.leagues, p.spec.include_srl):
+                counts[key] = counts.get(key, 0) + 1
+    return [
+        {"country": cat, "tournament": tour, "events": n}
+        for (cat, tour), n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
+
+
+@dataclass
+class SlipResult:
+    plan: Plan
+    events_scanned: int
+    candidates: int
+    pool: list[Candidate]
+    picks: list[Candidate]
+    off_target: bool
+    model_summary: dict | None = None
+    calibration: tuple[float, float] | None = None
+    notes: list[str] = field(default_factory=list)  # informational, shown on stderr by the CLI
+    warnings: list[str] = field(default_factory=list)  # things the user should act on
+
+    @property
+    def total(self) -> float:
+        return total_odds(self.picks) if self.picks else 0.0
+
+    @property
+    def model_win_prob(self) -> float | None:
+        return math.prod(c.win_prob for c in self.picks) if self.picks else None
+
+    @property
+    def book_win_prob(self) -> float | None:
+        if not self.picks:
+            return None
+        return math.prod((c.market_prob if c.market_prob is not None else c.probability) for c in self.picks)
+
+    def to_dict(self) -> dict[str, Any]:
+        picks, p_model = self.picks, self.model_win_prob
+        return {
+            "sport": self.plan.sport_id,
+            "region": self.plan.args.region,
+            "legs": len(picks),
+            "totalOdds": round(self.total, 2) if picks else None,
+            "targetOdds": self.plan.spec.total_odds,
+            "offTarget": self.off_target,
+            "avgEdge": (sum(c.edge for c in picks if c.edge is not None) / len(picks))
+            if self.plan.use_edge and picks and all(c.edge is not None for c in picks) else None,
+            "modelWinProb": p_model,
+            "bookWinProb": self.book_win_prob,
+            "expectedReturn": (p_model * self.total - 1) if p_model is not None else None,
+            "selections": [pick_to_dict(c) for c in picks],
+            "booking": None,
+        }
+
+
+def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
+    """Fetch events, rate them with the stats model when enabled, and assemble the slip."""
+    args, spec = p.args, p.spec
+    events = list(client.iter_upcoming_events(p.sport_id, p.market_ids, max_pages=args.max_pages))
+    cands = extract_candidates(events, spec)
+    n_cands = len(cands)
+    n_matches = len({c.event_id for c in cands})
+    log(f"{len(events)} events scanned, {n_cands} outcomes in range across {n_matches} matches")
+
+    summary = calib = None
+    if p.use_edge and cands:
+        cache_dir = None if args.no_cache else CACHE_DIR
+        calib = None if args.no_calibration else load_calibration(cache_dir, model_group(p.sport_id))
+        cfg = EdgeConfig(form_games=args.form_games, model_weight=args.model_weight, calibration=calib)
+        stats = StatsClient(cache_dir=cache_dir)
+        if calib:
+            log(f"Applying saved calibration (a={calib[0]:.2f}, b={calib[1]:+.2f}) from 'booker backtest --save'")
+        max_matches = None if args.max_matches <= 0 else args.max_matches
+        log(f"Pulling form + head-to-head for {min(max_matches or n_matches, n_matches)} fixtures...")
+        cands, summary = rate_candidates(cands, stats, cfg, max_matches=max_matches)
+        log(f"Model rated {summary['rated']} fixtures ({summary['unrated']} without enough stats)")
+        if not args.allow_unrated:
+            cands = [c for c in cands if c.edge is not None]
+        if args.min_edge is not None:
+            cands = [c for c in cands if c.edge is not None and c.edge >= args.min_edge]
+        if args.min_prob is not None:
+            cands = [c for c in cands if c.win_prob >= args.min_prob]
+
+    rng = random.Random(args.seed)
+    pool = one_per_event(cands, spec.strategy, rng)
+    if args.prefer_early:
+        pool.sort(key=lambda c: c.start_ms)
+    picks = build_slip(pool, spec, score_fn=slip_score_fn(p))
+
+    result = SlipResult(p, len(events), n_cands, pool, picks, False, summary, calib)
+
+    note = f"{len(pool)} matches left in the pool after filters"
+    if spec.total_odds is not None and pool:
+        mean_log = sum(math.log(c.odds) for c in pool) / len(pool)
+        note += (f"; at ~{math.exp(mean_log):.2f} avg odds you need "
+                 f"~{math.ceil(math.log(spec.total_odds) / mean_log)} legs for {spec.total_odds:g}x")
+    result.notes.append(note)
+    result.notes.extend(_skipped_early_notes(events, pool, picks, p.window, args))
+
+    if picks and spec.total_odds is not None:
+        got = result.total
+        result.off_target = abs(got / spec.total_odds - 1) > spec.tolerance
+        if result.off_target:
+            short = got < spec.total_odds
+            fix = ("The pool is too small to multiply that high: widen the time window "
+                   "(--hours / --today), lower --min-edge, or drop the target."
+                   if short and len(pool) <= spec.max_legs else
+                   "Widen the odds range, legs, tolerance, or --max-matches.")
+            result.warnings.append(f"Closest achievable total was {got:.2f}, outside +/-{spec.tolerance:.0%} of "
+                                   f"{spec.total_odds:.2f}. {fix}")
+
+    p_model = result.model_win_prob
+    if picks and p_model is not None and p_model < 0.25:
+        result.warnings.append("This slip is a long shot, not a safe parlay. "
+                               "For slips that actually land, keep the parlay target at 2-3 (not 8-10).")
+    return result
+
+
+def slip_score_fn(p: Plan) -> Callable[[Candidate], float]:
+    """What `build_slip` maximises inside the odds band for this plan's strategy."""
+    if p.args.prefer_early:
+        return lambda c: -c.start_ms / 3.6e6  # hours, so the ticket generator's reuse penalty still bites
+    if p.spec.strategy == "rollover":
+        return lambda c: math.log(max(c.win_prob, 1e-9))
+    return lambda c: c.score
+
+
+def build_tickets(p: Plan, client: SportyBetClient, count: int, max_uses: int = 1, log: Log = _noop) -> dict:
+    """Scan once, then cut `count` different tickets from the pool (see booker.tickets).
+
+    Returns the page/CLI payload; `_picks` holds each ticket's Candidates for booking and is not JSON.
+    """
+    from .tickets import generate
+    from .tickets import off_target as is_off
+
+    res = build(p, client, log=log)
+    groups = generate(res.pool, p.spec, count, max_uses=max_uses, score_fn=slip_score_fn(p))
+    log(f"Generated {len(groups)} ticket(s) from {len(res.pool)} matches")
+    tickets = []
+    for i, picks in enumerate(groups, 1):
+        t = SlipResult(p, res.events_scanned, res.candidates, res.pool, picks, is_off(picks, p.spec)).to_dict()
+        t["number"] = i
+        tickets.append(t)
+
+    warnings = [w for w in res.warnings if not w.startswith("Closest achievable")]
+    if len(groups) < count:
+        used = len({c.event_id for g in groups for c in g})
+        warnings.append(
+            f"Only {len(groups)} of {count} tickets could be built: {len(res.pool)} matches qualified and "
+            f"{used} are already on tickets. Allow a match on more tickets (max uses), widen the time "
+            f"window or odds range, or lower the legs per ticket."
+        )
+    missed = [t["number"] for t in tickets if t["offTarget"]]
+    if missed and p.spec.total_odds is not None:
+        warnings.append(f"Ticket(s) {', '.join(map(str, missed))} missed {p.spec.total_odds:g}x by more than "
+                        f"{p.spec.tolerance:.0%}; the pool ran short of matches at the right odds.")
+    return {
+        "tickets": tickets,
+        "_picks": groups,
+        "requested": count,
+        "maxUses": max_uses,
+        "poolSize": len(res.pool),
+        "eventsScanned": res.events_scanned,
+        "targetOdds": p.spec.total_odds,
+        "useEdge": p.use_edge,
+        "region": p.args.region,
+        "notes": res.notes,
+        "warnings": warnings,
+    }
+
+
+def book(client: SportyBetClient, selections: list[Selection]) -> dict:
+    """Create a SportyBet booking code for these selections. No login, no stake."""
+    return booking_to_dict(client.book(selections))
+
+
+def _skipped_early_notes(events, pool, picks, window, args) -> list[str]:
+    """If the window starts at 1am but the slip is all 8pm games, say why the early slate was dropped."""
+    if not window:
+        return []
+    out: list[str] = []
+    earliest, horizon = window
+    early_cut = earliest + 4 * 3600 * 1000
+    now_ms = int(datetime.now(tz=timezone.utc).timestamp() * 1000)
+    early_events = []
+    for ev in events:
+        start = int(ev.get("estimateStartTime") or 0)
+        if ev.get("status") not in (0, None) or start <= now_ms:
+            continue
+        if earliest <= start < min(early_cut, horizon):
+            early_events.append(ev)
+    if not early_events:
+        return out
+    pool_ids = {c.event_id for c in pool}
+    dropped = [ev for ev in early_events if ev.get("eventId") not in pool_ids]
+    if dropped:
+        names = ", ".join(
+            f"{ev.get('homeTeamName', '?')} vs {ev.get('awayTeamName', '?')}" for ev in dropped[:4]
+        )
+        extra = f" (+{len(dropped) - 4} more)" if len(dropped) > 4 else ""
+        why = []
+        if getattr(args, "min_edge", None) is not None:
+            why.append("--min-edge")
+        if getattr(args, "min_book_prob", None) is not None:
+            why.append("--min-book-prob")
+        if getattr(args, "exclude", None):
+            why.append("--exclude")
+        why.append("odds range")
+        out.append(f"{len(dropped)} kick-off(s) in the first hours of the window didn't make the pool "
+                   f"({', '.join(why)}): {names}{extra}.")
+        if getattr(args, "min_edge", None) is not None:
+            out.append("Drop --min-edge (or use --min-edge 0) to keep those early games even if the model disagrees.")
+    if picks and not getattr(args, "prefer_early", False):
+        first = min(c.start_ms for c in picks)
+        if first >= early_cut:
+            out.append(f"Window starts {fmt_time(earliest)} but the slip's earliest pick is {fmt_time(first)}. "
+                       f"The builder ranked later games higher on edge. Pass --prefer-early to fill from the "
+                       f"early slate first.")
+    return out

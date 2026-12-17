@@ -95,7 +95,7 @@ LEAGUE_ALIASES: dict[str, list[str]] = {
     "fa cup": ["england fa cup"],
     "laliga": ["spain laliga"],
     "la liga": ["spain laliga"],
-    "segunda": ["spain laliga 2", "spain segunda"],
+    "segunda": ["spain laliga 2", "spain segunda", "spain laliga hypermotion"],
     "seriea": ["italy serie a"],
     "serie a": ["italy serie a"],
     "serieb": ["italy serie b"],

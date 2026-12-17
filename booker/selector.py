@@ -6,9 +6,15 @@ import math
 import random
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Iterable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 from .client import Selection
+
+if TYPE_CHECKING:
+    from .motivated.motivation import TeamMotivation
+
+# (market_id, outcome_id, outcome_desc) -> backed side ('home' / 'away'), or None to drop the outcome.
+Classifier = Callable[[str, str, str], "str | None"]
 
 
 @dataclass(frozen=True)
@@ -35,15 +41,63 @@ class Candidate:
     edge: float | None = None  # blended_prob * odds - 1
     form_home: str = ""
     form_away: str = ""
+    # Filled in by booker.motivated (league-table motivation mode); neutral defaults everywhere else
+    side: str = "home"  # side the pick backs, for Win/Draw and handicap markets
+    tournament_id: str = ""  # sr:tournament:... / sr:simple_tournament:...
+    blended_prob: float | None = None
+    mot_home: TeamMotivation | None = None
+    mot_away: TeamMotivation | None = None
+    table_name: str = ""
+
+    @property
+    def backed_team(self) -> str:
+        return self.home if self.side == "home" else self.away
+
+    @property
+    def backed_motivation(self) -> TeamMotivation | None:
+        return self.mot_home if self.side == "home" else self.mot_away
+
+    @property
+    def opp_motivation(self) -> TeamMotivation | None:
+        return self.mot_away if self.side == "home" else self.mot_home
+
+    @property
+    def motivation_score(self) -> float:
+        bm = self.backed_motivation
+        return bm.score if bm is not None else 0.0
+
+    @property
+    def motivation_gap(self) -> float:
+        bm, om = self.backed_motivation, self.opp_motivation
+        if bm is None or om is None:
+            return 0.0
+        return round(bm.score - om.score, 3)
+
+    @property
+    def motivation_zone(self) -> str:
+        bm = self.backed_motivation
+        return bm.zone if bm is not None else "unknown"
+
+    @property
+    def motivation_summary(self) -> str:
+        bm, om = self.backed_motivation, self.opp_motivation
+        if bm is None and om is None:
+            return "-"
+        tag = "H" if self.side == "home" else "A"
+        return f"[{tag}] {bm.label if bm else '?'} vs {om.label if om else '?'}"
 
     @property
     def score(self) -> float:
-        """Ranking key: edge when rated, otherwise a small nudge from bookmaker probability."""
-        return self.edge if self.edge is not None else (self.probability - 1.0)
+        """Ranking key: edge when rated (plus a motivation nudge in motivation mode), else bookmaker probability."""
+        if self.edge is not None:
+            return self.edge + 0.04 * self.motivation_score + 0.02 * max(0.0, self.motivation_gap)
+        return self.probability - 1.0
 
     @property
     def win_prob(self) -> float:
         """Best available estimate of this pick winning: blended model/market when rated, else bookmaker."""
+        if self.blended_prob is not None:
+            return self.blended_prob
         if self.edge is not None:
             return (self.edge + 1.0) / self.odds
         return self.market_prob if self.market_prob is not None else self.probability
@@ -84,7 +138,7 @@ class OddsSpec:
     include_srl: bool = False  # keep Simulated Reality League (computer-generated) fixtures
     excludes: tuple[str, ...] | None = None  # reject fixtures whose competition or team names contain any of these
     min_book_prob: float | None = None  # reject outcomes the bookmaker rates below this probability
-    strategy: str = "safest"  # safest | edge | random
+    strategy: str = "safest"  # safest | edge | rollover | motivation | random
 
     def validate(self) -> None:
         if self.min_odds < 1.0:
@@ -97,8 +151,8 @@ class OddsSpec:
             raise ValueError("--tolerance must be between 0 and 1 (e.g. 0.1 for 10%)")
         if self.min_legs < 1 or self.max_legs < self.min_legs:
             raise ValueError("--legs range is invalid")
-        if self.strategy not in ("safest", "edge", "rollover", "random"):
-            raise ValueError("--strategy must be 'safest', 'edge', 'rollover' or 'random'")
+        if self.strategy not in ("safest", "edge", "rollover", "motivation", "random"):
+            raise ValueError("--strategy must be 'safest', 'edge', 'rollover', 'motivation' or 'random'")
         if self.total_odds is not None and self.max_odds != float("inf"):
             lo_band, hi_band = self.total_odds * (1 - self.tolerance), self.total_odds * (1 + self.tolerance)
             reach_hi = self.max_odds ** self.max_legs
@@ -124,6 +178,15 @@ def event_league(ev: dict[str, Any]) -> tuple[str, str]:
     category = sport.get("category") or {}
     tournament = ev.get("tournamentName") or (category.get("tournament") or {}).get("name") or ""
     return str(category.get("name") or ""), str(tournament)
+
+
+def event_tournament_id(ev: dict[str, Any]) -> str:
+    """SportyBet's tournament id for an event ('sr:tournament:17'), used to look up the league table."""
+    if ev.get("tournamentId"):
+        return str(ev["tournamentId"])
+    sport = ev.get("sport") or {}
+    category = sport.get("category") or {}
+    return str((category.get("tournament") or {}).get("id") or "")
 
 
 def is_simulated(category: str, tournament: str) -> bool:
@@ -156,8 +219,17 @@ def event_in_window(ev: dict[str, Any], spec: OddsSpec, now_ms: int) -> bool:
     return True
 
 
-def extract_candidates(events: Iterable[dict[str, Any]], spec: OddsSpec, now_ms: int | None = None) -> list[Candidate]:
-    """Flatten events -> active outcomes whose odds fall inside the spec's per-pick range."""
+def extract_candidates(
+    events: Iterable[dict[str, Any]],
+    spec: OddsSpec,
+    now_ms: int | None = None,
+    classify: Classifier | None = None,
+) -> list[Candidate]:
+    """Flatten events -> active outcomes whose odds fall inside the spec's per-pick range.
+
+    `classify` restricts the outcomes (booker.motivated passes one that keeps only Win/Draw and handicap
+    picks and says which side each backs); with it, --outcome text also matches the line ('+1.5').
+    """
     now_ms = now_ms or int(time.time() * 1000)
     needle = spec.outcome_filter.lower() if spec.outcome_filter else None
     out: list[Candidate] = []
@@ -174,12 +246,20 @@ def extract_candidates(events: Iterable[dict[str, Any]], spec: OddsSpec, now_ms:
                 continue
         start = int(ev.get("estimateStartTime") or 0)
         sport = ev.get("sport") or {}
+        tour_id = event_tournament_id(ev)
         for m in ev.get("markets") or []:
             if m.get("status") not in (0, None) or m.get("banned"):
                 continue
+            mid = str(m.get("id"))
+            specifier = str(m.get("specifier") or "")
             for o in m.get("outcomes") or []:
                 if o.get("isActive") != 1:
                     continue
+                side = "home"
+                if classify is not None:
+                    side = classify(mid, str(o.get("id") or ""), str(o.get("desc") or ""))
+                    if side is None:
+                        continue
                 try:
                     odds = float(o["odds"])
                 except (KeyError, TypeError, ValueError):
@@ -187,7 +267,7 @@ def extract_candidates(events: Iterable[dict[str, Any]], spec: OddsSpec, now_ms:
                 if not (spec.min_odds <= odds <= spec.max_odds):
                     continue
                 desc = str(o.get("desc") or "")
-                if needle and needle not in desc.lower():
+                if needle and needle not in desc.lower() and not (classify and needle in specifier.lower()):
                     continue
                 try:
                     prob = float(o.get("probability") or 0)
@@ -203,9 +283,9 @@ def extract_candidates(events: Iterable[dict[str, Any]], spec: OddsSpec, now_ms:
                         tournament=tournament,
                         start_ms=start,
                         category=category,
-                        market_id=str(m.get("id")),
+                        market_id=mid,
                         market_name=str(m.get("name") or m.get("desc") or m.get("id")),
-                        specifier=str(m.get("specifier") or ""),
+                        specifier=specifier,
                         outcome_id=str(o.get("id")),
                         outcome_desc=desc,
                         odds=odds,
@@ -213,38 +293,71 @@ def extract_candidates(events: Iterable[dict[str, Any]], spec: OddsSpec, now_ms:
                         sport_id=str(sport.get("id") or ""),
                         home_id=str(ev.get("homeTeamId") or ""),
                         away_id=str(ev.get("awayTeamId") or ""),
+                        side=side,
+                        tournament_id=tour_id,
                     )
                 )
     return out
 
 
-def one_per_event(cands: list[Candidate], strategy: str, rng: random.Random) -> list[Candidate]:
+# Motivation terms are 0 outside motivation mode, so these keys reduce to plain probability / edge ordering.
+def _pick_for_group(group: list[Candidate], strategy: str, rng: random.Random) -> Candidate:
+    if strategy == "random":
+        return rng.choice(group)
+    if strategy == "motivation":
+        return max(group, key=lambda c: (c.motivation_score, c.motivation_gap, c.win_prob, c.score))
+    if strategy == "edge":
+        return max(group, key=lambda c: (c.score, c.motivation_score, c.probability))
+    if strategy == "rollover":
+        return max(group, key=lambda c: (c.win_prob + 0.05 * c.motivation_score, c.score))
+    return max(group, key=lambda c: (c.probability, c.motivation_score, -c.odds))
+
+
+def _sort_chosen(chosen: list[Candidate], strategy: str, rng: random.Random) -> None:
+    if strategy == "random":
+        rng.shuffle(chosen)
+    elif strategy == "motivation":
+        chosen.sort(key=lambda c: (-c.motivation_score, -c.motivation_gap, -c.win_prob, c.start_ms))
+    elif strategy == "edge":
+        chosen.sort(key=lambda c: (-c.score, -c.motivation_score, -c.probability, c.start_ms))
+    elif strategy == "rollover":
+        chosen.sort(key=lambda c: (-(c.win_prob + 0.05 * c.motivation_score), -c.score, c.start_ms))
+    else:
+        chosen.sort(key=lambda c: (-c.probability, -c.motivation_score, c.start_ms))
+
+
+def one_per_event(
+    cands: list[Candidate],
+    strategy: str,
+    rng: random.Random,
+    spec: OddsSpec | None = None,
+) -> list[Candidate]:
     """A slip can't hold two picks on the same match, so keep the best pick per event.
 
     strategy: 'safest' (highest bookmaker probability), 'edge' (highest model edge),
-    'rollover' (highest blended win probability), or 'random'.
+    'rollover' (highest blended win probability), 'motivation' (most table urgency), or 'random'.
+
+    With `spec` (motivation mode), if each match offers several lines (+2.5 at 1.19, +1.5 at 1.35,
+    1X at 1.50...) and the safest line on every match can't multiply up to `spec.total_odds`, the
+    choice shifts toward the per-leg odds needed to reach the target.
     """
     by_event: dict[str, list[Candidate]] = {}
     for c in cands:
         by_event.setdefault(c.event_id, []).append(c)
-    chosen: list[Candidate] = []
-    for group in by_event.values():
-        if strategy == "random":
-            chosen.append(rng.choice(group))
-        elif strategy == "edge":
-            chosen.append(max(group, key=lambda c: (c.score, c.probability)))
-        elif strategy == "rollover":
-            chosen.append(max(group, key=lambda c: (c.win_prob, c.score)))
-        else:
-            chosen.append(max(group, key=lambda c: (c.probability, -c.odds)))
-    if strategy == "random":
-        rng.shuffle(chosen)
-    elif strategy == "edge":
-        chosen.sort(key=lambda c: (-c.score, -c.probability, c.start_ms))
-    elif strategy == "rollover":
-        chosen.sort(key=lambda c: (-c.win_prob, -c.score, c.start_ms))
-    else:
-        chosen.sort(key=lambda c: (-c.probability, c.start_ms))
+    chosen = [_pick_for_group(group, strategy, rng) for group in by_event.values()]
+    _sort_chosen(chosen, strategy, rng)
+
+    if spec is not None and spec.total_odds is not None and chosen and strategy != "random":
+        lo_band = spec.total_odds * (1.0 - spec.tolerance)
+        usable = min(len(chosen), spec.max_legs)
+        top_reach = math.prod(sorted((c.odds for c in chosen), reverse=True)[:usable])
+        if top_reach < lo_band and usable > 0:
+            req_log = math.log(spec.total_odds) / usable
+            chosen = [
+                max(group, key=lambda c: -abs(math.log(c.odds) - req_log) + 0.35 * c.win_prob + 0.25 * c.score)
+                for group in by_event.values()
+            ]
+            _sort_chosen(chosen, strategy, rng)
     return chosen
 
 

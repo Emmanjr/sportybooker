@@ -1,0 +1,261 @@
+"""What actually happened to your picks: hit rate vs what the model expected, and profit, broken down by
+market, league, odds band and edge band. Built from the settled slips in `booker.history`.
+
+Leg-level numbers use a flat 1-unit stake on every pick, so they work even when you never entered stakes,
+and the same pick booked on two slips counts once. A row is marked `significant` only when its gap from
+the model is bigger than about two standard errors; below that it is most likely noise.
+
+`python -m booker performance [--json]`
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import sys
+from pathlib import Path
+from typing import Callable
+
+from . import history
+from .history import HALF_LOST, HALF_WON, LOST, VOID, WON
+
+SETTLED_LEG = (WON, LOST, VOID, HALF_WON, HALF_LOST)
+MIN_ROWS_FOR_INSIGHT = 20  # don't call a market "winning" or "losing" on fewer settled picks than this
+
+ODDS_BANDS = [(1.0, 1.30), (1.30, 1.50), (1.50, 1.80), (1.80, 2.20), (2.20, 3.00), (3.00, math.inf)]
+EDGE_BANDS = [(-math.inf, 0.0), (0.0, 0.02), (0.02, 0.05), (0.05, 0.10), (0.10, math.inf)]
+
+
+def _band(x: float, bands: list[tuple[float, float]], fmt: Callable[[float, float], str]) -> tuple[int, str]:
+    for i, (lo, hi) in enumerate(bands):
+        if lo <= x < hi:
+            return i, fmt(lo, hi)
+    return len(bands), "other"
+
+
+def _odds_label(lo: float, hi: float) -> str:
+    return f"{lo:.2f}+" if hi == math.inf else f"{lo:.2f}-{hi:.2f}"
+
+
+def _edge_label(lo: float, hi: float) -> str:
+    if lo == -math.inf:
+        return "negative"
+    if hi == math.inf:
+        return f"+{lo:.0%} or more"
+    return f"+{lo:.0%} to +{hi:.0%}"
+
+
+def market_family(market: str | None) -> str:
+    """'Over/Under (2.5)' -> 'Over/Under', so every line of a market is grouped together."""
+    return re.sub(r"\s*\([^)]*\)\s*$", "", market or "").strip() or "Unknown"
+
+
+def _legs(path: Path | None) -> list[dict]:
+    """Settled legs, one per distinct pick (event + market + line + outcome)."""
+    with history._db(path) as con:
+        rows = [dict(r) for r in con.execute(
+            "SELECT l.*, s.kind FROM legs l JOIN slips s ON s.id = l.slip_id "
+            f"WHERE l.result IN ({','.join('?' * len(SETTLED_LEG))}) ORDER BY l.start_ms, l.id", SETTLED_LEG)]
+    seen: set[tuple] = set()
+    out = []
+    for r in rows:
+        key = (r["event_id"], r["market_id"], r["specifier"] or "", r["outcome_id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        r["units"] = (history.leg_factor(r["result"], r["odds"] or 1.0) or 0.0) - 1.0  # flat 1-unit profit
+        r["expected"] = r["model_prob"] if r["model_prob"] is not None else r["book_prob"]
+        out.append(r)
+    return out
+
+
+def _row(key: str, legs: list[dict], order: int = 0) -> dict:
+    """One table row: hit rate vs expected, flat-stake ROI. Voids count toward profit but not hit rate."""
+    decided = [l for l in legs if l["result"] != VOID]
+    won = sum(1 for l in decided if l["result"] in (WON, HALF_WON))  # same counting as history.summary
+    with_exp = [l for l in decided if l["expected"] is not None]
+    hit = won / len(decided) if decided else None
+    exp = sum(l["expected"] for l in with_exp) / len(with_exp) if with_exp else None
+    units = sum(l["units"] for l in legs)
+    se = math.sqrt(exp * (1 - exp) / len(decided)) if decided and exp is not None and 0 < exp < 1 else None
+    diff = (hit - exp) if hit is not None and exp is not None else None
+    return {
+        "key": key,
+        "order": order,
+        "n": len(legs),
+        "won": won,
+        "hitRate": hit,
+        "expected": exp,
+        "diff": diff,
+        "significant": bool(diff is not None and se and abs(diff) > 2 * se),
+        "avgOdds": sum(l["odds"] or 0 for l in legs) / len(legs) if legs else None,
+        "units": units,
+        "roi": units / len(legs) if legs else None,
+    }
+
+
+def _group(legs: list[dict], key: Callable[[dict], tuple[int, str] | str], by_order: bool = False) -> list[dict]:
+    groups: dict[str, list[dict]] = {}
+    orders: dict[str, int] = {}
+    for l in legs:
+        k = key(l)
+        order, label = k if isinstance(k, tuple) else (0, k)
+        groups.setdefault(label, []).append(l)
+        orders[label] = order
+    rows = [_row(label, ls, orders[label]) for label, ls in groups.items()]
+    rows.sort(key=(lambda r: r["order"]) if by_order else (lambda r: (-r["n"], r["key"])))
+    return rows
+
+
+def _slip_rows(path: Path | None) -> tuple[list[dict], list[dict]]:
+    with history._db(path) as con:
+        slips = [dict(r) for r in con.execute(
+            "SELECT * FROM slips WHERE status IN ('won','lost') ORDER BY COALESCE(settled_ms, created_ms), id")]
+    by_kind: dict[str, list[dict]] = {}
+    for s in slips:
+        by_kind.setdefault(s["kind"], []).append(s)
+    rows = []
+    for kind, ss in sorted(by_kind.items(), key=lambda kv: -len(kv[1])):
+        won = sum(1 for s in ss if s["status"] == WON)
+        exp = [s["model_prob"] for s in ss if s["model_prob"] is not None]
+        units = sum((s["payout_factor"] or 0.0) - 1.0 for s in ss)
+        staked = [s for s in ss if s["stake"]]
+        rows.append({
+            "key": kind, "n": len(ss), "won": won, "hitRate": won / len(ss),
+            "expected": sum(exp) / len(exp) if exp else None,
+            "avgOdds": sum(s["total_odds"] or 0 for s in ss) / len(ss),
+            "units": units, "roi": units / len(ss),
+            "staked": sum(s["stake"] for s in staked),
+            "profit": sum(s["stake"] * ((s["payout_factor"] or 0.0) - 1.0) for s in staked),
+        })
+    return rows, slips
+
+
+def _timeline(legs: list[dict], slips: list[dict]) -> dict:
+    """Cumulative flat-stake profit (units), in settlement order: picks by kick-off, slips by settle time."""
+    out: dict[str, list[dict]] = {"legs": [], "slips": []}
+    acc = 0.0
+    for l in legs:
+        acc += l["units"]
+        out["legs"].append({"t": l["start_ms"], "units": round(acc, 4)})
+    acc = 0.0
+    for s in slips:
+        acc += (s["payout_factor"] or 0.0) - 1.0
+        out["slips"].append({"t": s["settled_ms"] or s["created_ms"], "units": round(acc, 4)})
+    return out
+
+
+def _insights(overall: dict, markets: list[dict], leagues: list[dict], edges: list[dict]) -> list[dict]:
+    """Plain-language takeaways, only where the sample is big enough to mean something."""
+    out: list[dict] = []
+    n = overall["n"]
+    if n < 50:
+        out.append({"tone": "note", "text": f"Only {n} settled pick(s) so far. Differences under about "
+                    f"{2 * math.sqrt(0.25 / max(n, 1)):.0%} are within normal luck; keep booking and check back."})
+    if overall["diff"] is not None and n >= MIN_ROWS_FOR_INSIGHT:
+        if overall["significant"]:
+            word = "better" if overall["diff"] > 0 else "worse"
+            out.append({"tone": "good" if overall["diff"] > 0 else "bad",
+                        "text": f"Picks are landing {abs(overall['diff']):.0%} {word} than the model expected "
+                                f"({overall['hitRate']:.0%} vs {overall['expected']:.0%})."})
+        else:
+            out.append({"tone": "note", "text": f"Picks land about as often as the model said "
+                        f"({overall['hitRate']:.0%} vs {overall['expected']:.0%}), so its probabilities look honest."})
+    for label, rows in (("market", markets), ("league", leagues)):
+        for r in rows:
+            if r["n"] < MIN_ROWS_FOR_INSIGHT or r["roi"] is None:
+                continue
+            if r["roi"] <= -0.05 and (r["diff"] or 0) < 0:
+                out.append({"tone": "bad", "text": f"{r['key']} ({label}) is losing: {r['n']} picks, won "
+                            f"{r['hitRate']:.0%} vs {r['expected']:.0%} expected, {r['roi']:+.0%} per pick. "
+                            f"Consider excluding it."})
+            elif r["roi"] >= 0.05 and (r["diff"] or 0) >= 0:
+                out.append({"tone": "good", "text": f"{r['key']} ({label}) is paying: {r['n']} picks, "
+                            f"{r['roi']:+.0%} per pick."})
+    pos = [r for r in edges if r["key"] != "negative" and r["n"] >= MIN_ROWS_FOR_INSIGHT]
+    if len(pos) >= 2 and pos[-1]["roi"] is not None and pos[0]["roi"] is not None:
+        if pos[-1]["roi"] > pos[0]["roi"]:
+            out.append({"tone": "good", "text": "Higher-edge picks are returning more than low-edge ones, "
+                        "which is what you'd expect if the edge is real."})
+        else:
+            out.append({"tone": "warn", "text": "Higher-edge picks are not returning more than low-edge ones yet; "
+                        "the edge number may be overstated. Try a higher --min-edge or run a backtest."})
+    return out
+
+
+def report(path: Path | None = None) -> dict:
+    legs = _legs(path)
+    overall = _row("All picks", legs)
+    markets = _group(legs, lambda l: market_family(l["market"]))
+    leagues = _group(legs, lambda l: l["league"] or "Unknown")
+    odds = _group(legs, lambda l: _band(l["odds"] or 1.0, ODDS_BANDS, _odds_label), by_order=True)
+    edges = _group(legs, lambda l: (99, "not rated") if l["edge"] is None
+                   else _band(l["edge"], EDGE_BANDS, _edge_label), by_order=True)
+    calib_legs = [l for l in legs if l["model_prob"] is not None and l["result"] != VOID]
+    calibration = _group(calib_legs, lambda l: (min(int(l["model_prob"] * 10), 9),
+                                                f"{min(int(l['model_prob'] * 10), 9) * 10}-"
+                                                f"{min(int(l['model_prob'] * 10), 9) * 10 + 10}%"), by_order=True)
+    slip_kinds, slips = _slip_rows(path)
+    return {
+        "overall": overall,
+        "slips": {"n": len(slips), "won": sum(1 for s in slips if s["status"] == WON),
+                  "units": sum((s["payout_factor"] or 0.0) - 1.0 for s in slips), "byKind": slip_kinds},
+        "byMarket": markets,
+        "byLeague": leagues,
+        "byOdds": odds,
+        "byEdge": edges,
+        "calibration": calibration,
+        "timeline": _timeline(legs, slips),
+        "insights": _insights(overall, markets, leagues, edges),
+        "history": history.summary(path),
+    }
+
+
+# ------------------------------------------------------------------------------------------ CLI
+
+
+def _print_rows(title: str, rows: list[dict]) -> None:
+    if not rows:
+        return
+    w = min(32, max(len(r["key"]) for r in rows))
+    print(f"\n{title}")
+    print(f"  {'':<{w}}  {'picks':>5}  {'won':>5}  {'model':>5}  {'ROI':>6}")
+    for r in rows:
+        hit = f"{r['hitRate']:.0%}" if r["hitRate"] is not None else "-"
+        exp = f"{r['expected']:.0%}" if r["expected"] is not None else "-"
+        flag = " *" if r.get("significant") else ""
+        print(f"  {r['key'][:w]:<{w}}  {r['n']:>5}  {hit:>5}  {exp:>5}  {r['roi']:>+6.0%}{flag}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    p = argparse.ArgumentParser(prog="booker performance",
+                                description="How your settled picks did vs what the model expected.")
+    p.add_argument("--settle", action="store_true", help="Look up final scores for finished games first")
+    p.add_argument("--json", action="store_true")
+    args = p.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.settle:
+        history.settle()
+    r = report()
+    if args.json:
+        print(json.dumps(r, indent=2, default=str))
+        return 0
+    o = r["overall"]
+    if not o["n"]:
+        print("No settled picks yet. Book or track slips, then run `booker history --settle` after the games.")
+        return 0
+    print(f"{o['n']} settled picks: won {o['hitRate']:.0%} (model expected {o['expected']:.0%}), "
+          f"{o['units']:+.2f} units at 1 unit per pick ({o['roi']:+.1%} per pick)")
+    s = r["slips"]
+    if s["n"]:
+        print(f"{s['n']} settled slips: {s['won']} won, {s['units']:+.2f} units at 1 unit per slip")
+    for i in r["insights"]:
+        print(f"- {i['text']}")
+    _print_rows("By market", r["byMarket"])
+    _print_rows("By league", r["byLeague"][:15])
+    _print_rows("By pick odds", r["byOdds"])
+    _print_rows("By model edge", r["byEdge"])
+    print("\n* = gap from the model is bigger than normal luck explains")
+    return 0

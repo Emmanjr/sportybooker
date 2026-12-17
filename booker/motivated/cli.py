@@ -1,4 +1,5 @@
-"""Command-line entry point: `python -m motivated --leg 1.25 --parlay 3`."""
+"""`python -m booker motivated` (or `python -m motivated`): Win/Draw and handicap parlays backed by
+league-table motivation."""
 
 from __future__ import annotations
 
@@ -7,13 +8,11 @@ import json
 import math
 import random
 import sys
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
-from .client import REGIONS, SportyBetClient, SportyBetError
-from .edge import EdgeConfig, load_calibration, rate_candidates
-from .motivation import evaluate_team_motivation, parse_season_tables
-from .selector import (
+from ..client import REGIONS, SportyBetClient, SportyBetError
+from ..selector import (
     Candidate,
     OddsSpec,
     build_slip,
@@ -25,8 +24,15 @@ from .selector import (
     one_per_event,
     total_odds,
 )
-from .sports import resolve_excludes, resolve_leagues, resolve_markets, resolve_sport
-from .stats import StatsClient
+from ..service import day_window_ms as _day_window_ms
+from ..service import fmt_time as _fmt_time
+from ..service import parse_time_range as _parse_time_range  # noqa: F401
+from ..service import pick_day as _pick_day
+from ..sports import resolve_leagues, resolve_sport
+from ..stats import StatsClient
+from .markets import classify_allowed_outcome, market_label, resolve_excludes, resolve_markets
+from .model import EdgeConfig, load_calibration, rate_candidates
+from .motivation import evaluate_team_motivation, parse_season_tables
 
 LEG_HEADROOM = 0.20
 MAX_AUTO_LEGS = 25
@@ -159,7 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Comma list of leagues by alias (epl, laliga, seriea, bundesliga, ligue1, efl, ucl, uel...) or text")
     p.add_argument("--tier", default=None, help="League bundle(s): top, big5, europe")
     p.add_argument("--exclude", "-X", default=None,
-                   help="Comma list of text to reject in competition or team names ('default' skips youth/reserves/women/friendlies)")
+                   help="Comma list of text to reject in competition or team names ('default' skips friendlies and youth/reserve sides, U17-U23)")
     p.add_argument("--min-book-prob", type=float, default=None, help="Minimum bookmaker probability per pick (default 0.50)")
     p.add_argument("--min-prob", type=float, default=None, help="Minimum blended win probability per pick (default 0.55)")
     p.add_argument("--list-leagues", action="store_true", help="Print leagues with events in the window and exit")
@@ -191,7 +197,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Minimum league matches played before full table motivation applies")
     m.add_argument("--allow-no-table", action="store_true",
                    help="Keep knockout/cup fixtures that don't have a league standings table")
-    m.add_argument("--min-edge", type=float, default=None, help="Minimum model edge over bookmaker odds (default +1%%)")
+    m.add_argument("--min-edge", type=float, default=None, help="Minimum edge at the offered odds, blended_prob x odds - 1 (default 0)")
     m.add_argument("--model-weight", type=float, default=0.45, help="Share of the stats+motivation model in blended prob")
     m.add_argument("--form-games", type=int, default=10, help="Recent matches per team fed to the model")
     m.add_argument("--max-matches", type=int, default=120, help="Max fixtures to pull stats & tables for (0 = all)")
@@ -206,39 +212,12 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _parse_time_range(spec: str) -> tuple[time, time]:
-    lo, _, hi = spec.partition("-")
-    start = time.fromisoformat(lo.strip())
-    end = time.fromisoformat(hi.strip()) if hi.strip() else time(23, 59, 59)
-    if end == start:
-        raise ValueError(f"--time range {spec!r} is empty; give an end time after the start")
-    return start, end
 
 
-def _day_window_ms(day: date, time_range: str | None = None) -> tuple[int, int]:
-    if time_range:
-        t0, t1 = _parse_time_range(time_range)
-        end_day = day + timedelta(days=1) if t1 < t0 else day
-        start = datetime.combine(day, t0).astimezone()
-        end = datetime.combine(end_day, t1).astimezone() + timedelta(seconds=1)
-    else:
-        start = datetime.combine(day, datetime.min.time()).astimezone()
-        end = datetime.combine(day + timedelta(days=1), datetime.min.time()).astimezone()
-    return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
 
 
-def _pick_day(args: argparse.Namespace) -> date | None:
-    if args.date:
-        return date.fromisoformat(args.date)
-    if getattr(args, "tomorrow", False):
-        return date.today() + timedelta(days=1)
-    if getattr(args, "today", False) or args.time:
-        return date.today()
-    return None
 
 
-def _fmt_time(ms: int) -> str:
-    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).astimezone().strftime("%a %d %b %H:%M")
 
 
 def _pct(x: float | None) -> str:
@@ -251,7 +230,7 @@ def _print_slip(picks: list[Candidate], show_edge: bool = True) -> None:
         return
     w_fix = max(len(c.fixture) for c in picks)
     w_lg = min(24, max(len(c.league_label) for c in picks))
-    w_mkt = max(len(c.market_label) for c in picks)
+    w_mkt = max(len(_label(c)) for c in picks)
     w_out = max(len(c.outcome_desc) for c in picks)
     w_mot = max(len(c.motivation_summary) for c in picks)
     w_mot = max(w_mot, len("Table Motivation (Backed vs Opp)"))
@@ -268,7 +247,7 @@ def _print_slip(picks: list[Candidate], show_edge: bool = True) -> None:
     for i, c in enumerate(picks, 1):
         line = (
             f"{i:>2}  {_fmt_time(c.start_ms):<16} {c.league_label[:w_lg]:<{w_lg}}  {c.fixture:<{w_fix}}  "
-            f"{c.market_label:<{w_mkt}}  {c.outcome_desc:<{w_out}}  {c.odds:>6.2f}  "
+            f"{_label(c):<{w_mkt}}  {c.outcome_desc:<{w_out}}  {c.odds:>6.2f}  "
             f"{c.motivation_summary:<{w_mot}}"
         )
         if show_edge:
@@ -289,6 +268,10 @@ def _print_slip(picks: list[Candidate], show_edge: bool = True) -> None:
     print(summary)
 
 
+def _label(c: Candidate) -> str:
+    return market_label(c.market_id, c.specifier, c.market_label)
+
+
 def _pick_to_dict(c: Candidate) -> dict:
     bm = c.backed_motivation
     om = c.opp_motivation
@@ -300,7 +283,7 @@ def _pick_to_dict(c: Candidate) -> dict:
         "table": c.table_name or None,
         "startTime": datetime.fromtimestamp(c.start_ms / 1000, tz=timezone.utc).isoformat(),
         "marketId": c.market_id,
-        "market": c.market_label,
+        "market": _label(c),
         "specifier": c.specifier,
         "outcomeId": c.outcome_id,
         "pick": c.outcome_desc,
@@ -340,6 +323,47 @@ def _pick_to_dict(c: Candidate) -> dict:
     }
 
 
+def load_tables(league: str, region: str = "ng", no_cache: bool = False, max_tables: int = 5) -> list[dict]:
+    """Live league tables (up to `max_tables` competitions matching `league`) with each team's motivation."""
+    client = SportyBetClient(region=region)
+    stats = StatsClient(cache_dir=None if no_cache else Path(".booker_cache"))
+    leagues = resolve_leagues(league, None)
+    spec = OddsSpec(hours_ahead=None, leagues=tuple(leagues) if leagues else None)
+
+    seen_seasons: dict[int, str] = {}
+    for ev in client.iter_upcoming_events("sr:sport:1", ["10"], max_pages=10):
+        cat, tour = event_league(ev)
+        if not league_matches(cat, tour, spec.leagues, False):
+            continue
+        tid_str = event_tournament_id(ev)
+        sid = stats.resolve_season_id(tid_str)
+        if sid and sid not in seen_seasons:
+            seen_seasons[sid] = f"{cat} - {tour}"
+        if len(seen_seasons) >= max_tables:
+            break
+    if not seen_seasons:
+        return []
+
+    raw_batch = stats.fetch_season_tables_batch(list(seen_seasons.keys()))
+    out: list[dict] = []
+    for sid, label in seen_seasons.items():
+        for tbl in parse_season_tables(sid, raw_batch.get(sid)):
+            rows = []
+            for r in tbl.rows:
+                mot = evaluate_team_motivation(tbl, r.uid, min_games=1)
+                rows.append({
+                    "pos": r.pos, "team": r.name, "played": r.played, "wins": r.wins, "draws": r.draws,
+                    "losses": r.losses, "gd": r.gd, "points": r.points, "promotion": r.promo_name or None,
+                    "motivationZone": mot.zone if mot else None,
+                    "motivationScore": mot.score if mot else None,
+                    "motivationLabel": mot.label if mot else None,
+                    "motivationDetail": mot.detail if mot else None,
+                })
+            out.append({"seasonId": sid, "competition": label, "table": tbl.name, "round": tbl.current_round,
+                        "maxRounds": tbl.max_rounds, "rows": rows})
+    return out
+
+
 def tables_main(argv: list[str]) -> int:
     """`python -m motivated tables`: inspect live league standings and computed team motivations."""
     p = argparse.ArgumentParser(
@@ -353,61 +377,22 @@ def tables_main(argv: list[str]) -> int:
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
 
-    client = SportyBetClient(region=args.region)
-    stats = StatsClient(cache_dir=None if args.no_cache else Path(".booker_cache"))
-    leagues = resolve_leagues(args.league, None)
-    spec = OddsSpec(hours_ahead=None, leagues=tuple(leagues) if leagues else None)
-
-    seen_seasons: dict[int, str] = {}
-    for ev in client.iter_upcoming_events("sr:sport:1", ["10"], max_pages=10):
-        cat, tour = event_league(ev)
-        if not league_matches(cat, tour, spec.leagues, False):
-            continue
-        tid_str = event_tournament_id(ev)
-        sid = stats.resolve_season_id(tid_str)
-        if sid and sid not in seen_seasons:
-            seen_seasons[sid] = f"{cat} - {tour}"
-        if len(seen_seasons) >= 5:
-            break
-
-    if not seen_seasons:
+    tables = load_tables(args.league, args.region, args.no_cache)
+    if not tables:
         print(f"No active league tables found matching {args.league!r}.", file=sys.stderr)
         return 2
-
-    raw_batch = stats.fetch_season_tables_batch(list(seen_seasons.keys()))
-    out_json = []
-    for sid, label in seen_seasons.items():
-        tables = parse_season_tables(sid, raw_batch.get(sid))
-        for tbl in tables:
-            if args.json:
-                rows_data = []
-                for r in tbl.rows:
-                    mot = evaluate_team_motivation(tbl, r.uid, min_games=1)
-                    rows_data.append({
-                        "pos": r.pos,
-                        "team": r.name,
-                        "played": r.played,
-                        "points": r.points,
-                        "gd": r.gd,
-                        "promotion": r.promo_name or None,
-                        "motivationZone": mot.zone if mot else None,
-                        "motivationScore": mot.score if mot else None,
-                        "motivationLabel": mot.label if mot else None,
-                        "motivationDetail": mot.detail if mot else None,
-                    })
-                out_json.append({"seasonId": sid, "table": tbl.name, "round": tbl.current_round, "maxRounds": tbl.max_rounds, "rows": rows_data})
-            else:
-                print(f"\n=== {tbl.name} (Round {tbl.current_round}/{tbl.max_rounds}) ===")
-                print(f"{'Pos':>3}  {'Team':<24} {'P':>3} {'W':>3} {'D':>3} {'L':>3} {'GD':>4} {'Pts':>4}  {'Zone':<11} {'Mot':>5}  {'Motivation Detail'}")
-                print("-" * 105)
-                for r in tbl.rows:
-                    mot = evaluate_team_motivation(tbl, r.uid, min_games=1)
-                    z = mot.zone if mot else "-"
-                    sc = f"{mot.score:.2f}" if mot else "  - "
-                    det = mot.detail if mot else ""
-                    print(f"{r.pos:>3}  {r.name[:24]:<24} {r.played:>3} {r.wins:>3} {r.draws:>3} {r.losses:>3} {r.gd:>+4} {r.points:>4}  {z:<11} {sc:>5}  {det}")
     if args.json:
-        print(json.dumps(out_json, indent=2))
+        print(json.dumps(tables, indent=2))
+        return 0
+    for t in tables:
+        print(f"\n=== {t['table']} (Round {t['round']}/{t['maxRounds']}) ===")
+        print(f"{'Pos':>3}  {'Team':<24} {'P':>3} {'W':>3} {'D':>3} {'L':>3} {'GD':>4} {'Pts':>4}  {'Zone':<11} {'Mot':>5}  {'Motivation Detail'}")
+        print("-" * 105)
+        for r in t["rows"]:
+            z = r["motivationZone"] or "-"
+            sc = f"{r['motivationScore']:.2f}" if r["motivationScore"] is not None else "  - "
+            print(f"{r['pos']:>3}  {r['team'][:24]:<24} {r['played']:>3} {r['wins']:>3} {r['draws']:>3} {r['losses']:>3} "
+                  f"{r['gd']:>+4} {r['points']:>4}  {z:<11} {sc:>5}  {r['motivationDetail'] or ''}")
     return 0
 
 
@@ -492,7 +477,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
         events = list(client.iter_upcoming_events(sport_id, market_ids, max_pages=args.max_pages))
-        cands = extract_candidates(events, spec)
+        cands = extract_candidates(events, spec, classify=classify_allowed_outcome)
         n_matches = len({c.event_id for c in cands})
         if not args.json:
             print(

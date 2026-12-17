@@ -1,4 +1,4 @@
-"""Team form and head-to-head data from Sportradar's public stats feed.
+"""Team form, head-to-head and live season standings from Sportradar's public stats feed.
 
 SportyBet's own "Statistics" tab is a Sportradar widget, and SportyBet's event/competitor ids are
 Sportradar ids (sr:match:123 -> 123, sr:competitor:456 -> 456). That lets us look up stats for the
@@ -39,6 +39,9 @@ class MatchResult:
     away_goals: int
     uts: int
     neutral: bool = False
+    season_id: int | None = None
+    utid: int | None = None
+    tid: int | None = None
 
     def outcome_for(self, uid: int) -> str:
         """'W', 'D' or 'L' from the perspective of `uid`."""
@@ -59,6 +62,8 @@ class TeamStats:
     uid: int
     recent: tuple[MatchResult, ...]  # newest first
     h2h: tuple[MatchResult, ...]  # newest first, may be empty
+    seasons_by_utid: dict[int, int] | None = None  # unique tournament id -> current season id
+    seasons_by_tid: dict[int, int] | None = None  # tournament id -> current season id
 
     @property
     def form_string(self) -> str:
@@ -89,9 +94,29 @@ def _parse_match(raw: dict[str, Any]) -> MatchResult | None:
             away_goals=int(result["away"]),
             uts=int((raw.get("time") or {}).get("uts") or 0),
             neutral=bool(raw.get("neutralground")),
+            season_id=int(raw["_seasonid"]) if raw.get("_seasonid") else None,
+            utid=int(raw["_utid"]) if raw.get("_utid") else None,
+            tid=int(raw["_tid"]) if raw.get("_tid") else None,
         )
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def _extract_seasons(data: dict[str, Any]) -> tuple[dict[int, int], dict[int, int]]:
+    by_utid: dict[int, int] = {}
+    by_tid: dict[int, int] = {}
+    for utid_str, ut in (data.get("uniquetournaments") or {}).items():
+        cs = ut.get("currentseason") or ut.get("seasonid")
+        if cs and str(utid_str).isdigit():
+            by_utid[int(utid_str)] = int(cs)
+    for tid_str, t in (data.get("tournaments") or {}).items():
+        cs = t.get("currentseason") or t.get("seasonid")
+        if cs and str(tid_str).isdigit():
+            by_tid[int(tid_str)] = int(cs)
+            utid = t.get("_utid")
+            if utid:
+                by_utid.setdefault(int(utid), int(cs))
+    return by_utid, by_tid
 
 
 class StatsClient:
@@ -108,6 +133,7 @@ class StatsClient:
         self.workers = workers
         self.session = requests.Session()
         self.session.headers.update(_HEADERS)
+        self._season_map_cache: tuple[dict[int, int], dict[int, int]] | None = None
         if cache_dir:
             cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -142,13 +168,18 @@ class StatsClient:
         return data
 
     # ----------------------------------------------------------------- public
-    def last_matches(self, uid: int, n: int = 10) -> list[MatchResult]:
+    def last_matches_with_seasons(self, uid: int, n: int = 10) -> tuple[list[MatchResult], dict[int, int], dict[int, int]]:
+        """Last `n` results plus the (utid -> season, tid -> season) maps that come with them."""
         data = self._get(f"stats_team_lastx/{uid}/{n}")
         if not isinstance(data, dict):
-            return []
+            return [], {}, {}
         matches = [m for m in (_parse_match(r) for r in data.get("matches") or []) if m]
         matches.sort(key=lambda m: -m.uts)
-        return matches
+        by_utid, by_tid = _extract_seasons(data)
+        return matches, by_utid, by_tid
+
+    def last_matches(self, uid: int, n: int = 10) -> list[MatchResult]:
+        return self.last_matches_with_seasons(uid, n)[0]
 
     def head_to_head(self, uid_a: int, uid_b: int) -> list[MatchResult]:
         data = self._get(f"stats_team_versusrecent/{uid_a}/{uid_b}")
@@ -171,10 +202,84 @@ class StatsClient:
 
         def work(pair: tuple[int, int]) -> tuple[tuple[int, int], tuple[TeamStats, TeamStats]]:
             home, away = pair
-            home_recent = tuple(self.last_matches(home, n))
-            away_recent = tuple(self.last_matches(away, n))
+            h_rec, h_ut, h_t = self.last_matches_with_seasons(home, n)
+            a_rec, a_ut, a_t = self.last_matches_with_seasons(away, n)
             h2h = tuple(self.head_to_head(home, away))
-            return pair, (TeamStats(home, home_recent, h2h), TeamStats(away, away_recent, h2h))
+            return pair, (TeamStats(home, tuple(h_rec), h2h, h_ut, h_t), TeamStats(away, tuple(a_rec), h2h, a_ut, a_t))
 
         with ThreadPoolExecutor(max_workers=self.workers) as pool:
             return dict(pool.map(work, uniq))
+
+    # ------------------------------------------------------------ league tables (used by booker.motivated)
+    def tournament_season_maps(self) -> tuple[dict[int, int], dict[int, int]]:
+        """(utid -> current season, tid -> current season) from Sportradar's football config tree."""
+        if self._season_map_cache is not None:
+            return self._season_map_cache
+        tree = self._get("config_tree_mini/41/0/1")
+        ut_to_season: dict[int, int] = {}
+        t_to_season: dict[int, int] = {}
+        if isinstance(tree, list) and tree:
+            for cat in tree[0].get("realcategories") or []:
+                for utid_str, ut in (cat.get("uniquetournaments") or {}).items():
+                    cs = ut.get("currentseason") or ut.get("seasonid")
+                    if cs and str(utid_str).isdigit():
+                        ut_to_season[int(utid_str)] = int(cs)
+                for t in cat.get("tournaments") or []:
+                    cs = t.get("currentseason") or t.get("seasonid")
+                    tid = t.get("_id")
+                    if cs and tid:
+                        t_to_season[int(tid)] = int(cs)
+                        if t.get("_utid"):
+                            ut_to_season.setdefault(int(t["_utid"]), int(cs))
+        self._season_map_cache = (ut_to_season, t_to_season)
+        return self._season_map_cache
+
+    def resolve_season_id(
+        self,
+        tournament_id_str: str,
+        home_stats: TeamStats | None = None,
+        away_stats: TeamStats | None = None,
+    ) -> int | None:
+        """SportyBet tournament id ('sr:tournament:17' / 'sr:simple_tournament:27213') -> Sportradar season id."""
+        tid = sr_numeric_id(tournament_id_str)
+        is_simple = "simple_tournament" in (tournament_id_str or "")
+
+        # 1. The teams' own tournament metadata (no extra request)
+        for ts in (home_stats, away_stats):
+            if ts is None or tid is None:
+                continue
+            if is_simple and ts.seasons_by_tid and tid in ts.seasons_by_tid:
+                return ts.seasons_by_tid[tid]
+            if not is_simple and ts.seasons_by_utid and tid in ts.seasons_by_utid:
+                return ts.seasons_by_utid[tid]
+            if ts.seasons_by_utid and tid in ts.seasons_by_utid:
+                return ts.seasons_by_utid[tid]
+            if ts.seasons_by_tid and tid in ts.seasons_by_tid:
+                return ts.seasons_by_tid[tid]
+
+        # 2. Sportradar's global tournament tree
+        if tid is not None:
+            ut_map, t_map = self.tournament_season_maps()
+            sid = (t_map.get(tid) or ut_map.get(tid)) if is_simple else (ut_map.get(tid) or t_map.get(tid))
+            if sid:
+                return sid
+
+        # 3. Both teams recently played in the same single season: use it
+        if home_stats and away_stats and home_stats.recent and away_stats.recent:
+            common = ({m.season_id for m in home_stats.recent[:4] if m.season_id}
+                      & {m.season_id for m in away_stats.recent[:4] if m.season_id})
+            if len(common) == 1:
+                return next(iter(common))
+        return None
+
+    def season_tables_raw(self, season_id: int) -> dict[str, Any] | None:
+        data = self._get(f"stats_season_tables/{season_id}")
+        return data if isinstance(data, dict) else None
+
+    def fetch_season_tables_batch(self, season_ids: list[int]) -> dict[int, dict[str, Any]]:
+        """Raw `stats_season_tables/{sid}` for several seasons, fetched concurrently."""
+        uniq = list(dict.fromkeys(s for s in season_ids if s))
+        if not uniq:
+            return {}
+        with ThreadPoolExecutor(max_workers=self.workers) as pool:
+            return {sid: data for sid, data in pool.map(lambda s: (s, self.season_tables_raw(s)), uniq) if data is not None}

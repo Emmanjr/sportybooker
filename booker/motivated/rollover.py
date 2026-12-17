@@ -10,12 +10,13 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from ..client import REGIONS, SportyBetClient, SportyBetError
+from ..selector import Candidate, OddsSpec, build_slip, extract_candidates, one_per_event, total_odds
+from ..sports import resolve_leagues, resolve_sport
+from ..stats import StatsClient
 from .cli import FOCUS_CHOICES, _day_window_ms, _pick_day, _pick_to_dict, _print_slip, filter_by_motivation
-from .client import REGIONS, SportyBetClient, SportyBetError
-from .edge import EdgeConfig, load_calibration, rate_candidates
-from .selector import Candidate, OddsSpec, build_slip, extract_candidates, one_per_event, total_odds
-from .sports import resolve_excludes, resolve_leagues, resolve_markets, resolve_sport
-from .stats import StatsClient
+from .markets import classify_allowed_outcome, resolve_excludes, resolve_markets
+from .model import EdgeConfig, load_calibration, rate_candidates
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -120,7 +121,7 @@ def main(argv: list[str]) -> int:
         )
 
         events = list(client.iter_upcoming_events(sport_id, market_ids, max_pages=args.max_pages))
-        cands = extract_candidates(events, spec)
+        cands = extract_candidates(events, spec, classify=classify_allowed_outcome)
         n_matches = len({c.event_id for c in cands})
         log(f"{len(events)} events scanned, {len(cands)} outcomes in range across {n_matches} matches")
 

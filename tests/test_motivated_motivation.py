@@ -1,6 +1,6 @@
 import unittest
 
-from motivated.motivation import (
+from booker.motivated.motivation import (
     LeagueTable,
     TableRow,
     evaluate_team_motivation,

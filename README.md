@@ -12,10 +12,101 @@ step you do on SportyBet with the code.
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows
+source .venv/bin/activate       # macOS / Linux
 pip install -r requirements.txt
 ```
 
 Python 3.10+.
+
+## Web UI
+
+```bash
+python -m booker web                    # opens http://127.0.0.1:8000
+python -m booker web --host 0.0.0.0     # reachable from your phone on the same Wi-Fi (http://<your-computer-ip>:8000)
+```
+
+Each tab has the same settings as its CLI command:
+
+- **Build**: build a slip and see each pick's form, bookmaker probability, model probability and edge.
+  Remove picks you don't like, then **Book on SportyBet** for a booking code (or **Track only** to log it
+  without booking). "Show leagues" lists every league with games in the window; add any with one click.
+- **Tickets**: generate several different tickets in one go (e.g. 5 tickets of ~3 odds), each with its own
+  booking code. By default no match appears on two tickets, so one bad result only sinks one ticket. Every
+  ticket can be booked, copied, downloaded as an image with a QR code (or all tickets as one image), shared
+  from your phone, or printed (Print → Save as PDF).
+- **Check code**: paste any SportyBet booking code (yours, a friend's, a tipster's). Every pick is rated,
+  weak picks are flagged, and better picks from the same matches are suggested (with how much riskier or
+  safer they are). Swap them in and book a new code, or track the original.
+- **Live**: every open ticket in History with live scores, the minute, and whether each pick is winning,
+  losing or already through (e.g. Over 2.5 once three goals are in). Refreshes every 30 seconds.
+- **Performance**: how your settled picks actually did vs what the model expected, by market, league,
+  odds and edge, with profit at 1 unit per pick and a profit-over-time chart. Flags markets or leagues
+  that are losing, but only once there are enough results to tell it apart from luck.
+- **Rollover**: today's (or tomorrow's) ladder leg, plus a day-by-day table of bankroll and survival chance.
+- **Tables**: live league standings with each team's table motivation (title race, Europe/promotion,
+  relegation fight, or nothing to play for), from the `motivated` package.
+- **Backtest**: replay recent finished matches, see which markets the model beats the base rate on, and a
+  calibration chart. Tick "Save" to have picks apply the correction.
+- **History**: every slip you booked or tracked. **Check results** settles finished games against real
+  final scores and shows your actual hit rate (vs what the model expected) and profit, if you entered stakes.
+
+While the server runs it settles finished games every 5 minutes, so History, Live and Performance stay
+current without pressing anything. Slow work (rating fixtures, backtests) runs in the background and the
+page shows its progress. Your last
+settings are remembered in the browser. API docs are at `/api/docs`.
+
+### `booker tickets` - several tickets at once
+
+```bash
+python -m booker tickets --count 5 --total-odds 3           # 5 different tickets, no shared matches (dry run)
+python -m booker tickets --count 5 --total-odds 3 --book    # ...and a booking code for each
+python -m booker tickets --count 8 --total-odds 3 --max-uses 2   # let a match appear on up to 2 tickets
+```
+
+Takes every normal slip flag (leagues, day, odds range, strategy...). It scans once, then cuts tickets from
+the pool one after another. It stops early, and says why, when the matches left can't reach the target
+odds; widen the window or leagues, or raise `--max-uses`. Booked tickets are saved to History.
+
+### `booker check` and `booker performance`
+
+```bash
+python -m booker check NPTWUK          # rate every pick on a booking code and suggest better ones
+python -m booker performance --settle  # settle finished games, then show how your picks did
+```
+
+### `booker history` - did the picks actually land?
+
+```bash
+python -m booker history            # booked slips and their results
+python -m booker history --settle   # look up final scores for finished games first
+```
+
+Every slip booked with `--book` (CLI) or from the web UI is saved to `.booker/history.db` (set
+`BOOKER_HOME` to keep it elsewhere). Settling uses Sportradar's final score for the fixture, which covers
+1X2, Double Chance, Draw No Bet, Over/Under (including whole and quarter lines), BTTS, Asian handicap and
+two-way winner markets; anything else is marked `unknown`. Cup ties that go to extra time are settled on
+the score Sportradar reports, which may include extra time, so double-check those.
+
+### `booker motivated` - league-table motivation mode
+
+```bash
+python -m booker motivated --parlay 3                 # Win/Draw + handicap slip backed by table motivation
+python -m booker motivated --focus relegation --hours 72
+python -m booker motivated tables -L "epl,laliga"     # standings with each team's motivation score
+python -m booker motivated rollover --stake 5000
+```
+
+Only Double Chance (1X / X2), Asian handicap and European handicap picks, gated on what each team is
+playing for (title race, Europe/promotion, relegation fight). `python -m motivated ...` still works as
+an alias. See [motivated/README.md](motivated/README.md) for its flags.
+
+### Code layout
+
+The CLI and the UI share the same functions: `booker/service.py` (slip pipeline), `rollover.run`,
+`backtest.run`, `booker/motivated/cli.load_tables` and `booker/history.py`. Motivation mode
+(`booker/motivated/`) adds the league-table engine, its market rules and its model on top of the same
+client, stats, selector and goal model. `booker/web.py` is a thin FastAPI
+layer over them, and `booker/static/index.html` is the whole front end (no build step).
 
 ## Usage
 

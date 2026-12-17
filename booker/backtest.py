@@ -210,97 +210,125 @@ def apply_platt(samples: list[Sample], a: float, b: float) -> list[Sample]:
 
 
 # ---------------------------------------------------------------------- command
+class NothingToEvaluate(ValueError):
+    """Raised when the window holds no matches the model can rate."""
+
+
+def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
+    """Replay finished matches through the model and return the report dict. No printing."""
+    sport_id = resolve_sport(args.sport)
+    is_football = sport_id in FOOTBALL_SPORTS
+    leagues = resolve_leagues(args.league, args.tier)
+    excludes = resolve_excludes(args.exclude)
+    spec = OddsSpec(hours_ahead=None, leagues=tuple(leagues) if leagues else None,
+                    excludes=tuple(excludes) if excludes else None)
+    cfg = EdgeConfig(form_games=args.form_games)
+    cache = None if args.no_cache else Path(".booker_cache")
+    stats = StatsClient(cache_dir=cache)
+    client = SportyBetClient(region=args.region)
+
+    log(f"Backtest {args.sport}: discovering teams from upcoming fixtures"
+        + (f" ({args.league or ''}{' tier=' + args.tier if args.tier else ''})" if (args.league or args.tier) else "") + "...")
+    uids = discover_teams(client, sport_id, spec, args.teams)
+    log(f"{len(uids)} teams; pulling last 30 results each...")
+    histories = collect_histories(stats, uids)
+
+    now = int(time.time())
+    matches = finished_matches(histories, now - args.days * 86400, now)[: args.samples]
+    log(f"{len(matches)} finished matches in the last {args.days} days with both teams' histories available")
+    if not matches:
+        raise NothingToEvaluate("Nothing to evaluate. Widen --days, raise --teams, or loosen --league/--exclude.")
+
+    h2h_lookup = None
+    if not args.no_h2h:
+        pairs = list({(m.home_uid, m.away_uid) for m in matches})
+        log(f"Fetching head-to-head for {len(pairs)} pairings...")
+        with ThreadPoolExecutor(max_workers=stats.workers) as pool:
+            h2h = dict(zip(pairs, pool.map(lambda p: stats.head_to_head(*p), pairs)))
+        h2h_lookup = lambda a, b: h2h.get((a, b), [])
+
+    samples = evaluate(matches, histories, cfg, is_football, h2h_lookup)
+    if not samples:
+        raise NothingToEvaluate("Model could not rate any match (too little prior history). Try a bigger --days window.")
+
+    a, b = fit_platt(samples)
+    calibrated = apply_platt(samples, a, b)
+    by_market: dict[str, list[Sample]] = defaultdict(list)
+    for s in samples:
+        by_market[s.market].append(s)
+
+    rated_matches = len({s.match_id for s in samples})
+    first = datetime.fromtimestamp(min(s.uts for s in samples), tz=timezone.utc).date()
+    last = datetime.fromtimestamp(max(s.uts for s in samples), tz=timezone.utc).date()
+    order = FOOTBALL_MARKETS if is_football else ("Home", "Away")
+    report = {
+        "sport": sport_id,
+        "group": model_group(sport_id),
+        "matches": rated_matches,
+        "predictions": len(samples),
+        "from": first.isoformat(),
+        "to": last.isoformat(),
+        "marketOrder": [k for k in order if k in by_market],
+        "overall": {"brier": brier(samples), "logLoss": log_loss(samples), "baselineBrier": baseline_brier(samples)},
+        "markets": {k: {"n": len(v), "brier": brier(v), "baselineBrier": baseline_brier(v),
+                        "hitRate": sum(s.won for s in v) / len(v), "avgPredicted": sum(s.p for s in v) / len(v),
+                        "verdict": verdict(brier(v), baseline_brier(v))}
+                    for k, v in by_market.items()},
+        "calibration": calibration_table(samples),
+        "platt": {"a": a, "b": b, "brierAfter": brier(calibrated), "logLossAfter": log_loss(calibrated)},
+        "calibrationAfter": calibration_table(calibrated),
+        "saved": False,
+    }
+
+    if args.save and cache is not None:
+        path = cache / CALIBRATION_FILE
+        data = {}
+        if path.exists():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                data = {}
+        data[report["group"]] = {"a": a, "b": b, "matches": rated_matches, "fitted": datetime.now().isoformat(timespec="seconds")}
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        report["saved"] = True
+        report["savedTo"] = str(path)
+    return report
+
+
+def verdict(b: float, base: float) -> str:
+    if b < base - 0.002:
+        return "beats base rate"
+    if b <= base + 0.002:
+        return "no better than base rate"
+    return "WORSE than base rate"
+
+
 def main(argv: list[str]) -> int:
     args = build_parser().parse_args(argv)
     log = (lambda *a: None) if args.json else (lambda *a: print(*a, file=sys.stderr))
     try:
-        sport_id = resolve_sport(args.sport)
-        is_football = sport_id in FOOTBALL_SPORTS
-        leagues = resolve_leagues(args.league, args.tier)
-        excludes = resolve_excludes(args.exclude)
-        spec = OddsSpec(hours_ahead=None, leagues=tuple(leagues) if leagues else None,
-                        excludes=tuple(excludes) if excludes else None)
-        cfg = EdgeConfig(form_games=args.form_games)
+        try:
+            report = run(args, log)
+        except NothingToEvaluate as exc:
+            print(str(exc))
+            return 2
         cache = None if args.no_cache else Path(".booker_cache")
-        stats = StatsClient(cache_dir=cache)
-        client = SportyBetClient(region=args.region)
-
-        log(f"Backtest {args.sport}: discovering teams from upcoming fixtures"
-            + (f" ({args.league or ''}{' tier=' + args.tier if args.tier else ''})" if (args.league or args.tier) else "") + "...")
-        uids = discover_teams(client, sport_id, spec, args.teams)
-        log(f"{len(uids)} teams; pulling last 30 results each...")
-        histories = collect_histories(stats, uids)
-
-        now = int(time.time())
-        matches = finished_matches(histories, now - args.days * 86400, now)[: args.samples]
-        log(f"{len(matches)} finished matches in the last {args.days} days with both teams' histories available")
-        if not matches:
-            print("Nothing to evaluate. Widen --days, raise --teams, or loosen --league/--exclude.")
-            return 2
-
-        h2h_lookup = None
-        if not args.no_h2h:
-            pairs = list({(m.home_uid, m.away_uid) for m in matches})
-            log(f"Fetching head-to-head for {len(pairs)} pairings...")
-            with ThreadPoolExecutor(max_workers=stats.workers) as pool:
-                h2h = dict(zip(pairs, pool.map(lambda p: stats.head_to_head(*p), pairs)))
-            h2h_lookup = lambda a, b: h2h.get((a, b), [])
-
-        samples = evaluate(matches, histories, cfg, is_football, h2h_lookup)
-        if not samples:
-            print("Model could not rate any match (too little prior history). Try a bigger --days window.")
-            return 2
-
-        a, b = fit_platt(samples)
-        calibrated = apply_platt(samples, a, b)
-        by_market: dict[str, list[Sample]] = defaultdict(list)
-        for s in samples:
-            by_market[s.market].append(s)
-
-        rated_matches = len({s.match_id for s in samples})
-        first = datetime.fromtimestamp(min(s.uts for s in samples), tz=timezone.utc).date()
-        last = datetime.fromtimestamp(max(s.uts for s in samples), tz=timezone.utc).date()
-        report = {
-            "sport": sport_id,
-            "group": model_group(sport_id),
-            "matches": rated_matches,
-            "from": first.isoformat(),
-            "to": last.isoformat(),
-            "overall": {"brier": brier(samples), "logLoss": log_loss(samples), "baselineBrier": baseline_brier(samples)},
-            "markets": {k: {"n": len(v), "brier": brier(v), "baselineBrier": baseline_brier(v),
-                            "hitRate": sum(s.won for s in v) / len(v), "avgPredicted": sum(s.p for s in v) / len(v)}
-                        for k, v in by_market.items()},
-            "calibration": calibration_table(samples),
-            "platt": {"a": a, "b": b, "brierAfter": brier(calibrated), "logLossAfter": log_loss(calibrated)},
-            "calibrationAfter": calibration_table(calibrated),
-            "saved": False,
-        }
-
-        if args.save and cache is not None:
-            path = cache / CALIBRATION_FILE
-            data = {}
-            if path.exists():
-                try:
-                    data = json.loads(path.read_text(encoding="utf-8"))
-                except ValueError:
-                    data = {}
-            data[report["group"]] = {"a": a, "b": b, "matches": rated_matches, "fitted": datetime.now().isoformat(timespec="seconds")}
-            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-            report["saved"] = True
+        is_football = report["sport"] in FOOTBALL_SPORTS
+        rated_matches, first, last = report["matches"], report["from"], report["to"]
+        a, b = report["platt"]["a"], report["platt"]["b"]
+        samples_n = report["predictions"]
 
         if args.json:
             print(json.dumps(report, indent=2))
             return 0
 
-        print(f"\nModel backtest: {rated_matches} matches, {first} to {last}, {len(samples)} market predictions\n")
+        print(f"\nModel backtest: {rated_matches} matches, {first} to {last}, {samples_n} market predictions\n")
         print(f"{'Market':<10} {'n':>5} {'Hit rate':>9} {'Model avg':>10} {'Brier':>7} {'Base':>7}  verdict")
         for k in (FOOTBALL_MARKETS if is_football else ("Home", "Away")):
             r = report["markets"].get(k)
             if not r:
                 continue
-            verdict = "beats base rate" if r["brier"] < r["baselineBrier"] - 0.002 else (
-                "no better than base rate" if r["brier"] <= r["baselineBrier"] + 0.002 else "WORSE than base rate")
-            print(f"{k:<10} {r['n']:>5} {r['hitRate']:>9.1%} {r['avgPredicted']:>10.1%} {r['brier']:>7.3f} {r['baselineBrier']:>7.3f}  {verdict}")
+            print(f"{k:<10} {r['n']:>5} {r['hitRate']:>9.1%} {r['avgPredicted']:>10.1%} {r['brier']:>7.3f} {r['baselineBrier']:>7.3f}  {r['verdict']}")
 
         print(f"\nCalibration (all markets): when the model says X, how often does it happen?")
         print(f"{'Model band':<12} {'n':>5} {'predicted':>10} {'actual':>8} {'gap':>7}")

@@ -1,0 +1,349 @@
+"""Slip history: every booked (or tracked) slip goes into a small SQLite file, then gets settled
+against real final scores from Sportradar so you can see the actual hit rate and profit.
+
+The database lives at `.booker/history.db` (override the folder with the BOOKER_HOME env var).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+
+from .stats import MatchResult, StatsClient, sr_numeric_id
+
+# A match is looked up only once it has surely finished, and given up on after a week.
+SETTLE_AFTER_MS = 150 * 60 * 1000
+GIVE_UP_AFTER_MS = 7 * 24 * 3600 * 1000
+# Sportradar's kick-off can differ from SportyBet's estimate; also catches rescheduled-by-hours games.
+MATCH_WINDOW_MS = 12 * 3600 * 1000
+
+WON, LOST, VOID, HALF_WON, HALF_LOST, PENDING, UNKNOWN = (
+    "won", "lost", "void", "half-won", "half-lost", "pending", "unknown")
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS slips (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_ms INTEGER NOT NULL,
+    kind TEXT NOT NULL,              -- 'slip' | 'rollover' | 'ticket' | 'tracked'
+    region TEXT,
+    total_odds REAL,
+    model_prob REAL,
+    book_prob REAL,
+    stake REAL,
+    share_code TEXT,
+    share_url TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    payout_factor REAL,              -- return per unit staked once settled (0 = lost)
+    settled_ms INTEGER
+);
+CREATE TABLE IF NOT EXISTS legs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slip_id INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
+    event_id TEXT, fixture TEXT, league TEXT, start_ms INTEGER,
+    market_id TEXT, market TEXT, specifier TEXT, outcome_id TEXT, pick TEXT, odds REAL,
+    sport_id TEXT, home_id TEXT, away_id TEXT,
+    book_prob REAL, model_prob REAL, edge REAL,
+    result TEXT NOT NULL DEFAULT 'pending',
+    score TEXT
+);
+CREATE INDEX IF NOT EXISTS legs_pending ON legs(result, start_ms);
+"""
+
+
+def db_path() -> Path:
+    return Path(os.environ.get("BOOKER_HOME") or ".booker") / "history.db"
+
+
+@contextmanager
+def _db(path: Path | None = None) -> Iterator[sqlite3.Connection]:
+    path = path or db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path, timeout=10)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    con.executescript(_SCHEMA)
+    try:
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+def _iso_to_ms(iso: str | None) -> int | None:
+    if not iso:
+        return None
+    from datetime import datetime
+
+    return int(datetime.fromisoformat(iso).timestamp() * 1000)
+
+
+# ------------------------------------------------------------------------------------------ write
+
+
+def record(slip: dict, kind: str = "slip", stake: float | None = None, path: Path | None = None) -> int:
+    """Store a slip dict (the shape `SlipResult.to_dict()` / rollover results produce). Returns its id."""
+    sels = slip.get("selections") or []
+    if not sels:
+        raise ValueError("cannot record an empty slip")
+    booking = slip.get("booking") or {}
+    with _db(path) as con:
+        cur = con.execute(
+            "INSERT INTO slips (created_ms, kind, region, total_odds, model_prob, book_prob, stake, share_code, share_url)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (int(time.time() * 1000), kind, slip.get("region"), slip.get("totalOdds"), slip.get("modelWinProb"),
+             slip.get("bookWinProb"), stake, booking.get("shareCode"), booking.get("shareUrl")),
+        )
+        sid = cur.lastrowid
+        con.executemany(
+            "INSERT INTO legs (slip_id, event_id, fixture, league, start_ms, market_id, market, specifier, outcome_id,"
+            " pick, odds, sport_id, home_id, away_id, book_prob, model_prob, edge) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [(sid, s.get("eventId"), s.get("fixture"), s.get("league") or s.get("tournament"),
+              _iso_to_ms(s.get("startTime")), s.get("marketId"), s.get("market"), s.get("specifier") or "",
+              s.get("outcomeId"), s.get("pick"), s.get("odds"), s.get("sportId"), s.get("homeId"), s.get("awayId"),
+              s.get("bookProb"), s.get("modelProb"), s.get("edge")) for s in sels],
+        )
+    return sid
+
+
+def delete(slip_id: int, path: Path | None = None) -> bool:
+    with _db(path) as con:
+        return con.execute("DELETE FROM slips WHERE id = ?", (slip_id,)).rowcount > 0
+
+
+def set_stake(slip_id: int, stake: float | None, path: Path | None = None) -> bool:
+    with _db(path) as con:
+        return con.execute("UPDATE slips SET stake = ? WHERE id = ?", (stake, slip_id)).rowcount > 0
+
+
+# ------------------------------------------------------------------------------------------- read
+
+
+def list_slips(limit: int = 200, path: Path | None = None) -> list[dict]:
+    with _db(path) as con:
+        slips = [dict(r) for r in con.execute("SELECT * FROM slips ORDER BY created_ms DESC LIMIT ?", (limit,))]
+        if not slips:
+            return []
+        ids = [s["id"] for s in slips]
+        legs: dict[int, list[dict]] = {i: [] for i in ids}
+        q = f"SELECT * FROM legs WHERE slip_id IN ({','.join('?' * len(ids))}) ORDER BY start_ms, id"
+        for r in con.execute(q, ids):
+            legs[r["slip_id"]].append(dict(r))
+    for s in slips:
+        s["legs"] = legs[s["id"]]
+    return slips
+
+
+def summary(path: Path | None = None) -> dict:
+    """Headline numbers: hit rate for slips and legs, and profit on slips that had a stake."""
+    with _db(path) as con:
+        s = con.execute(
+            "SELECT COUNT(*) n,"
+            " SUM(status IN ('won','lost')) settled,"
+            " SUM(status = 'won') won,"
+            " SUM(CASE WHEN status IN ('won','lost') AND stake IS NOT NULL THEN stake END) staked,"
+            " SUM(CASE WHEN status IN ('won','lost') AND stake IS NOT NULL THEN stake * payout_factor END) returned,"
+            " AVG(CASE WHEN status IN ('won','lost') THEN model_prob END) avg_model_prob"
+            " FROM slips").fetchone()
+        l = con.execute(
+            "SELECT SUM(result IN ('won','lost','half-won','half-lost')) settled,"
+            " SUM(result IN ('won','half-won')) won,"
+            " AVG(CASE WHEN result IN ('won','lost') THEN model_prob END) avg_model_prob"
+            " FROM legs").fetchone()
+    staked, returned = s["staked"] or 0.0, s["returned"] or 0.0
+    return {
+        "slips": s["n"] or 0,
+        "slipsSettled": s["settled"] or 0,
+        "slipsWon": s["won"] or 0,
+        "slipHitRate": (s["won"] / s["settled"]) if s["settled"] else None,
+        "slipModelExpected": s["avg_model_prob"],
+        "legsSettled": l["settled"] or 0,
+        "legsWon": l["won"] or 0,
+        "legHitRate": (l["won"] / l["settled"]) if l["settled"] else None,
+        "legModelExpected": l["avg_model_prob"],
+        "staked": staked,
+        "returned": returned,
+        "profit": returned - staked,
+        "roi": ((returned - staked) / staked) if staked else None,
+    }
+
+
+# ----------------------------------------------------------------------------------------- settle
+
+_LINE_RE = re.compile(r"(?:total|hcp)=([-+]?[\d.]+)")
+_NUM_RE = re.compile(r"([-+]?\d+(?:\.\d+)?)")
+
+
+def _line(specifier: str, desc: str) -> float | None:
+    m = _LINE_RE.search(specifier or "")
+    if m:
+        return float(m.group(1))
+    m = _NUM_RE.search(desc or "")
+    return float(m.group(1)) if m else None
+
+
+def _ah(diff: float) -> str:
+    """Asian-handicap style result from (backed side's goals + line - other side's goals)."""
+    if diff > 0.25:
+        return WON
+    if diff < -0.25:
+        return LOST
+    if diff == 0:
+        return VOID
+    return HALF_WON if diff > 0 else HALF_LOST
+
+
+def settle_leg(market_id: str, specifier: str, pick: str, home_goals: int, away_goals: int) -> str | None:
+    """won / lost / void / half-won / half-lost for one pick, or None if this market can't be settled from a score."""
+    d = (pick or "").strip().lower()
+    h, a = home_goals, away_goals
+    total, diff = h + a, h - a
+    res = "home" if diff > 0 else "away" if diff < 0 else "draw"
+    if market_id == "1":  # 1X2
+        key = {"home": "home", "1": "home", "draw": "draw", "x": "draw", "away": "away", "2": "away"}.get(d)
+        return None if key is None else (WON if key == res else LOST)
+    if market_id == "10":  # double chance
+        sides = {s for s in ("home", "draw", "away") if s in d}
+        if len(sides) != 2:
+            return None
+        return WON if res in sides else LOST
+    if market_id in ("11", "186", "219"):  # draw no bet / two-way winner (a draw refunds)
+        if d not in ("home", "1", "away", "2"):
+            return None
+        if res == "draw":
+            return VOID
+        return WON if (res == "home") == (d in ("home", "1")) else LOST
+    if market_id == "18":  # over/under, quarter lines handled like Asian totals
+        line = _line(specifier, d)
+        if line is None or not (d.startswith("over") or d.startswith("under")):
+            return None
+        return _ah((total - line) if d.startswith("over") else (line - total))
+    if market_id == "29":  # both teams to score
+        both = h > 0 and a > 0
+        if d not in ("yes", "no", "gg", "ng"):
+            return None
+        return WON if both == (d in ("yes", "gg")) else LOST
+    if market_id == "16":  # Asian handicap: line is from the home side's point of view
+        line = _line(specifier, "")
+        if line is None or not (d.startswith("home") or d.startswith("away") or d[:1] in "12"):
+            return None
+        home_side = d.startswith("home") or d.startswith("1")
+        return _ah((diff + line) if home_side else (-diff - line))
+    return None
+
+
+_FACTOR = {WON: None, LOST: 0.0, VOID: 1.0, HALF_LOST: 0.5}
+
+
+def leg_factor(result: str, odds: float) -> float | None:
+    """Return per unit staked on this leg: odds when won, 0 lost, 1 void; halves for quarter lines."""
+    if result == WON:
+        return odds
+    if result == HALF_WON:
+        return (odds + 1) / 2
+    return _FACTOR.get(result)
+
+
+def _find_result(stats: StatsClient, leg: dict, cache: dict[int, list[MatchResult]]) -> tuple[int, int] | None:
+    """Final score (from the slip's home side's point of view) for this leg's fixture, if Sportradar has it."""
+    h, a = sr_numeric_id(leg["home_id"] or ""), sr_numeric_id(leg["away_id"] or "")
+    if not h or not a:
+        return None
+    if h not in cache:
+        cache[h] = stats.last_matches(h, 10)
+    for m in cache[h]:
+        if {m.home_uid, m.away_uid} != {h, a}:
+            continue
+        if leg["start_ms"] and abs(m.uts * 1000 - leg["start_ms"]) > MATCH_WINDOW_MS:
+            continue
+        return (m.home_goals, m.away_goals) if m.home_uid == h else (m.away_goals, m.home_goals)
+    return None
+
+
+def settle(stats: StatsClient | None = None, now_ms: int | None = None, path: Path | None = None) -> dict:
+    """Look up final scores for every pending leg that has kicked off long enough ago, then roll up slips."""
+    stats = stats or StatsClient(cache_dir=None)  # never settle from a stale cache
+    now_ms = now_ms or int(time.time() * 1000)
+    cache: dict[int, list[MatchResult]] = {}
+    checked = settled_legs = 0
+    with _db(path) as con:
+        pending = [dict(r) for r in con.execute(
+            "SELECT * FROM legs WHERE result = 'pending' AND start_ms <= ?", (now_ms - SETTLE_AFTER_MS,))]
+        for leg in pending:
+            checked += 1
+            score = _find_result(stats, leg, cache)
+            if score is None:
+                if now_ms - (leg["start_ms"] or 0) > GIVE_UP_AFTER_MS:
+                    con.execute("UPDATE legs SET result = ? WHERE id = ?", (UNKNOWN, leg["id"]))
+                continue
+            result = settle_leg(leg["market_id"], leg["specifier"], leg["pick"], *score) or UNKNOWN
+            con.execute("UPDATE legs SET result = ?, score = ? WHERE id = ?",
+                        (result, f"{score[0]}-{score[1]}", leg["id"]))
+            settled_legs += 1
+
+        slips_done = 0
+        for s in con.execute("SELECT id FROM slips WHERE status = 'pending'").fetchall():
+            legs = con.execute("SELECT result, odds FROM legs WHERE slip_id = ?", (s["id"],)).fetchall()
+            results = [l["result"] for l in legs]
+            if LOST in results:
+                status, factor = LOST, 0.0
+            elif PENDING in results:
+                continue
+            elif UNKNOWN in results:
+                status, factor = UNKNOWN, None
+            else:
+                factor = 1.0
+                for l in legs:
+                    factor *= leg_factor(l["result"], l["odds"])
+                status = WON if factor > 0 else LOST
+            con.execute("UPDATE slips SET status = ?, payout_factor = ?, settled_ms = ? WHERE id = ?",
+                        (status, factor, now_ms, s["id"]))
+            slips_done += 1
+    return {"checked": checked, "legsSettled": settled_legs, "slipsSettled": slips_done}
+
+
+def export(path: Path | None = None) -> str:
+    return json.dumps({"summary": summary(path), "slips": list_slips(10_000, path)}, indent=2, default=str)
+
+
+def _main_args(argv: list[str]) -> Any:
+    import argparse
+
+    p = argparse.ArgumentParser(prog="booker history", description="Show booked slips and settle them against real results.")
+    p.add_argument("--settle", action="store_true", help="Look up final scores for finished games first")
+    p.add_argument("--limit", type=int, default=20, help="How many recent slips to show")
+    p.add_argument("--json", action="store_true", help="Dump everything as JSON")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    args = _main_args(argv)
+    if args.settle:
+        r = settle()
+        print(f"Checked {r['checked']} finished legs: {r['legsSettled']} settled, {r['slipsSettled']} slips closed.")
+    if args.json:
+        print(export())
+        return 0
+    s = summary()
+    if not s["slips"]:
+        print(f"No slips yet. Slips booked with --book (or from the web UI) are saved to {db_path()}.")
+        return 0
+    hr = lambda x: f"{x:.0%}" if x is not None else "-"
+    print(f"{s['slips']} slips, {s['slipsSettled']} settled: won {s['slipsWon']} ({hr(s['slipHitRate'])}, "
+          f"model expected {hr(s['slipModelExpected'])}). Legs: {s['legsWon']}/{s['legsSettled']} ({hr(s['legHitRate'])}, "
+          f"model expected {hr(s['legModelExpected'])}).")
+    if s["staked"]:
+        print(f"Staked {s['staked']:,.0f}, returned {s['returned']:,.0f}, profit {s['profit']:+,.0f} (ROI {s['roi']:+.1%}).")
+    print()
+    for sl in list_slips(args.limit):
+        when = time.strftime("%a %d %b %H:%M", time.localtime(sl["created_ms"] / 1000))
+        print(f"#{sl['id']:<4} {when}  {sl['kind']:<8} {sl['total_odds'] or 0:>6.2f}x  {sl['status']:<8} "
+              f"{sl['share_code'] or '':<8} {('stake ' + format(sl['stake'], ',.0f')) if sl['stake'] else ''}")
+        for l in sl["legs"]:
+            print(f"        {l['result']:<9} {l['score'] or '':<5} {l['fixture']}: {l['pick']} @ {l['odds']:.2f}")
+    return 0

@@ -1,0 +1,539 @@
+"""Local web UI: `python -m booker web` then open http://127.0.0.1:8000.
+
+A thin FastAPI layer over `booker.service`, `booker.rollover`, `booker.backtest`, `booker.history`
+and `motivated` (league tables). Slow work (scanning + rating fixtures, backtests) runs as a background
+job the page polls, so it can show progress as it happens.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import threading
+import time
+import uuid
+import webbrowser
+from pathlib import Path
+from typing import Any, Callable, Literal
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from . import backtest as backtest_mod
+from . import history, service
+from . import rollover as rollover_mod
+from .cli import build_parser
+from .client import REGIONS, Selection, SportyBetClient, SportyBetError
+from .sports import KNOWN_SPORTS, LEAGUE_ALIASES, LEAGUE_TIERS, MARKET_ALIASES, resolve_leagues
+
+STATIC = Path(__file__).with_name("static")
+Region = Literal["ng", "gh", "ke", "tz", "ug", "zm"]
+
+app = FastAPI(title="booker", docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+
+def _namespace(parser: argparse.ArgumentParser, data: dict[str, Any]) -> argparse.Namespace:
+    """Parser defaults overlaid with `data`; blank strings count as 'not set'."""
+    args = parser.parse_args([])
+    for k, v in data.items():
+        if isinstance(v, str) and not v.strip():
+            v = None
+        setattr(args, k, v)
+    return args
+
+
+# ------------------------------------------------------------------------------------ parameters
+
+
+class SlipParams(BaseModel):
+    """Same knobs as the CLI flags. Anything left as None gets the CLI's default for that sport."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sport: str = "football"
+    region: Region = "ng"
+    leg: float | None = Field(None, gt=1.0)
+    parlay: float | None = Field(None, gt=1.0)
+    min_odds: float | None = Field(None, gt=1.0)
+    max_odds: float | None = Field(None, gt=1.0)
+    tolerance: float = Field(0.10, ge=0, le=1)
+    legs: str | None = Field(None, pattern=r"^\d+(-\d+)?$")
+    markets: str | None = None
+    league: str | None = None
+    tier: str | None = None
+    exclude: str | None = None
+    min_book_prob: float | None = Field(None, ge=0, le=1)
+    min_prob: float | None = Field(None, ge=0, lt=1)
+    outcome: str | None = None
+    hours: float = 48
+    day: Literal["any", "today", "tomorrow"] = "any"
+    date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str | None = None
+    prefer_early: bool = False
+    strategy: Literal["safest", "edge", "rollover", "random"] | None = None
+    seed: int | None = None
+    include_srl: bool = False
+    edge: bool = False
+    min_edge: float | None = None
+    model_weight: float = Field(0.40, ge=0, le=1)
+    form_games: int = Field(10, ge=1, le=30)
+    max_matches: int = Field(120, ge=0)
+    allow_unrated: bool = False
+    no_calibration: bool = False
+
+    def to_args(self) -> argparse.Namespace:
+        data = self.model_dump()
+        day = data.pop("day")
+        args = _namespace(build_parser(), data)
+        args.today = day == "today"
+        args.tomorrow = day == "tomorrow"
+        return args
+
+
+class TicketParams(SlipParams):
+    """A slip's knobs plus how many tickets to cut from the scan."""
+
+    count: int = Field(3, ge=1, le=20)
+    max_uses: int = Field(1, ge=1, le=20)
+    book: bool = False  # book every on-target ticket as soon as it's generated
+
+    def slip_params(self) -> SlipParams:
+        return SlipParams(**self.model_dump(exclude={"count", "max_uses", "book"}))
+
+
+class RolloverParams(BaseModel):
+    """Mirrors `booker rollover` flags."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sport: str = "football"
+    region: Region = "ng"
+    odds: float = Field(3.0, gt=1.0)
+    tolerance: float = Field(0.07, ge=0, le=1)
+    legs: str = Field("1-3", pattern=r"^\d+(-\d+)?$")
+    min_odds: float = Field(1.25, gt=1.0)
+    max_odds: float = Field(2.10, gt=1.0)
+    min_edge: float = 0.02
+    min_prob: float = Field(0.55, gt=0, lt=1)
+    min_book_prob: float = Field(0.50, ge=0, lt=1)
+    markets: str | None = None
+    league: str | None = None
+    tier: str | None = None
+    exclude: str | None = "default"
+    outcome: str | None = None
+    day: Literal["today", "tomorrow"] = "today"
+    date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    time: str | None = None
+    hours: float | None = Field(None, gt=0)
+    prefer_early: bool = False
+    include_srl: bool = False
+    model_weight: float = Field(0.40, ge=0, le=1)
+    form_games: int = Field(10, ge=1, le=30)
+    max_matches: int = Field(0, ge=0)
+    stake: float | None = Field(None, gt=0)
+    days: int = Field(7, ge=1, le=60)
+    no_calibration: bool = False
+
+    def to_args(self) -> argparse.Namespace:
+        data = self.model_dump()
+        day = data.pop("day")
+        if data["exclude"] is None:
+            data["exclude"] = ""  # explicit "no exclusions"; the parser default is 'default'
+        args = _namespace(rollover_mod.build_parser(), data)
+        args.tomorrow = day == "tomorrow"
+        return args
+
+
+class BacktestParams(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sport: str = "football"
+    region: Region = "ng"
+    days: int = Field(30, ge=3, le=120)
+    teams: int = Field(160, ge=10, le=600)
+    samples: int = Field(600, ge=20, le=3000)
+    league: str | None = None
+    tier: str | None = None
+    exclude: str | None = "default"
+    form_games: int = Field(10, ge=1, le=30)
+    no_h2h: bool = False
+    save: bool = False
+
+    def to_args(self) -> argparse.Namespace:
+        data = self.model_dump()
+        if data["exclude"] is None:
+            data["exclude"] = ""
+        return _namespace(backtest_mod.build_parser(), data)
+
+
+class BookPick(BaseModel):
+    """One selection. Extra fields (fixture, odds, team ids...) are kept so the slip can be saved to history."""
+
+    model_config = ConfigDict(extra="allow")
+
+    eventId: str
+    marketId: str
+    outcomeId: str
+    specifier: str = ""
+
+
+class BookRequest(BaseModel):
+    region: Region = "ng"
+    selections: list[BookPick] = Field(min_length=1, max_length=50)
+    # Saved to history with the booking. Optional so the endpoint also works as a bare "book these".
+    kind: Literal["slip", "rollover", "ticket"] = "slip"
+    stake: float | None = Field(None, gt=0)
+    totalOdds: float | None = None
+    modelWinProb: float | None = None
+    bookWinProb: float | None = None
+    save: bool = True
+
+
+class TrackRequest(BaseModel):
+    """Save a slip to history without booking it (e.g. you placed it some other way)."""
+
+    region: Region = "ng"
+    selections: list[BookPick] = Field(min_length=1, max_length=50)
+    stake: float | None = Field(None, gt=0)
+    totalOdds: float | None = None
+    modelWinProb: float | None = None
+    bookWinProb: float | None = None
+    shareCode: str | None = None
+
+
+class CheckRequest(BaseModel):
+    code: str = Field(pattern=r"^\s*[A-Za-z0-9]{3,16}\s*$")
+    region: Region = "ng"
+
+
+class StakeUpdate(BaseModel):
+    stake: float | None = Field(None, gt=0)
+
+
+# ------------------------------------------------------------------------------------------ jobs
+
+_JOBS: dict[str, dict] = {}
+_JOBS_LOCK = threading.Lock()
+_MAX_JOBS = 50
+
+
+def _start_job(kind: str, fn: Callable[[Callable[[str], None]], Any]) -> dict:
+    job = {"id": uuid.uuid4().hex[:12], "kind": kind, "status": "running", "log": [], "result": None,
+           "error": None, "started": time.time(), "finished": None}
+
+    def log(msg: str) -> None:
+        job["log"].append(msg)
+
+    def work() -> None:
+        try:
+            job["result"] = fn(log)
+            job["status"] = "done"
+        except HTTPException as exc:
+            job["error"], job["status"] = str(exc.detail), "error"
+        except (SportyBetError, ValueError) as exc:
+            job["error"], job["status"] = str(exc), "error"
+        except Exception as exc:  # noqa: BLE001 - surface anything else to the page instead of hanging it
+            job["error"], job["status"] = f"Unexpected error: {exc!r}", "error"
+        finally:
+            job["finished"] = time.time()
+
+    with _JOBS_LOCK:
+        if len(_JOBS) >= _MAX_JOBS:
+            for old in sorted(_JOBS.values(), key=lambda j: j["started"])[: len(_JOBS) - _MAX_JOBS + 1]:
+                _JOBS.pop(old["id"], None)
+        _JOBS[job["id"]] = job
+    threading.Thread(target=work, name=f"booker-{kind}", daemon=True).start()
+    return {"id": job["id"], "kind": kind}
+
+
+@app.get("/api/jobs/{job_id}")
+def job_status(job_id: str) -> dict:
+    job = _JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "No such job (the server may have restarted)")
+    return {**job, "elapsed": (job["finished"] or time.time()) - job["started"]}
+
+
+# ------------------------------------------------------------------------------------- builders
+
+
+def _plan(params: SlipParams) -> service.Plan:
+    try:
+        return service.plan(params.to_args())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+def _slip_payload(p: service.Plan, region: str, log: Callable[[str], None]) -> dict:
+    log(p.describe())
+    res = service.build(p, SportyBetClient(region=region), log=log)
+    a = p.args
+    out = res.to_dict()
+    out.update(
+        kind="slip",
+        scan=p.describe(),
+        notes=res.notes,
+        warnings=res.warnings,
+        poolSize=len(res.pool),
+        eventsScanned=res.events_scanned,
+        useEdge=p.use_edge,
+        resolved={  # the defaults the service filled in, so the form can show what actually ran
+            "strategy": a.strategy, "minOdds": a.min_odds, "maxOdds": a.max_odds, "legs": a.legs,
+            "minEdge": a.min_edge, "minProb": a.min_prob, "minBookProb": a.min_book_prob,
+            "tier": a.tier, "exclude": a.exclude,
+        },
+    )
+    return out
+
+
+def _tickets_payload(params: TicketParams, p: service.Plan, log: Callable[[str], None]) -> dict:
+    log(p.describe())
+    client = SportyBetClient(region=params.region)
+    out = service.build_tickets(p, client, count=params.count, max_uses=params.max_uses, log=log)
+    groups = out.pop("_picks")
+    if params.book:
+        for t, picks in zip(out["tickets"], groups):
+            if t["offTarget"]:
+                continue
+            log(f"Booking ticket {t['number']}...")
+            try:
+                t["booking"] = service.book(client, [c.to_selection() for c in picks])
+            except SportyBetError as exc:  # one failed booking shouldn't lose the other tickets
+                t["bookingError"] = str(exc)
+                continue
+            if t["booking"].get("shareCode"):
+                t["booking"]["historyId"] = history.record(t, kind="ticket")
+    out.update(kind="tickets", scan=p.describe())
+    return out
+
+
+def _rollover_payload(args: argparse.Namespace, log: Callable[[str], None]) -> dict:
+    res = rollover_mod.run(args, SportyBetClient(region=args.region), log=log)
+    out = dict(res.result)
+    warnings = []
+    if res.off_target:
+        warnings.append(f"Closest achievable total was {out['totalOdds']:.2f}, outside +/-{args.tolerance:.0%} "
+                        f"of {args.odds:.2f}.")
+    if not res.picks:
+        warnings.append("No qualifying picks. Loosen min edge / min prob, widen the odds range, or drop the league filter.")
+    out.update(kind="rollover", scan=res.describe, notes=res.notes, warnings=warnings, poolSize=res.pool_size,
+               useEdge=True, stake=args.stake, days=args.days)
+    return out
+
+
+# ------------------------------------------------------------------------------------- endpoints
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/api/options")
+def options() -> dict:
+    sports: dict[str, str] = {}
+    for name, sid in KNOWN_SPORTS.items():
+        sports.setdefault(sid, name)  # first (canonical) name per id
+    return {
+        "regions": list(REGIONS),
+        "sports": [{"id": sid, "name": name} for sid, name in sports.items()],
+        "markets": sorted(MARKET_ALIASES),
+        "leagueAliases": sorted(LEAGUE_ALIASES),
+        "tiers": sorted(LEAGUE_TIERS),
+        "strategies": ["rollover", "edge", "safest", "random"],
+    }
+
+
+@app.get("/api/sports")
+def sports(region: str = "ng") -> list[dict]:
+    try:
+        live = SportyBetClient(region=region).list_sports()
+    except (SportyBetError, ValueError) as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return [{"id": s.id, "name": s.name, "events": s.event_count} for s in live]
+
+
+@app.post("/api/leagues")
+def leagues(params: SlipParams) -> list[dict]:
+    p = _plan(params)
+    # Browsing leagues to add: honour only leagues/tiers the user typed, not football's default `top` tier.
+    explicit = resolve_leagues(params.league, params.tier)
+    p.spec = dataclasses.replace(p.spec, leagues=tuple(explicit) if explicit else None)
+    try:
+        return service.list_leagues(p, SportyBetClient(region=params.region))
+    except SportyBetError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@app.post("/api/slip")
+def slip(params: SlipParams) -> dict:
+    """Synchronous slip build (handy for scripts). The page uses /api/jobs/slip for live progress."""
+    p = _plan(params)
+    log: list[str] = []
+    try:
+        out = _slip_payload(p, params.region, log.append)
+    except SportyBetError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    out["log"] = log
+    return out
+
+
+@app.post("/api/jobs/slip")
+def slip_job(params: SlipParams) -> dict:
+    p = _plan(params)  # validate up front so bad input is a 400, not a failed job
+    return _start_job("slip", lambda log: _slip_payload(p, params.region, log))
+
+
+@app.post("/api/jobs/tickets")
+def tickets_job(params: TicketParams) -> dict:
+    p = _plan(params.slip_params())
+    if p.spec.total_odds is None:
+        raise HTTPException(400, "Set the total odds per ticket (e.g. 3) so every ticket aims at the same target.")
+    return _start_job("tickets", lambda log: _tickets_payload(params, p, log))
+
+
+@app.get("/api/qr")
+def qr(data: str = Query(..., min_length=1, max_length=500)) -> dict:
+    """QR code as a matrix of '1'/'0' rows; the page draws it as SVG on screen and onto ticket images."""
+    import qrcode
+
+    code = qrcode.QRCode(border=0, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    code.add_data(data)
+    code.make(fit=True)
+    rows = ["".join("1" if cell else "0" for cell in row) for row in code.get_matrix()]
+    return {"size": len(rows), "rows": rows}
+
+
+@app.post("/api/jobs/rollover")
+def rollover_job(params: RolloverParams) -> dict:
+    args = params.to_args()
+    if args.min_odds >= args.max_odds:
+        raise HTTPException(400, "min odds must be below max odds")
+    return _start_job("rollover", lambda log: _rollover_payload(args, log))
+
+
+@app.post("/api/jobs/backtest")
+def backtest_job(params: BacktestParams) -> dict:
+    args = params.to_args()
+    return _start_job("backtest", lambda log: backtest_mod.run(args, log))
+
+
+@app.get("/api/tables")
+def tables(league: str = "epl", region: Region = "ng") -> list[dict]:
+    from .motivated.cli import load_tables
+
+    try:
+        return load_tables(league, region)
+    except SportyBetError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@app.post("/api/book")
+def book(req: BookRequest) -> dict:
+    sels = [Selection(s.eventId, s.marketId, s.outcomeId, s.specifier) for s in req.selections]
+    try:
+        booking = service.book(SportyBetClient(region=req.region), sels)
+    except (SportyBetError, ValueError) as exc:
+        raise HTTPException(502, str(exc)) from exc
+    if req.save and booking.get("shareCode"):
+        slip_dict = {
+            "region": req.region, "totalOdds": req.totalOdds, "modelWinProb": req.modelWinProb,
+            "bookWinProb": req.bookWinProb, "booking": booking,
+            "selections": [s.model_dump() for s in req.selections],
+        }
+        booking["historyId"] = history.record(slip_dict, kind=req.kind, stake=req.stake)
+    return booking
+
+
+@app.post("/api/jobs/check")
+def check_job(req: CheckRequest) -> dict:
+    from .checker import check
+
+    return _start_job("check", lambda log: check(req.code, req.region, log=log))
+
+
+@app.get("/api/live")
+def live_view() -> dict:
+    from .live import track
+
+    out = track()
+    out["lastSettle"] = _SETTLER["last"]
+    return out
+
+
+@app.get("/api/performance")
+def performance_view() -> dict:
+    from .performance import report
+
+    return report()
+
+
+# Settles finished games in the background while the server runs (started by `main`, not on import).
+_SETTLER: dict[str, Any] = {"last": None, "error": None}
+SETTLE_EVERY_S = 300
+
+
+def _settle_loop() -> None:
+    while True:
+        try:
+            r = history.settle()
+            _SETTLER.update(last={"at": int(time.time() * 1000), **r}, error=None)
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive; the next pass retries
+            _SETTLER["error"] = repr(exc)
+        time.sleep(SETTLE_EVERY_S)
+
+
+@app.get("/api/history")
+def history_list(limit: int = 200) -> dict:
+    return {"summary": history.summary(), "slips": history.list_slips(limit), "db": str(history.db_path())}
+
+
+@app.post("/api/history")
+def history_track(req: TrackRequest) -> dict:
+    slip_dict = {
+        "region": req.region, "totalOdds": req.totalOdds, "modelWinProb": req.modelWinProb,
+        "bookWinProb": req.bookWinProb, "booking": {"shareCode": req.shareCode} if req.shareCode else None,
+        "selections": [s.model_dump() for s in req.selections],
+    }
+    return {"id": history.record(slip_dict, kind="tracked", stake=req.stake)}
+
+
+@app.post("/api/history/settle")
+def history_settle() -> dict:
+    return history.settle()
+
+
+@app.patch("/api/history/{slip_id}")
+def history_stake(slip_id: int, body: StakeUpdate) -> dict:
+    if not history.set_stake(slip_id, body.stake):
+        raise HTTPException(404, "No such slip")
+    return {"ok": True}
+
+
+@app.delete("/api/history/{slip_id}")
+def history_delete(slip_id: int) -> Response:
+    if not history.delete(slip_id):
+        raise HTTPException(404, "No such slip")
+    return Response(status_code=204)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="booker web", description="Run the booker browser UI locally.")
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="Interface to bind. Use 0.0.0.0 to open it from your phone on the same Wi-Fi")
+    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--no-browser", action="store_true", help="Don't open a browser tab")
+    ns = ap.parse_args(argv)
+    try:
+        import uvicorn
+    except ImportError:
+        print("The web UI needs extra packages: pip install -r requirements.txt")
+        return 1
+    url = f"http://{'127.0.0.1' if ns.host == '0.0.0.0' else ns.host}:{ns.port}"
+    print(f"booker UI on {url}  (Ctrl+C to stop)")
+    if not ns.no_browser:
+        webbrowser.open(url)
+    threading.Thread(target=_settle_loop, name="booker-settle", daemon=True).start()
+    uvicorn.run(app, host=ns.host, port=ns.port, log_level="warning")
+    return 0

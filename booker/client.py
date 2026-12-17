@@ -103,7 +103,7 @@ class SportyBetClient:
         max_pages: int = 20,
         pause: float = 0.25,
     ) -> Iterator[dict[str, Any]]:
-        """Yield raw event dicts (each carrying its `markets`) for a sport, page by page."""
+        """Yield raw event dicts (each carrying its `markets` and tournament name/id) for a sport, page by page."""
         seen: set[str] = set()
         for page in range(1, max_pages + 1):
             data = self._request(
@@ -126,12 +126,25 @@ class SportyBetClient:
                         continue
                     seen.add(eid)
                     ev.setdefault("tournamentName", t.get("name"))
+                    if t.get("id"):
+                        ev.setdefault("tournamentId", t["id"])  # used to find the league table
                     new += 1
                     yield ev
             total = int((data or {}).get("totalNum") or 0)
             if new == 0 or len(seen) >= total:
                 break
             time.sleep(pause)
+
+    def load_booking(self, code: str) -> dict[str, Any]:
+        """The selections behind a booking code (anyone's), as event dicts carrying the chosen market/outcome."""
+        code = (code or "").strip().upper()
+        if not code.isalnum() or not 3 <= len(code) <= 16:
+            raise ValueError("A booking code is 3-16 letters and digits, e.g. NPTWUK")
+        return self._request("GET", f"/orders/share/{code}") or {}
+
+    def event_detail(self, event_id: str, product_id: int = 3) -> dict[str, Any]:
+        """One event with every market (product 3 = pre-match). Live events also carry setScore/matchStatus."""
+        return self._request("GET", "/factsCenter/event", params={"eventId": event_id, "productId": product_id}) or {}
 
     def book(self, selections: list[Selection]) -> Booking:
         """Create a shareable booking code. No login or stake is involved."""

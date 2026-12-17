@@ -1,9 +1,10 @@
 import time
 import unittest
 
-from motivated.cli import filter_by_motivation
-from motivated.motivation import TeamMotivation
-from motivated.selector import Candidate, OddsSpec, extract_candidates
+from booker.motivated.cli import filter_by_motivation
+from booker.motivated.motivation import TeamMotivation
+from booker.motivated.markets import classify_allowed_outcome
+from booker.selector import Candidate, OddsSpec, extract_candidates
 
 
 def make_mot(uid: int, zone: str, score: float, label: str = "") -> TeamMotivation:
@@ -69,7 +70,7 @@ class SelectorAndFilterTest(unittest.TestCase):
             }
         ]
         spec = OddsSpec(min_odds=1.15, max_odds=2.50, hours_ahead=24)
-        cands = extract_candidates(events, spec, now_ms=now_ms)
+        cands = extract_candidates(events, spec, now_ms=now_ms, classify=classify_allowed_outcome)
         descs = [c.outcome_desc for c in cands]
         self.assertIn("Home or Draw", descs)
         self.assertIn("Draw or Away", descs)
@@ -116,8 +117,8 @@ class SelectorAndFilterTest(unittest.TestCase):
 
     def test_target_aware_one_per_event_reaches_40x_parlay(self):
         import random
-        from motivated.cli import auto_legs
-        from motivated.selector import build_slip, one_per_event, total_odds
+        from booker.motivated.cli import auto_legs
+        from booker.selector import build_slip, one_per_event, total_odds
 
         mot = make_mot(1, "title", 0.85)
         opp = make_mot(2, "midtable", 0.15)

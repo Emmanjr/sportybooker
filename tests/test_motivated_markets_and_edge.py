@@ -1,10 +1,10 @@
 import unittest
 
-from motivated.edge import EdgeConfig, GoalModel, fit_goal_model, outcome_prob
-from motivated.motivation import TeamMotivation
-from motivated.selector import Candidate, classify_allowed_outcome, parse_asian_handicap, parse_euro_handicap
-from motivated.sports import resolve_markets
-from motivated.stats import MatchResult, TeamStats
+from booker.motivated.model import EdgeConfig, GoalModel, fit_goal_model, outcome_prob
+from booker.motivated.motivation import TeamMotivation
+from booker.motivated.markets import classify_allowed_outcome, parse_asian_handicap, parse_euro_handicap, resolve_markets
+from booker.selector import Candidate
+from booker.stats import MatchResult, TeamStats
 
 
 def cand(**kw) -> Candidate:
@@ -114,3 +114,56 @@ class GoalModelHandicapPricingTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _FakeStats:
+    """Enough of StatsClient for rate_candidates: fixed form, no league table."""
+
+    def __init__(self, home: TeamStats, away: TeamStats):
+        self.pair = (home, away)
+
+    def fixtures_stats(self, fixtures, n=10):
+        return {f: self.pair for f in fixtures}
+
+    def resolve_season_id(self, *a, **k):
+        return None
+
+    def fetch_season_tables_batch(self, ids):
+        return {}
+
+
+class EdgeAtOfferedOddsTest(unittest.TestCase):
+    def test_edge_is_expected_profit_at_offered_odds(self):
+        from booker.motivated.model import rate_candidates
+
+        home = TeamStats(10, tuple(result(10, 99, 2, 1, 100 - i) for i in range(10)), ())
+        away = TeamStats(20, tuple(result(98, 20, 1, 1, 100 - i) for i in range(10)), ())
+        # 1X priced at 1.30 with a de-vigged book probability of 0.72: the bookmaker's margin means
+        # 0.72 * 1.30 = 0.936, so a pick the model merely agrees with must show negative edge.
+        c = cand(odds=1.30, probability=0.72)
+        [rated], _ = rate_candidates([c], _FakeStats(home, away), EdgeConfig())
+        self.assertIsNotNone(rated.blended_prob)
+        self.assertAlmostEqual(rated.edge, rated.blended_prob * 1.30 - 1.0, places=9)
+        self.assertAlmostEqual(rated.win_prob, rated.blended_prob, places=9)
+
+    def test_market_agreement_is_not_reported_as_value(self):
+        from dataclasses import replace
+
+        from booker.motivated.model import rate_candidates
+
+        home = TeamStats(10, tuple(result(10, 99, 1, 1, 100 - i) for i in range(10)), ())
+        away = TeamStats(20, tuple(result(98, 20, 1, 1, 100 - i) for i in range(10)), ())
+        c = cand(odds=1.30, probability=0.72)
+        cfg = replace(EdgeConfig(), model_weight=0.0)  # pure market: blended == book probability
+        [rated], _ = rate_candidates([c], _FakeStats(home, away), cfg)
+        self.assertAlmostEqual(rated.blended_prob, 0.72, places=9)
+        self.assertLess(rated.edge, 0)  # the old blended/book - 1 formula reported exactly 0 here
+
+
+class DefaultExcludesTest(unittest.TestCase):
+    def test_default_skips_all_youth_age_groups(self):
+        from booker.motivated.markets import resolve_excludes
+
+        ex = resolve_excludes("default")
+        for token in ("u17", "u18", "u19", "u20", "u21", "u23", "friendly", "reserve"):
+            self.assertIn(token, ex)

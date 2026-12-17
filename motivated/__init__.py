@@ -1,3 +1,4 @@
-"""Motivated parlay booker: table-motivation-driven Win/Draw (1X/X2) and Handicap picks for SportyBet."""
+"""Legacy entry point. The code now lives in `booker.motivated`; `python -m motivated ...` still works
+and is the same as `python -m booker motivated ...`."""
 
-__version__ = "0.1.0"
+from booker.motivated.cli import main  # noqa: F401

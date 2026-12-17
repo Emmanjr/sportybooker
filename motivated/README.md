@@ -1,4 +1,7 @@
-# motivated
+# motivated (motivation mode)
+
+> The code now lives in `booker/motivated/` and shares booker's client, stats, selector and goal model.
+> `python -m motivated ...` and `python -m booker motivated ...` are the same command.
 
 Build and book SportyBet parlays backed by **league table motivations** (Title race, European qualification / Promotion / Playoff spots, and Relegation survival battles), restricted strictly to **Win or Draw (`1X` / `X2`)** and **Handicap (`Asian Handicap` & `European 3-Way Handicap`)** markets.
 
@@ -20,10 +23,12 @@ Build and book SportyBet parlays backed by **league table motivations** (Title r
 3. **Motivation-Adjusted Poisson Pricing**:
    - Team attack/defence rates from recent form and head-to-head history are adjusted by the **table motivation gap** (`mot_home - mot_away` via `--motivation-boost`), shifting expected goals toward the more desperate/motivated side.
    - The resulting Poisson goal matrix prices `1X`/`X2`, Asian Handicap, and European 3-Way Handicap lines and blends them with SportyBet's de-vigged market probability to compute edge and win probability.
+   - **Edge** is the expected profit at the odds actually offered: `blended_prob x odds - 1`, the same as booker. SportyBet's 7-9% margin on these markets counts against every pick, so a positive edge means the model disagrees with the bookmaker by more than that margin.
+   - **Excluded by default**: friendlies, reserve sides and youth teams (U17-U23). Pass `--exclude ""` to turn this off.
 
 ## Usage
 
-Run from the workspace root (`c:\Users\olade\Documents\Developments\booker`):
+Run from the repository root:
 
 ```bash
 # Build a ~3x motivated parlay (Win/Draw + Handicap only)
@@ -71,5 +76,5 @@ python -m motivated backtest
 ## Tests
 
 ```bash
-python -m unittest discover -s motivated/tests -v
+python -m unittest discover -s tests -v   # motivation-mode tests are tests/test_motivated_*.py
 ```

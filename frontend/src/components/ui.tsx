@@ -3,6 +3,7 @@ import type { JobProgress } from '../lib/api'
 import type { StoredForm } from '../lib/forms'
 import { POPULAR_LEAGUES, useOptions } from '../lib/options'
 import { useToast } from '../lib/toast'
+import { Skeleton } from './fx'
 
 export function Stat({ k, v, s, vClass = '' }: { k: ReactNode; v: ReactNode; s?: ReactNode; vClass?: string }) {
   return (
@@ -36,9 +37,10 @@ export function Progress({ p }: { p: JobProgress | string }) {
     return () => clearInterval(t)
   }, [base])
   if (typeof p === 'string')
-    return <div className="panel progress"><div className="progress-h"><Spinner /><b>{p}</b></div></div>
+    return <><div className="panel progress"><div className="progress-h"><Spinner /><b>{p}</b></div></div><Skeleton rows={3} /></>
   const log = p.log
   return (
+    <>
     <div className="panel progress">
       <div className="progress-h">
         <Spinner />
@@ -51,6 +53,8 @@ export function Progress({ p }: { p: JobProgress | string }) {
       )}
       <p className="hint">This keeps running if you switch tabs.</p>
     </div>
+    <Skeleton />
+    </>
   )
 }
 

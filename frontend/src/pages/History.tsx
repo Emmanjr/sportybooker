@@ -61,8 +61,8 @@ export default function History({ active }: { active: boolean }) {
           <Stat k="Profit" v={s.staked ? (s.profit >= 0 ? '+' : '') + money(s.profit) : '–'} vClass={s.staked ? tone(s.profit) : ''}
             s={s.staked ? `staked ${money(s.staked)} · ROI ${sgn(s.roi)}` : 'add stakes to track profit'} />
         </div>
-        {data.slips.length ? data.slips.map((sl) => (
-          <div key={sl.id} className="panel">
+        {data.slips.length ? data.slips.map((sl, i) => (
+          <div key={sl.id} className="panel rise" style={{ '--i': Math.min(i, 8) } as React.CSSProperties}>
             <div className="card-h">
               <span className={`badge ${sl.status}`}>{sl.status}</span>
               <b>#{sl.id} {KIND[sl.kind] ?? sl.kind}</b>

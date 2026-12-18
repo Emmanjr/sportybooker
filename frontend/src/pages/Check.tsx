@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BookingCode } from '../components/BookingCode'
 import { ResearchToggle } from '../components/Research'
+import { celebrate } from '../components/fx'
 import { AsyncButton, Empty, Field, Msg, Progress, RegionSelect, Spinner, Stat } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { useStoredForm } from '../lib/forms'
@@ -63,7 +64,7 @@ function CheckView({ d }: { d: CheckResult }) {
       {d.legs.map((l, i) => {
         const p = l.pick, ch = chosen[i]
         return (
-          <div key={i} className={`panel leg${d.weakest === i ? ' weakest' : ''}`}>
+          <div key={i} className={`panel leg rise${d.weakest === i ? ' weakest' : ''}`} style={{ '--i': i } as React.CSSProperties}>
             <div className="leg-row">
               <div>
                 <div className="fx">{p.fixture}</div>
@@ -118,6 +119,7 @@ function CheckView({ d }: { d: CheckResult }) {
                   region: d.region, selections: picks, totalOdds: total, modelWinProb: win,
                   bookWinProb: picks.every((p) => p.bookProb != null) ? prod((p) => p.bookProb as number) : null, kind: 'ticket',
                 }))
+                celebrate()
               } catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) }
             }}>{swapped ? 'Book new ticket' : 'Re-book as is'}</AsyncButton>
           )}

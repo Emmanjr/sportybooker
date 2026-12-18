@@ -41,6 +41,7 @@ class WebTests(unittest.TestCase):
 
     def test_index_and_options(self):
         self.assertIn("booker", self.client.get("/").text)
+        self.assertEqual(self.client.get("/").headers.get("cache-control"), "no-cache")
         self.assertIn('id="f-build"', self.client.get("/classic").text)  # the original page, kept side by side
         if (web.APP / "index.html").exists():  # React build present: / serves it, and its assets load
             page = self.client.get("/").text

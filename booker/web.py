@@ -333,15 +333,20 @@ if (APP / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=APP / "assets"), name="assets")
 
 
+# The page must be re-checked on every load, or a browser keeps showing the previous build after
+# `npm run build`; the hashed files under /assets never change, so those can be cached freely.
+NO_CACHE = {"Cache-Control": "no-cache"}
+
+
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
     built = APP / "index.html"
-    return FileResponse(built if built.exists() else STATIC / "index.html")
+    return FileResponse(built if built.exists() else STATIC / "index.html", headers=NO_CACHE)
 
 
 @app.get("/classic", include_in_schema=False)
 def classic() -> FileResponse:
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers=NO_CACHE)
 
 
 @app.get("/api/options")

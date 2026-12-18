@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CopyButton, Empty, Msg } from '../components/ui'
+import { Flash } from '../components/fx'
 import { api, errorText } from '../lib/api'
 import { KIND, when } from '../lib/format'
 
@@ -57,8 +58,8 @@ export default function Live({ active }: { active: boolean }) {
           final scores{ls ? ` (last check ${new Date(ls.at).toLocaleTimeString()}: ${ls.legsSettled} settled)` : ''}.
           “Won” during a game means the pick can no longer lose, e.g. Over 2.5 once three goals are in.
         </Msg>
-        {data.slips.length ? data.slips.map((s) => (
-          <div key={s.id} className="panel">
+        {data.slips.length ? data.slips.map((s, i) => (
+          <div key={s.id} className="panel rise" style={{ '--i': Math.min(i, 8) } as React.CSSProperties}>
             <div className="card-h">
               <span className={`badge ${s.liveStatus === 'in progress' ? 'pending' : s.liveStatus === 'upcoming' ? '' : s.liveStatus}`}>{s.liveStatus}</span>
               <b>#{s.id} {KIND[s.kind] ?? s.kind}</b>
@@ -73,7 +74,7 @@ export default function Live({ active }: { active: boolean }) {
                 <td className="wrap"><div className="fx">{l.fixture}</div><div className="sub">{l.league ?? ''}</div></td>
                 <td className="wrap"><div>{l.pick}</div><div className="sub">{l.market}</div></td>
                 <td className="num"><b>{l.odds != null ? l.odds.toFixed(2) : '–'}</b></td>
-                <td className="num">{l.live.score ? <b style={{ fontSize: 16 }}>{l.live.score}</b> : <span className="sub">–</span>}</td>
+                <td className="num">{l.live.score ? <Flash watch={l.live.score}><b style={{ fontSize: 16 }}>{l.live.score}</b></Flash> : <span className="sub">–</span>}</td>
                 <td style={{ width: 120 }}>{l.live.state && (
                   <span className={`badge ${l.live.state}`}>{LIVE_STATE[l.live.state] ?? l.live.state}{l.live.provisional ? '?' : ''}</span>)}</td>
               </tr>

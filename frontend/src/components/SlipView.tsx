@@ -11,6 +11,7 @@ import { RISK_PROFILES, suggestStake } from '../lib/staking'
 import { pickWin } from '../lib/slip'
 import { useToast } from '../lib/toast'
 import { AsyncButton, Empty, FormLetters, Msg, ProbBar, Stat } from './ui'
+import { CountUp, Gauge, Help, celebrate } from './fx'
 
 function Ladder({ slip }: { slip: Slip }) {
   if (!slip.ladder)
@@ -59,6 +60,7 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
         try {
           const b = await api<Booking>('/api/book', bookBody(slip, { kind, stake: stakeVal }))
           setBooking(b)
+          celebrate()
           toast(<>Booked: code <b>{b.shareCode}</b></>)
         }
         catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) }
@@ -139,22 +141,31 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
   return (
     <>
       <div className="stats">
-        <Stat k="Total odds" v={slip.totalOdds?.toFixed(2)} s={`${slip.targetOdds ? 'target ' + slip.targetOdds : 'no target'} · ${slip.legs} legs`} />
-        <Stat k="Win chance (model)" v={pct(slip.modelWinProb)} s={`bookmaker says ${pct(slip.bookWinProb)}`} />
-        <Stat k="Expected return" v={sgn(er)} vClass={tone(er)} s="per unit staked" />
-        <Stat k="Avg edge" v={sgn(slip.avgEdge)} s={`${slip.poolSize} matches in pool`} />
+        <Stat k="Total odds" v={<CountUp value={slip.totalOdds} format={(n) => n.toFixed(2)} />}
+          s={`${slip.targetOdds ? 'target ' + slip.targetOdds : 'no target'} · ${slip.legs} legs`} />
+        <div className="panel stat stat-gauge">
+          <Gauge value={slip.modelWinProb} compare={slip.bookWinProb} />
+          <div>
+            <div className="k">Win chance <Help>The model's chance that every pick lands (green ring). The faint ring is what the bookmaker's odds imply.</Help></div>
+            <div className="s">bookmaker says {pct(slip.bookWinProb)}</div>
+          </div>
+        </div>
+        <Stat k={<>Expected return <Help>Average profit per unit staked if the model's chances are right. Positive means the odds pay more than the risk.</Help></>}
+          v={<CountUp value={er} format={(n) => (n >= 0 ? '+' : '') + (n * 100).toFixed(1) + '%'} />} vClass={tone(er)} s="per unit staked" />
+        <Stat k={<>Avg edge <Help>How far the model's chance beats the bookmaker's price, per pick. Edge = chance × odds − 1.</Help></>}
+          v={<CountUp value={slip.avgEdge} format={(n) => (n >= 0 ? '+' : '') + (n * 100).toFixed(1) + '%'} />} s={`${slip.poolSize} matches in pool`} />
       </div>
       {msgs}
       {undoBar}
       <div className="panel tablewrap"><table>
         <thead><tr><th>#</th><th className="ko">Kick-off</th><th>Fixture</th><th>Pick</th><th className="num">Odds</th>
           {slip.useEdge
-            ? <><th className="wide">Form H / A</th><th className="num">Book</th><th className="num">Model</th><th className="xwide" title="Bar: bookmaker's chance. Marker: the model's chance.">Model vs book</th><th className="num">Edge</th></>
+            ? <><th className="wide">Form H / A</th><th className="num">Book <Help>The bookmaker's chance, from its odds with the margin removed.</Help></th><th className="num">Model <Help>The stats model's chance, from recent form and head-to-head.</Help></th><th className="xwide" title="Bar: bookmaker's chance. Marker: the model's chance.">Model vs book</th><th className="num">Edge</th></>
             : <th className="num">Book</th>}
           <th /></tr></thead>
         <tbody>{picks.map((p, i) => (
           <Fragment key={rowKey(p)}>
-          <tr>
+          <tr className="rise" style={{ '--i': i } as React.CSSProperties}>
             <td>{i + 1}</td>
             <td className="ko">{when(p.startTime)}</td>
             <td className="wrap"><div className="fx">{p.fixture}</div><div className="sub">{p.league}</div><div className="sub m-only">{when(p.startTime)}</div></td>

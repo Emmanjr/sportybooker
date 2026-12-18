@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { SlipView } from '../components/SlipView'
 import {
   AsyncButton, Check, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner,
@@ -28,6 +28,7 @@ export default function Build() {
   const [leagues, setLeagues] = useState<League[] | null>(null)
   const [leagueError, setLeagueError] = useState<string | null>(null)
   const [added, setAdded] = useState<Set<string>>(new Set())
+  const formRef = useRef<HTMLFormElement>(null)
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -38,7 +39,7 @@ export default function Build() {
 
   return (
     <section className="split">
-      <form className="panel" autoComplete="off" onSubmit={submit}>
+      <form className="panel" autoComplete="off" onSubmit={submit} ref={formRef}>
         <fieldset>
           <legend>What</legend>
           <div className="grid2"><SportSelect form={form} /><RegionSelect form={form} /></div>
@@ -129,13 +130,50 @@ export default function Build() {
             </table></div>
           ) : <Empty>No leagues have games in this window.</Empty>
         ) : job.state.status === 'idle' ? (
-          <Empty title="Build a slip to get started">
-            Choose your total odds and leagues, then press <b>Build slip</b>. Nothing is booked until you press <b>Book</b>.
-          </Empty>
+          <GettingStarted form={form} onBuild={() => formRef.current?.requestSubmit()} />
         ) : job.state.status === 'running' ? <Progress p={job.state.progress} />
           : job.state.status === 'error' ? <Msg tone="err">{job.state.error}</Msg>
           : <SlipView slip={job.state.data} onChange={job.set} kind="slip" />}
       </div>
     </section>
+  )
+}
+
+const ODDS_CHOICES: [string, string][] = [['2', 'Safer'], ['3', 'Balanced'], ['5', 'Bolder'], ['10', 'Long shot']]
+const LEAGUE_CHOICES: [string, string][] = [['', 'Top leagues'], ['epl', 'Premier League'], ['laliga', 'La Liga'], ['seriea', 'Serie A'], ['ucl', 'Champions League']]
+
+/** First-run guide on the Build tab: three clickable steps that fill the form and run it. */
+function GettingStarted({ form, onBuild }: { form: ReturnType<typeof useStoredForm>; onBuild: () => void }) {
+  const odds = String(form.values.parlay || '3'), league = String(form.values.league ?? '')
+  return (
+    <div className="panel guide">
+      <h2>Build your first slip in three taps</h2>
+      <p className="sub">Booker scans SportyBet, rates every pick with its stats model and keeps the ones the bookmaker underprices. Nothing is booked until you press <b>Book</b>.</p>
+      <ol className="steps">
+        <li className="step rise" style={{ '--i': 0 } as React.CSSProperties}>
+          <span className="step-n">1</span>
+          <div><b>How big a win?</b><div className="sub">Total odds for the whole slip</div>
+            <div className="choice-row">{ODDS_CHOICES.map(([v, l]) => (
+              <button key={v} type="button" className={`choice${odds === v ? ' on' : ''}`} onClick={() => form.set('parlay', v)}>
+                <b>{v}x</b><span>{l}</span></button>
+            ))}</div>
+          </div>
+        </li>
+        <li className="step rise" style={{ '--i': 1 } as React.CSSProperties}>
+          <span className="step-n">2</span>
+          <div><b>Which games?</b><div className="sub">Next 48 hours unless you change it on the left</div>
+            <div className="choice-row">{LEAGUE_CHOICES.map(([v, l]) => (
+              <button key={l} type="button" className={`choice${league === v ? ' on' : ''}`} onClick={() => form.set('league', v)}>{l}</button>
+            ))}</div>
+          </div>
+        </li>
+        <li className="step rise" style={{ '--i': 2 } as React.CSSProperties}>
+          <span className="step-n">3</span>
+          <div><b>Build it</b><div className="sub">Takes 20–60 seconds while every match is rated</div>
+            <button type="button" className="primary big-cta" onClick={onBuild}>Build my {odds}x slip →</button>
+          </div>
+        </li>
+      </ol>
+    </div>
   )
 }

@@ -1,6 +1,6 @@
 // Every page stays mounted and only the active one is shown, so a built slip, generated tickets or a running
 // job survive switching tabs (the original single-file UI behaved the same way).
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Navigate, useLocation } from 'react-router-dom'
 import { Msg } from './components/ui'
 import { useOptions } from './lib/options'
@@ -30,11 +30,37 @@ export default function App() {
   const [theme, cycleTheme] = useTheme()
   const tab = pathname.slice(1)
   const current = TABS.find(([id]) => id === tab)
+  const navRef = useRef<HTMLElement>(null)
+  const [pill, setPill] = useState<{ left: number; width: number } | null>(null)
+
+  // Sliding highlight behind the active tab.
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = navRef.current?.querySelector<HTMLElement>('a.active')
+      if (a) setPill({ left: a.offsetLeft, width: a.offsetWidth })
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [tab])
 
   useEffect(() => {
     document.title = current ? `${current[1]} · booker` : 'booker'
     window.scrollTo({ top: 0 })
   }, [current])
+
+  // Primary buttons glow from where the pointer is.
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const b = (e.target as HTMLElement).closest?.('button.primary') as HTMLElement | null
+      if (!b) return
+      const r = b.getBoundingClientRect()
+      b.style.setProperty('--x', `${e.clientX - r.left}px`)
+      b.style.setProperty('--y', `${e.clientY - r.top}px`)
+    }
+    window.addEventListener('pointermove', onMove)
+    return () => window.removeEventListener('pointermove', onMove)
+  }, [])
 
   // Cmd/Ctrl + Enter runs the form on the visible tab.
   useEffect(() => {
@@ -55,7 +81,10 @@ export default function App() {
         <a className="brand" href="#/build" aria-label="booker home">
           <span className="logo" aria-hidden>b</span>booker
         </a>
-        <nav aria-label="Sections">{TABS.map(([id, label, hint]) => <NavLink key={id} to={`/${id}`} title={hint}>{label}</NavLink>)}</nav>
+        <nav aria-label="Sections" ref={navRef}>
+          {pill && <span className="nav-pill" style={{ transform: `translateX(${pill.left}px)`, width: pill.width }} aria-hidden />}
+          {TABS.map(([id, label, hint]) => <NavLink key={id} to={`/${id}`} title={hint}>{label}</NavLink>)}
+        </nav>
         <button type="button" className="theme" onClick={cycleTheme} title={`Theme: ${THEME_LABEL[theme]} (click to change)`}>
           <span aria-hidden>{THEME_ICON[theme]}</span> {THEME_LABEL[theme]}
         </button>

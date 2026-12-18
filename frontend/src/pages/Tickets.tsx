@@ -11,6 +11,7 @@ import { allTicketsCanvas, saveImage, ticketCanvas, ticketFile, toBlob } from '.
 import type { Booking, Ticket, TicketsResult } from '../lib/types'
 import { useJob } from '../lib/useJob'
 import { useReveal } from '../lib/reveal'
+import { celebrate } from '../components/fx'
 import { DAY_OPTIONS } from './Build'
 
 const DEFAULTS = {
@@ -39,6 +40,7 @@ async function bookTicket(t: Ticket, region: string): Promise<Ticket> {
     const booking = await api<Booking>('/api/book', {
       region, selections: t.selections, kind: 'ticket', totalOdds: t.totalOdds, modelWinProb: t.modelWinProb, bookWinProb: t.bookWinProb,
     })
+    celebrate()
     return { ...t, booking, bookingError: undefined }
   } catch (e) {
     return { ...t, bookingError: errorText(e) }
@@ -47,10 +49,10 @@ async function bookTicket(t: Ticket, region: string): Promise<Ticket> {
 
 const canShare = typeof navigator !== 'undefined' && !!navigator.canShare
 
-function TicketCard({ t, autoBooked, onBook }: { t: Ticket; autoBooked: boolean; onBook: () => Promise<void> }) {
+function TicketCard({ t, autoBooked, onBook, i }: { t: Ticket; autoBooked: boolean; onBook: () => Promise<void>; i: number }) {
   const b = t.booking
   return (
-    <div className={`panel ticket${t.offTarget ? ' off' : ''}`}>
+    <div className={`panel ticket rise${t.offTarget ? ' off' : ''}`} style={{ '--i': i } as React.CSSProperties}>
       <div className="t-head">
         <div className="grow"><h3>Ticket {t.number}</h3>
           <div className="sub" style={{ color: 'inherit', opacity: 0.85 }}>{t.legs} picks{t.offTarget ? ' · off target' : ''}</div></div>
@@ -148,7 +150,7 @@ function TicketsView({ d, autoBooked, update }: { d: TicketsResult; autoBooked: 
         <button onClick={() => window.print()}>Print / PDF</button>
       </div>
       <div className="tickets">{ts.map((t, i) => (
-        <TicketCard key={t.number} t={t} autoBooked={autoBooked} onBook={async () => update(replace(i, await bookTicket(t, d.region || 'ng'), d))} />
+        <TicketCard key={t.number} i={i} t={t} autoBooked={autoBooked} onBook={async () => update(replace(i, await bookTicket(t, d.region || 'ng'), d))} />
       ))}</div>
     </>
   )

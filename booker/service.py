@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .client import Booking, Selection, SportyBetClient
-from .edge import EdgeConfig, load_calibration, model_group, rate_candidates
+from .edge import EdgeConfig, calibration_staleness, load_calibration, model_group, rate_candidates
 from .selector import (
     Candidate,
     OddsSpec,
@@ -394,6 +394,9 @@ def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
         stats = StatsClient(cache_dir=cache_dir)
         if calib:
             log(f"Applying saved calibration (a={calib[0]:.2f}, b={calib[1]:+.2f}) from 'booker backtest --save'")
+            stale = calibration_staleness(cache_dir, model_group(p.sport_id))
+            if stale:
+                log(stale)
         max_matches = None if args.max_matches <= 0 else args.max_matches
         log(f"Pulling form + head-to-head for {min(max_matches or n_matches, n_matches)} fixtures...")
         cands, summary = rate_candidates(cands, stats, cfg, max_matches=max_matches)

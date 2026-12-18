@@ -193,7 +193,8 @@ runs the same model the live picker uses, and reports per market: hit rate vs mo
 score vs the "always predict the base rate" baseline, and a calibration table ("when the model says
 70-80%, how often does it actually happen?"). It then fits a Platt-scaling correction
 `p' = sigmoid(a*logit(p) + b)`; `--save` writes it to `.booker_cache/calibration.json`, and `--edge`
-and `rollover` apply it automatically (`--no-calibration` to ignore).
+and `rollover` apply it automatically (`--no-calibration` to ignore). Once the saved fit is more than 30
+days old, slips and rollover print a reminder to re-run `backtest --save`.
 
 Historical bookmaker odds aren't available from the feed, so this measures whether the model's
 probabilities are truthful, not whether they beat closing prices.

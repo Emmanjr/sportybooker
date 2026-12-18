@@ -14,6 +14,7 @@ import json
 import math
 import re
 from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Iterable
 
@@ -72,6 +73,25 @@ def load_calibration(cache_dir: Path | None, group: str) -> tuple[float, float] 
         return (float(entry["a"]), float(entry["b"])) if entry else None
     except (ValueError, KeyError, TypeError, OSError):
         return None
+
+
+CALIBRATION_STALE_DAYS = 30  # the backtest looks back 30 days, so after that the fit describes old form
+
+
+def calibration_staleness(cache_dir: Path | None, group: str, now: datetime | None = None) -> str | None:
+    """A reminder to re-fit when the saved calibration is older than CALIBRATION_STALE_DAYS, else None."""
+    if cache_dir is None or not (cache_dir / CALIBRATION_FILE).exists():
+        return None
+    try:
+        entry = json.loads((cache_dir / CALIBRATION_FILE).read_text(encoding="utf-8")).get(group) or {}
+        fitted = datetime.fromisoformat(entry["fitted"])
+    except (ValueError, KeyError, TypeError, OSError):
+        return None
+    age = ((now or datetime.now()) - fitted).days
+    if age < CALIBRATION_STALE_DAYS:
+        return None
+    return (f"Calibration is {age} days old; re-run 'python -m booker backtest --save' "
+            f"(or tick Save on the Backtest tab) to refit it on recent matches")
 
 
 def model_group(sport_id: str) -> str:

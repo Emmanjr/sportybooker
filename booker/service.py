@@ -109,6 +109,21 @@ def is_outer_total(c: Any) -> bool:
     return False
 
 
+def log_rated(cands: list, log: Callable[[str], None]) -> None:
+    """Record every rated pick in the prediction log. Never lets a logging failure stop a slip being built."""
+    import sqlite3
+
+    from . import history
+
+    try:
+        n = history.log_predictions(cands)
+    except (sqlite3.Error, OSError) as exc:
+        log(f"Couldn't update the prediction log ({exc}); the slip is unaffected")
+        return
+    if n:
+        log(f"Logged {n} new prediction(s) for grading the model")
+
+
 def filter_outer_totals(cands: list, args: argparse.Namespace, sport_id: str, log: Callable[[str], None]) -> list:
     """Default football markets only: outer-line totals need OUTER_TOTALS_EXTRA_EDGE above --min-edge."""
     if args.markets is not None or args.min_edge is None or sport_id not in STATS_FIRST_SPORTS:
@@ -401,6 +416,7 @@ def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
         log(f"Pulling form + head-to-head for {min(max_matches or n_matches, n_matches)} fixtures...")
         cands, summary = rate_candidates(cands, stats, cfg, max_matches=max_matches)
         log(f"Model rated {summary['rated']} fixtures ({summary['unrated']} without enough stats)")
+        log_rated(cands, log)
         if not args.allow_unrated:
             cands = [c for c in cands if c.edge is not None]
         cands = drop_anomalies(cands, log)

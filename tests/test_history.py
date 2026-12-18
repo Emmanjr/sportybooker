@@ -81,7 +81,7 @@ class HistoryDbTests(unittest.TestCase):
         self.assertEqual(r["checked"], 0)
 
         r = history.settle(fake, now_ms=start + 3 * 3600_000, path=self.db)
-        self.assertEqual(r, {"checked": 2, "legsSettled": 2, "slipsSettled": 1})
+        self.assertEqual(r, {"checked": 2, "legsSettled": 2, "slipsSettled": 1, "predictionsSettled": 0})
         slip = history.list_slips(path=self.db)[0]
         self.assertEqual(slip["id"], sid)
         self.assertEqual([l["result"] for l in slip["legs"]], [WON, WON])
@@ -118,3 +118,73 @@ class HistoryDbTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _cand(market_id, spec, pick, outcome, model=0.6, edge=0.04, start_ms=T0, book=0.55):
+    from booker.selector import Candidate
+
+    return Candidate(
+        event_id="sr:match:9", home="H", away="A", tournament="L", start_ms=start_ms, market_id=market_id,
+        market_name="Over/Under" if market_id == "18" else "1X2", specifier=spec, outcome_id=outcome,
+        outcome_desc=pick, odds=1.8, probability=book, sport_id="sr:sport:1", home_id="sr:competitor:100",
+        away_id="sr:competitor:200", market_prob=book, model_prob=model, edge=edge,
+    )
+
+
+class PredictionLogTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = Path(self.tmp.name) / "h.db"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_written_once_and_only_before_kickoff(self):
+        now = T0 - 3600_000
+        n = history.log_predictions([_cand("18", "total=2.5", "Over 2.5", "12"),
+                                     _cand("1", "", "Home", "1"),
+                                     _cand("1", "", "Away", "3", edge=None),  # unrated: not logged
+                                     _cand("1", "", "Draw", "2", start_ms=now - 1)],  # already started
+                                    path=self.db, now_ms=now)
+        self.assertEqual(n, 2)
+        # re-rated later with a different number: the first prediction stands
+        n = history.log_predictions([_cand("18", "total=2.5", "Over 2.5", "12", model=0.9)], path=self.db, now_ms=now)
+        self.assertEqual(n, 0)
+        rows = history.list_predictions(settled_only=False, path=self.db)
+        self.assertEqual(len(rows), 2)
+        self.assertAlmostEqual(next(r for r in rows if r["market_id"] == "18")["model_prob"], 0.6)
+
+    def test_anomaly_reason_is_kept(self):
+        history.log_predictions([_cand("1", "", "Home", "1", model=0.95, book=0.55, edge=0.15)],
+                                path=self.db, now_ms=T0 - 1)
+        self.assertIn("gap", history.list_predictions(settled_only=False, path=self.db)[0]["anomaly"])
+
+    def test_settled_with_the_slips(self):
+        history.log_predictions([_cand("18", "total=2.5", "Over 2.5", "12"), _cand("1", "", "Home", "1")],
+                                path=self.db, now_ms=T0 - 1)
+        fake = FakeStats({100: [MatchResult(1, 100, 200, 1, 1, T0 // 1000)]})
+        r = history.settle(fake, now_ms=T0 + 3 * 3600_000, path=self.db)
+        self.assertEqual(r["predictionsSettled"], 2)
+        res = {p["pick"]: (p["result"], p["score"]) for p in history.list_predictions(path=self.db)}
+        self.assertEqual(res, {"Over 2.5": (LOST, "1-1"), "Home": (LOST, "1-1")})
+
+
+class ModelReportTests(unittest.TestCase):
+    def test_grades_logged_predictions_and_keeps_set_aside_apart(self):
+        from booker import performance
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "h.db"
+            history.log_predictions([_cand("18", "total=2.5", "Over 2.5", "12", model=0.6),
+                                     _cand("18", "total=2.5", "Under 2.5", "13", model=0.4, edge=-0.05),
+                                     _cand("1", "", "Home", "1", model=0.95, book=0.55, edge=0.15)],
+                                    path=db, now_ms=T0 - 1)
+            m = performance.model_report(db)
+            self.assertEqual((m["settled"], m["pending"]), (0, 3))
+            history.settle(FakeStats({100: [MatchResult(1, 100, 200, 2, 1, T0 // 1000)]}),
+                           now_ms=T0 + 3 * 3600_000, path=db)
+            m = performance.model_report(db)
+            self.assertEqual(m["settled"], 3)
+            self.assertEqual(m["overall"]["n"], 2)  # the set-aside pick is graded separately
+            self.assertEqual(m["setAside"]["n"], 1)
+            self.assertEqual(m["setAside"]["won"], 1)

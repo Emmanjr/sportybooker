@@ -53,7 +53,25 @@ CREATE TABLE IF NOT EXISTS legs (
     score TEXT
 );
 CREATE INDEX IF NOT EXISTS legs_pending ON legs(result, start_ms);
+-- Every pick the model rated, booked or not (idea from E Correct's prediction log). Written once, the first
+-- time a pick is rated, and never updated except for its result: a later re-rating must not quietly rewrite
+-- what the model said into something better calibrated than it was. This is the unbiased sample the model is
+-- graded on; slips you chose to book are a filtered, biased subset of it.
+CREATE TABLE IF NOT EXISTS predictions (
+    event_id TEXT NOT NULL, market_id TEXT NOT NULL, outcome_id TEXT NOT NULL, specifier TEXT NOT NULL DEFAULT '',
+    logged_ms INTEGER NOT NULL, start_ms INTEGER,
+    sport_id TEXT, league TEXT, fixture TEXT, home_id TEXT, away_id TEXT,
+    market TEXT, pick TEXT, odds REAL,
+    book_prob REAL, model_prob REAL, win_prob REAL, edge REAL,
+    anomaly TEXT,                    -- why the edge cap set it aside, if it did
+    result TEXT NOT NULL DEFAULT 'pending',
+    score TEXT,
+    PRIMARY KEY (event_id, market_id, outcome_id, specifier)
+);
+CREATE INDEX IF NOT EXISTS predictions_pending ON predictions(result, start_ms);
 """
+# Settling looks each fixture up once; cap a pass so a big backlog can't stall the web server's settler.
+MAX_PREDICTION_EVENTS_PER_SETTLE = 150
 
 
 def db_path() -> Path:
@@ -109,6 +127,35 @@ def record(slip: dict, kind: str = "slip", stake: float | None = None, path: Pat
               s.get("bookProb"), s.get("modelProb"), s.get("edge")) for s in sels],
         )
     return sid
+
+
+def log_predictions(cands: list, path: Path | None = None, now_ms: int | None = None) -> int:
+    """Write every rated, not-yet-started pick to the prediction log; ones already logged are left as they were.
+
+    Returns how many were new. Takes `booker.selector.Candidate`s after `edge.rate_candidates`.
+    """
+    from .edge import anomaly
+
+    now_ms = now_ms or int(time.time() * 1000)
+    rows = [(c.event_id, c.market_id, c.outcome_id, c.specifier or "", now_ms, c.start_ms, c.sport_id,
+             c.league_label, c.fixture, c.home_id, c.away_id, c.market_label, c.outcome_desc, c.odds,
+             c.market_prob, c.model_prob, c.win_prob, c.edge, anomaly(c))
+            for c in cands if c.edge is not None and c.model_prob is not None and c.start_ms > now_ms]
+    if not rows:
+        return 0
+    with _db(path) as con:
+        before = con.total_changes
+        con.executemany(
+            "INSERT OR IGNORE INTO predictions (event_id, market_id, outcome_id, specifier, logged_ms, start_ms,"
+            " sport_id, league, fixture, home_id, away_id, market, pick, odds, book_prob, model_prob, win_prob,"
+            " edge, anomaly) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+        return con.total_changes - before
+
+
+def list_predictions(settled_only: bool = True, path: Path | None = None) -> list[dict]:
+    q = "SELECT * FROM predictions" + (" WHERE result NOT IN ('pending', 'unknown')" if settled_only else "")
+    with _db(path) as con:
+        return [dict(r) for r in con.execute(q + " ORDER BY start_ms")]
 
 
 def delete(slip_id: int, path: Path | None = None) -> bool:
@@ -286,6 +333,27 @@ def settle(stats: StatsClient | None = None, now_ms: int | None = None, path: Pa
                         (result, f"{score[0]}-{score[1]}", leg["id"]))
             settled_legs += 1
 
+        predictions_settled = 0
+        events = con.execute(
+            "SELECT event_id, MIN(home_id) home_id, MIN(away_id) away_id, MIN(start_ms) start_ms FROM predictions"
+            " WHERE result = 'pending' AND start_ms <= ? GROUP BY event_id ORDER BY start_ms LIMIT ?",
+            (now_ms - SETTLE_AFTER_MS, MAX_PREDICTION_EVENTS_PER_SETTLE)).fetchall()
+        for ev in events:
+            score = _find_result(stats, dict(ev), cache)
+            if score is None:
+                if now_ms - (ev["start_ms"] or 0) > GIVE_UP_AFTER_MS:
+                    con.execute("UPDATE predictions SET result = ? WHERE event_id = ? AND result = 'pending'",
+                                (UNKNOWN, ev["event_id"]))
+                continue
+            for r in con.execute("SELECT market_id, outcome_id, specifier, pick FROM predictions"
+                                 " WHERE event_id = ? AND result = 'pending'", (ev["event_id"],)).fetchall():
+                result = settle_leg(r["market_id"], r["specifier"], r["pick"], *score) or UNKNOWN
+                con.execute("UPDATE predictions SET result = ?, score = ? WHERE event_id = ? AND market_id = ?"
+                            " AND outcome_id = ? AND specifier = ?",
+                            (result, f"{score[0]}-{score[1]}", ev["event_id"], r["market_id"], r["outcome_id"],
+                             r["specifier"]))
+                predictions_settled += 1
+
         slips_done = 0
         for s in con.execute("SELECT id FROM slips WHERE status = 'pending'").fetchall():
             legs = con.execute("SELECT result, odds FROM legs WHERE slip_id = ?", (s["id"],)).fetchall()
@@ -304,7 +372,8 @@ def settle(stats: StatsClient | None = None, now_ms: int | None = None, path: Pa
             con.execute("UPDATE slips SET status = ?, payout_factor = ?, settled_ms = ? WHERE id = ?",
                         (status, factor, now_ms, s["id"]))
             slips_done += 1
-    return {"checked": checked, "legsSettled": settled_legs, "slipsSettled": slips_done}
+    return {"checked": checked, "legsSettled": settled_legs, "slipsSettled": slips_done,
+            "predictionsSettled": predictions_settled}
 
 
 def export(path: Path | None = None) -> str:

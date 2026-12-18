@@ -195,6 +195,48 @@ def _insights(overall: dict, markets: list[dict], leagues: list[dict], edges: li
     return out
 
 
+def _prediction_rows(path: Path | None) -> tuple[list[dict], int]:
+    """Settled predictions shaped like `_legs` rows, plus how many are still waiting for a result."""
+    rows = history.list_predictions(settled_only=False, path=path)
+    pending = sum(1 for r in rows if r["result"] == history.PENDING)
+    out = []
+    for r in rows:
+        if r["result"] not in SETTLED_LEG:
+            continue
+        r["units"] = (history.leg_factor(r["result"], r["odds"] or 1.0) or 0.0) - 1.0
+        r["expected"] = r["model_prob"]
+        out.append(r)
+    return out, pending
+
+
+def _calibration_rows(rows: list[dict]) -> list[dict]:
+    def band(r: dict) -> tuple[int, str]:
+        b = min(int(r["model_prob"] * 10), 9)
+        return b, f"{b * 10}-{b * 10 + 10}%"
+    return _group([r for r in rows if r["model_prob"] is not None and r["result"] != VOID], band, by_order=True)
+
+
+def model_report(path: Path | None = None) -> dict:
+    """Grade the model on every pick it rated (the prediction log), not just the ones you booked.
+
+    Both sides of a market are in here (Over and Under), so the profit columns are only meaningful split by
+    edge: if the edge is real, picks the model rated higher should return more.
+    """
+    rows, pending = _prediction_rows(path)
+    trusted = [r for r in rows if not r["anomaly"]]
+    flagged = [r for r in rows if r["anomaly"]]
+    return {
+        "settled": len(rows),
+        "pending": pending,
+        "overall": _row("All rated picks", trusted),
+        "byMarket": _group(trusted, lambda r: market_family(r["market"])),
+        "byEdge": _group(trusted, lambda r: _band(r["edge"], EDGE_BANDS, _edge_label), by_order=True),
+        "calibration": _calibration_rows(trusted),
+        # Did the edge cap set aside real winners? If these beat the model's own numbers, loosen it.
+        "setAside": _row("Set aside as too good to trust", flagged) if flagged else None,
+    }
+
+
 def report(path: Path | None = None) -> dict:
     legs = _legs(path)
     overall = _row("All picks", legs)
@@ -220,6 +262,7 @@ def report(path: Path | None = None) -> dict:
         "timeline": _timeline(legs, slips),
         "insights": _insights(overall, markets, leagues, edges),
         "history": history.summary(path),
+        "model": model_report(path),
     }
 
 
@@ -239,6 +282,24 @@ def _print_rows(title: str, rows: list[dict]) -> None:
         print(f"  {r['key'][:w]:<{w}}  {r['n']:>5}  {hit:>5}  {exp:>5}  {r['roi']:>+6.0%}{flag}")
 
 
+def _print_model(m: dict) -> None:
+    print(f"Model graded on every rated pick: {m['settled']} settled, {m['pending']} waiting for a result")
+    if not m["settled"]:
+        print("  Picks are logged whenever you build a slip, tickets or a rollover; results arrive after the games.\n")
+        return
+    o = m["overall"]
+    if o["n"]:
+        print(f"  won {o['hitRate']:.0%} vs model {o['expected']:.0%}"
+              f"{' (real gap)' if o['significant'] else ' (within normal luck)'}")
+    _print_rows("  By model edge (higher bands should return more)", m["byEdge"])
+    _print_rows("  Is the model honest?", m["calibration"])
+    if m["setAside"]:
+        a = m["setAside"]
+        print(f"\n  Set aside as too good to trust: {a['n']} picks, won {a['hitRate']:.0%} vs model "
+              f"{a['expected']:.0%}")
+    print()
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -253,9 +314,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(r, indent=2, default=str))
         return 0
+    _print_model(r["model"])
     o = r["overall"]
     if not o["n"]:
-        print("No settled picks yet. Book or track slips, then run `booker history --settle` after the games.")
+        print("No settled picks on your slips yet. Book or track slips, then run "
+              "`booker history --settle` after the games.")
         return 0
     print(f"{o['n']} settled picks: won {o['hitRate']:.0%} (model expected {o['expected']:.0%}), "
           f"{o['units']:+.2f} units at 1 unit per pick ({o['roi']:+.1%} per pick)")

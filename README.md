@@ -74,6 +74,16 @@ python -m booker check NPTWUK          # rate every pick on a booking code and s
 python -m booker performance --settle  # settle finished games, then show how your picks did
 ```
 
+### The prediction log - grading the model on every pick, not just yours
+
+Every pick the model rates while building a slip, tickets or a rollover is written once to the
+`predictions` table in `.booker/history.db`, booked or not, and settled with your slips. The first rating
+of a pick is kept, so a later re-scan can't make the record look better calibrated than it was.
+`booker performance` and the Performance tab grade the model on it: hit rate vs what the model said,
+returns by edge band (higher bands should return more if the edge is real), and calibration. One scan
+logs several hundred picks, so this fills up in days rather than months. Picks set aside as "too good to
+trust" (edge over 20%, or 25+ points away from the bookmaker) are graded separately, to check that cap.
+
 ### `booker history` - did the picks actually land?
 
 ```bash

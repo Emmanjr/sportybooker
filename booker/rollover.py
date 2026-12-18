@@ -19,7 +19,7 @@ from .client import REGIONS, SportyBetClient, SportyBetError
 from .edge import EdgeConfig, calibration_staleness, drop_anomalies, load_calibration, model_group, rate_candidates
 from .selector import Candidate, OddsSpec, build_slip, extract_candidates, one_per_event, total_odds
 from .sports import resolve_excludes, resolve_leagues, resolve_markets, resolve_sport
-from .service import filter_outer_totals
+from .service import filter_outer_totals, log_rated
 from .stats import StatsClient
 
 
@@ -166,6 +166,7 @@ def run(args: argparse.Namespace, client: SportyBetClient, log=lambda _m: None) 
         log(f"Pulling form + head-to-head for {n_matches if args.max_matches <= 0 else min(args.max_matches, n_matches)} fixtures...")
         cands, summary = rate_candidates(cands, stats, cfg, max_matches=None if args.max_matches <= 0 else args.max_matches)
         log(f"Model rated {summary['rated']} fixtures ({summary['unrated']} without enough stats)")
+        log_rated(cands, log)
         cands = [c for c in cands
                  if c.edge is not None and c.edge >= args.min_edge
                  and c.win_prob >= args.min_prob

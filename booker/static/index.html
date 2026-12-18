@@ -1088,6 +1088,25 @@ function perfTable(title, rows, opts = {}) {
     </table></div></div>`;
 }
 
+function modelSection(m) {
+  if (!m) return "";
+  const head = `<div class="panel"><div class="card-h"><h3>The model, graded on every pick it rated</h3>
+    <span class="sub">${m.settled} settled · ${m.pending} waiting for a result</span></div>
+    <p class="sub">Every pick rated while building slips, tickets or a rollover is logged once, booked or not, so this is an
+      unbiased test of the model rather than of the picks you chose.</p>`;
+  if (!m.settled) return head + `<p class="sub">No results yet. They arrive a few hours after the games.</p></div>`;
+  const o = m.overall, a = m.setAside;
+  return head + `<div class="stats">
+      <div class="panel stat"><div class="k">Rated picks won</div><div class="v">${pct(o.hitRate, 0)}</div>
+        <div class="s">model said ${pct(o.expected, 0)}${o.significant ? " · real gap" : " · within normal luck"}</div></div>
+      ${a ? `<div class="panel stat"><div class="k">Set aside as too good to trust</div><div class="v">${pct(a.hitRate, 0)}</div>
+        <div class="s">${a.n} picks · model said ${pct(a.expected, 0)}</div></div>` : ""}
+    </div></div>
+    ${perfTable("Model: by edge", m.byEdge, {col: "Edge", sub: "both sides of every market are logged, so only compare bands: higher should return more"})}
+    ${perfTable("Model: is it honest?", m.calibration, {col: "Model said", sub: "picks the model gave X% should win about X% of the time"})}
+    ${perfTable("Model: by market", m.byMarket, {col: "Market"})}`;
+}
+
 async function loadPerformance() {
   const el = $("#r-performance");
   el.innerHTML = `<div class="panel progress"><span class="spinner"></span>Loading…</div>`;
@@ -1096,7 +1115,8 @@ async function loadPerformance() {
     if (!o.n) {
       el.innerHTML = `<div class="panel empty"><h2>No settled picks yet</h2>Book or track slips, then come back after the games.
         Finished games are settled automatically while the app is running, or press <b>Check results</b> on the History tab.
-        ${r.history.slips ? `<p>${r.history.slips} slip(s) in History, ${r.history.slipsSettled} settled so far.</p>` : ""}</div>`;
+        ${r.history.slips ? `<p>${r.history.slips} slip(s) in History, ${r.history.slipsSettled} settled so far.</p>` : ""}</div>
+        ${modelSection(r.model)}`;
       return;
     }
     el.innerHTML = `
@@ -1123,6 +1143,7 @@ async function loadPerformance() {
           <td class="num">${pct(k.expected, 0)}</td><td class="num">${k.avgOdds.toFixed(2)}</td>
           <td class="num ${tone(k.units)}">${(k.units >= 0 ? "+" : "") + k.units.toFixed(2)}</td>
           <td class="num ${k.staked ? tone(k.profit) : ""}">${k.staked ? (k.profit >= 0 ? "+" : "") + money(k.profit) : "–"}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+      ${modelSection(r.model)}
       <div class="scan"><span class="sig">*</span> = the gap from the model is bigger than normal luck explains. Same pick on several slips counts once.</div>`;
     const svg = $("[data-chart]", el), pts = r.timeline.legs;
     if (svg) {

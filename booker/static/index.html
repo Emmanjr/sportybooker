@@ -719,7 +719,7 @@ function ticketCard(t) {
         <div style="min-width:0"><div class="sub">Booking code</div><div class="big">${esc(b.shareCode)}</div>
           <a href="${esc(b.shareUrl)}" target="_blank" rel="noopener">Open on SportyBet →</a>
           ${b.unavailable ? `<div class="sub" style="color:var(--warn)">${b.unavailable} pick(s) rejected by SportyBet</div>` : ""}</div></div>`
-      : `<div class="t-code sub">${t.bookingError ? `<span class="neg">Booking failed: ${esc(t.bookingError)}</span>`
+      : `<div class="t-code sub no-print">${t.bookingError ? `<span class="neg">Booking failed: ${esc(t.bookingError)}</span>`
           : t.offTarget && tk.data.autoBooked ? "Missed the target odds, so it wasn't booked automatically. Press <b>Book</b> to get its booking code anyway."
           : "No booking code yet. Press <b>Book</b> to get one."}</div>`}
     <div class="t-actions no-print">

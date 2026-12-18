@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .client import Booking, Selection, SportyBetClient
-from .edge import EdgeConfig, calibration_staleness, load_calibration, model_group, rate_candidates
+from .edge import EdgeConfig, calibration_staleness, drop_anomalies, load_calibration, model_group, rate_candidates
 from .selector import (
     Candidate,
     OddsSpec,
@@ -403,6 +403,7 @@ def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
         log(f"Model rated {summary['rated']} fixtures ({summary['unrated']} without enough stats)")
         if not args.allow_unrated:
             cands = [c for c in cands if c.edge is not None]
+        cands = drop_anomalies(cands, log)
         if args.min_edge is not None:
             cands = [c for c in cands if c.edge is not None and c.edge >= args.min_edge]
             cands = filter_outer_totals(cands, args, p.sport_id, log)

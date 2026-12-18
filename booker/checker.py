@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .client import SportyBetClient, SportyBetError
-from .edge import FOOTBALL_SPORTS, EdgeConfig, load_calibration, model_group, rate_candidates
+from .edge import FOOTBALL_SPORTS, EdgeConfig, anomaly, load_calibration, model_group, rate_candidates
 from .selector import Candidate, OddsSpec, extract_candidates
 from .service import CACHE_DIR, pick_to_dict
 from .stats import StatsClient
@@ -53,6 +53,8 @@ def verdict(c: Candidate, started: bool) -> str:
         return "started"
     if c.edge is None:
         return "unrated"
+    if anomaly(c):
+        return "suspect"
     if c.edge >= VALUE_EDGE:
         return "value"
     if c.edge >= WEAK_EDGE:
@@ -77,7 +79,8 @@ def _alternatives(orig: Candidate, pool: list[Candidate]) -> list[dict]:
     """Better-rated picks on the same match at similar odds, best edge first, plus the safest decent one."""
     lo, hi = orig.odds * ALT_ODDS_RANGE[0], orig.odds * ALT_ODDS_RANGE[1]
     floor = orig.edge if orig.edge is not None else -math.inf
-    same = [c for c in pool if c.event_id == orig.event_id and _key(c) != _key(orig) and c.edge is not None]
+    same = [c for c in pool if c.event_id == orig.event_id and _key(c) != _key(orig) and c.edge is not None
+            and anomaly(c) is None]
     better = sorted((c for c in same if lo <= c.odds <= hi and c.edge > max(floor, 0.0)),
                     key=lambda c: (-c.edge, -c.win_prob))[:MAX_ALTS]
     def why(c: Candidate) -> str:
@@ -149,6 +152,7 @@ def check(
         legs.append({
             "pick": {**pick_to_dict(r), "winProb": r.win_prob},
             "verdict": verdict(r, is_started),
+            "warning": None if is_started else anomaly(r),
             "started": is_started,
             "matchStatus": ev.get("matchStatus"),
             "score": ev.get("setScore"),
@@ -161,7 +165,7 @@ def check(
     p_book = math.prod((c.market_prob if c.market_prob is not None else c.probability) for c in picks)
     rated_edges = [(i, l["pick"]["edge"]) for i, l in enumerate(legs) if l["pick"]["edge"] is not None and not l["started"]]
     weakest = min(rated_edges, key=lambda t: t[1])[0] if rated_edges else None
-    counts = {v: sum(1 for l in legs if l["verdict"] == v) for v in ("value", "fair", "weak", "unrated", "started")}
+    counts = {v: sum(1 for l in legs if l["verdict"] == v) for v in ("value", "fair", "weak", "suspect", "unrated", "started")}
 
     notes = []
     if data.get("unavailableOutcomes"):
@@ -212,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps(r, indent=2, default=str))
         return 0
-    label = {"value": "VALUE", "fair": "fair", "weak": "WEAK", "unrated": "unrated", "started": "started"}
+    label = {"value": "VALUE", "fair": "fair", "weak": "WEAK", "suspect": "SUSPECT", "unrated": "unrated", "started": "started"}
     print(f"\nTicket {r['code']}: {len(r['legs'])} picks, {r['totalOdds']:.2f} odds. Win chance: model "
           f"{r['modelWinProb']:.0%}, bookmaker {r['bookWinProb']:.0%}. Expected return {r['expectedReturn']:+.0%}.\n")
     for i, leg in enumerate(r["legs"], 1):
@@ -221,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
         mark = "  <- weakest" if r["weakest"] == i - 1 else ""
         print(f"{i:>2}. {pk['fixture']} | {pk['pick']} ({pk['market']}) @ {pk['odds']:.2f}  edge {edge}  "
               f"[{label[leg['verdict']]}]{mark}")
+        if leg.get("warning"):
+            print(f"      ! {leg['warning']}")
         for a in leg["alternatives"]:
             print(f"      try: {a['pick']} ({a['market']}) @ {a['odds']:.2f}  edge {a['edge']:+.1%}  - {a['why']}")
     for n in r["notes"]:

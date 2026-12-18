@@ -138,6 +138,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; padding: 8px 
 /* check / live / performance */
 .badge.value, .badge.winning { background: var(--accent-soft); color: var(--pos); border-color: transparent; }
 .badge.fair, .badge.level { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.badge.suspect { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
 .badge.weak, .badge.losing { background: var(--bad-soft); color: var(--neg); border-color: transparent; }
 .badge.live { background: var(--bad); color: #fff; border-color: transparent; }
 .badge.live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
@@ -905,7 +906,7 @@ $("#r-tickets").addEventListener("click", async e => {
 
 // ------------------------------------------------------------------ check a booking code
 const chk = {data: null, chosen: []};
-const VERDICT = {value: "Good value", fair: "Fair", weak: "Weak", unrated: "Not rated", started: "Started"};
+const VERDICT = {value: "Good value", fair: "Fair", weak: "Weak", suspect: "Too good to trust", unrated: "Not rated", started: "Started"};
 
 function chkPicks() { return chk.data.legs.map((l, i) => chk.chosen[i] >= 0 ? l.alternatives[chk.chosen[i]] : l.pick); }
 function winOf(p) { return p.winProb ?? slipWin(p); }
@@ -924,7 +925,7 @@ function renderCheck() {
         <div class="s">${swapped ? "was " + pct(d.modelWinProb) : "bookmaker says " + pct(d.bookWinProb)}</div></div>
       <div class="panel stat"><div class="k">Expected return</div><div class="v ${tone(er)}">${sgn(er)}</div><div class="s">per unit staked</div></div>
       <div class="panel stat"><div class="k">Picks</div><div class="v">${c.value}<span class="sub"> good</span> · ${c.weak}<span class="sub"> weak</span></div>
-        <div class="s">${c.fair} fair · ${c.unrated} not rated${c.started ? " · " + c.started + " started" : ""}</div></div>
+        <div class="s">${c.fair} fair${c.suspect ? " · " + c.suspect + " too good to trust" : ""} · ${c.unrated} not rated${c.started ? " · " + c.started + " started" : ""}</div></div>
     </div>
     ${d.notes.map(n => `<div class="msg note">${esc(n)}</div>`).join("")}
     ${d.legs.map((l, i) => {
@@ -942,6 +943,7 @@ function renderCheck() {
             ${d.weakest === i ? `<span class="badge weak">Weakest</span>` : ""}
           </div>
         </div>
+        ${l.warning ? `<div class="msg warn">${esc(l.warning)}</div>` : ""}
         ${l.alternatives.length ? `<div class="alts">${l.alternatives.map((a, j) => `<div class="alt${ch === j ? " on" : ""}">
             <div class="grow"><b>${esc(a.pick)}</b> <span class="sub">· ${esc(a.market)}</span><div class="sub">${esc(a.why)}</div></div>
             <b>${a.odds.toFixed(2)}</b><span class="${tone(a.edge)}">${sgn(a.edge)}</span>

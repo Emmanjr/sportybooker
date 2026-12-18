@@ -12,6 +12,7 @@ import type { Booking, Ticket, TicketsResult } from '../lib/types'
 import { useJob } from '../lib/useJob'
 import { useReveal } from '../lib/reveal'
 import { celebrate } from '../components/fx'
+import { PostToX } from '../components/PostToX'
 import { DAY_OPTIONS } from './Build'
 
 const DEFAULTS = {
@@ -102,6 +103,7 @@ function TicketCard({ t, autoBooked, onBook, i }: { t: Ticket; autoBooked: boole
             }
           }}>Share</AsyncButton>
         )}
+        <PostToX t={t} />
       </div>
     </div>
   )

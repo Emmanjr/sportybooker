@@ -426,3 +426,26 @@ button.primary:hover::after { opacity: 1; }
 .scan-details summary { font-size: 13px; font-weight: 550; color: var(--muted); margin: 0; }
 .scan-details ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 3px; }
 @media (prefers-reduced-motion: reduce) { .ball, .ball-shadow, .stage.now .dot { animation: none; } }
+
+/* post on X */
+.x-btn { display: inline-flex; align-items: center; gap: 6px; background: #000; color: #fff; border-color: #000; }
+.x-btn:hover { background: #222; border-color: #222; }
+:root[data-theme="dark"] .x-btn { background: #fff; color: #000; border-color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .x-btn { background: #fff; color: #000; border-color: #fff; } }
+.x-dialog { width: min(520px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 14px; padding: 0;
+  background: var(--panel); color: var(--text); box-shadow: 0 24px 60px rgb(0 0 0 / .35); }
+.x-dialog[open] { animation: page-in .25s var(--ease); }
+.x-dialog::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: blur(2px); }
+.x-dialog form { display: grid; gap: 12px; padding: 20px 22px; }
+.x-dialog h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+.x-dialog textarea { width: 100%; box-sizing: border-box; resize: vertical;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.x-dialog p { margin: 0; }
+.x-row { display: flex; justify-content: space-between; align-items: center; margin-top: -6px; }
+.x-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.x-field { display: grid; gap: 4px; }
+.x-check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text); cursor: pointer; }
+.x-check input { width: auto; margin: 0; flex: none; accent-color: var(--accent); }
+.x-warn { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: 13px; }
+.x-actions { display: flex; justify-content: flex-end; gap: 8px; }

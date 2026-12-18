@@ -467,12 +467,18 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
     STATE.details[4] = f"{len(published)} published · {len(held)} held back"
     _say(f"published {len(published)}, held back {len(held)}")
 
+    from . import prices as prices_mod
+
+    price_map = {prices_mod.key(c.event_id, c.market_id, c.specifier, c.outcome_id): c.odds for c in cands}
+    starts = {c.event_id: c.start_ms for c in cands}
+    paused = _publishing_paused()
     if record:
         from . import history
 
         try:
-            history.record_feed([{**r, "status": "published"} for r in published]
+            history.record_feed(([] if paused else [{**r, "status": "published"} for r in published])
                                 + [{**r, "status": "held"} for r in held])
+            prices_mod.record_prices(price_map, starts)
         except Exception as exc:  # noqa: BLE001 - never lose a scan to a logging problem
             _say(f"couldn't record the feed ({exc!r})")
 
@@ -491,9 +497,54 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
         "pool": [{"c": candidate_to_dict(c), "confidence": confidence(c, info.get(c.event_id))}
                  for c in rated if acca_ok(c)],
         "calibration": calib_meta,
+        "priceMap": price_map,
+        "fixtureList": _fixture_list(cands, rated),
     }
+    previous = latest()
     _save(snap)
+    if record:
+        try:
+            prices_mod.log_scan(snap, notes=_scan_notes(snap))
+            from . import alerts
+
+            alerts.after_scan(snap, previous)
+        except Exception as exc:  # noqa: BLE001
+            _say(f"couldn't log the scan or alerts ({exc!r})")
     return snap
+
+
+def _scan_notes(snap: dict) -> str:
+    notes = []
+    if _publishing_paused():
+        notes.append("publishing paused: held picks only")
+    if snap.get("unrated"):
+        notes.append(f"{snap['unrated']} matches without enough data")
+    return "; ".join(notes)
+
+
+def _publishing_paused() -> bool:
+    try:
+        from . import account
+
+        return bool(account.get_settings().get("publishingPaused"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _fixture_list(cands: list[Candidate], rated: list[Candidate]) -> list[dict]:
+    """Every fixture in the scan, with the model's home/draw/away chance when it was rated (for team pages)."""
+    out: dict[str, dict] = {}
+    for c in cands:
+        if c.event_id not in out:
+            out[c.event_id] = {"eventId": c.event_id, "home": c.home, "away": c.away, "homeId": c.home_id,
+                               "awayId": c.away_id, "startMs": c.start_ms, "league": c.league_label,
+                               "country": c.category, "tournament": c.tournament, "model": None}
+    for c in rated:
+        if c.market_id == "1" and c.model_prob is not None:
+            m = out[c.event_id].setdefault("model", None) or {}
+            m[{"1": "home", "2": "draw", "3": "away"}.get(c.outcome_id, c.outcome_id)] = c.model_prob
+            out[c.event_id]["model"] = m
+    return sorted(out.values(), key=lambda f: f["startMs"])
 
 
 def start(client_factory: Callable[[], SportyBetClient] | None = None) -> bool:
@@ -516,6 +567,13 @@ def start(client_factory: Callable[[], SportyBetClient] | None = None) -> bool:
         except Exception as exc:  # noqa: BLE001 - surfaced to the page
             STATE.error = f"{type(exc).__name__}: {exc}"
             _say(f"scan failed: {STATE.error}")
+            try:
+                from . import prices as prices_mod
+
+                prices_mod.log_scan({"startedMs": STATE.started_ms, "finishedMs": int(time.time() * 1000)},
+                                    error=STATE.error)
+            except Exception:  # noqa: BLE001
+                pass
         finally:
             STATE.running = False
             STATE.finished_ms = int(time.time() * 1000)

@@ -12,18 +12,23 @@ import '@fontsource/jetbrains-mono/latin-500.css'
 import '@fontsource/jetbrains-mono/latin-600.css'
 import './index.css'
 import './design.css'
+import { AccountProvider } from './lib/account'
+import { applySavedTheme } from './lib/theme'
 import { OptionsProvider } from './lib/options'
 import { StatusProvider } from './lib/status'
 import { ToastProvider } from './lib/toast'
 
 // Hash routes (#/predictions, #/match/<id>...) keep the server simple: it only ever serves index.html.
+applySavedTheme()
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
     <HashRouter>
       <OptionsProvider>
         <ToastProvider>
           <StatusProvider>
-            <App />
+            <AccountProvider>
+              <App />
+            </AccountProvider>
           </StatusProvider>
         </ToastProvider>
       </OptionsProvider>

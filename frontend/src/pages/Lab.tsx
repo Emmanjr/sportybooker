@@ -1,6 +1,7 @@
 // Model lab: how the model works and how honest it is. Calibration status, the caution rules that decide
 // what gets published, the backtest, and the grading of the AI news flag.
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Icon, ICONS, PageHead, Q, StatCard, ago } from '../components/bk'
 import { PerfTable } from '../components/PerfTable'
 import { api } from '../lib/api'
@@ -9,6 +10,8 @@ import { useStatus } from '../lib/status'
 import Backtest from './Backtest'
 
 interface Perf { model?: { newsRisk?: PerfRow[] } | null }
+
+export const MIN_EDGE_TEXT = 'picks need at least +5% edge; smaller edges sit inside the model’s noise'
 
 const RULES: [string, string][] = [
   ['Too good to trust', 'An edge above 20%, or the model 25 points away from the bookmaker, usually means it’s missing news. Held back.'],
@@ -28,7 +31,10 @@ export default function Lab({ active }: { active: boolean }) {
   const flag = perf?.model?.newsRisk ?? []
   return (
     <>
-      <PageHead title="Model lab" sub="How the model prices a match, the rules that decide what gets published, and the tests that keep it honest." />
+      <PageHead title="Model lab" sub="How the model prices a match, the rules that decide what gets published, and the tests that keep it honest.">
+        <Link className="btn" to="/how">How booker works</Link>
+        <Link className="btn" to="/ops">Ops console</Link>
+      </PageHead>
       <section className="grid-stats">
         <StatCard k="Model" v={<>Poisson <small>+ ratings</small></>} s="Recent form, opponent-adjusted team ratings and a low-score correction, blended with the bookmaker’s price"
           help="Each team’s expected goals come from its last 10 games and season ratings that account for opponent strength. Every market is priced from those, then blended 70/30 with the bookmaker." />

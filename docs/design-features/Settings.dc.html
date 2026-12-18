@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Settings</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="settings" theme="{{theme}}" hint-size="100%,860px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap"><div style="display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Account</span><h1 style="font-size: 32px; line-height: 1.1">Settings</h1></div><span class="t3" style="font-size: 12px">Changes save automatically</span></header>
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <nav aria-label="Settings sections" class="nav" style="flex: 1 1 180px; max-width: 200px; display: flex; flex-direction: column; gap: 2px">
+        <a href="#acct" class="on">Account</a><a href="#bet">Betting defaults</a><a href="#display">Display</a><a href="#notify">Notifications</a><a href="#share">Sharing</a><a href="PlaySafe.dc.html">Play safe</a><a href="#data">Your data</a>
+      </nav>
+      <div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <section id="acct" class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <h2 style="font-size: 17px">Account</h2>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+            <label class="field">Display name<span class="input"><input value="[Your name]" aria-label="Display name"></span></label>
+            <label class="field">Email<span class="input"><input value="[you@example.com]" aria-label="Email"></span></label>
+            <label class="field">Phone, for alerts<span class="input"><span class="t3">+234</span><input value="[phone]" aria-label="Phone"></span></label>
+            <div class="field">Password<button class="btn" type="button" style="align-self: flex-start">Change password</button></div>
+          </div>
+        </section>
+
+        <section id="bet" class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <h2 style="font-size: 17px">Betting defaults</h2>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+            <label class="field">Bankroll<span class="input"><span class="t3">₦</span><input class="num" value="50,000" aria-label="Bankroll"></span></label>
+            <div class="field">Risk profile<div class="seg" role="group" aria-label="Risk profile"><button type="button">Conservative</button><button type="button" class="on">Balanced</button><button type="button">Aggressive</button></div></div>
+            <div class="field">New slips start as<div class="seg" role="group" aria-label="Default slip"><button type="button" class="on">Accumulator</button><button type="button">Singles</button></div></div>
+            <div class="field">Compare prices from<div style="display: flex; gap: 6px; flex-wrap: wrap"><button class="chip on" type="button">SportyBet</button><button class="chip on" type="button">[Bookmaker 2]</button><button class="chip" type="button">[Bookmaker 3]</button></div></div>
+          </div>
+          <label style="display: flex; gap: 10px; align-items: center; font-size: 13px"><input type="checkbox" checked style="width: 16px; height: 16px; accent-color: var(--br)"> Warn me before booking if any price moved since I added it</label>
+        </section>
+
+        <section id="display" class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <h2 style="font-size: 17px">Display</h2>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+            <div class="field">Theme<div class="seg" role="group" aria-label="Theme"><sc-for list="{{themes}}" as="t" hint-placeholder-count="3"><button type="button" class="{{t.cls}}" onClick="{{t.pick}}">{{t.l}}</button></sc-for></div></div>
+            <div class="field">Odds format<div class="seg" role="group" aria-label="Odds format"><button type="button" class="on">Decimal 2.05</button><button type="button">Fractional 21/20</button><button type="button">American +105</button></div></div>
+            <label class="field">Time zone<span class="input"><select aria-label="Time zone"><option>Africa/Lagos (WAT, UTC+1)</option></select></span></label>
+            <label class="field">Currency<span class="input"><select aria-label="Currency"><option>Nigerian naira ₦</option></select></span></label>
+          </div>
+          <label style="display: flex; gap: 10px; align-items: center; font-size: 13px"><input type="checkbox" style="width: 16px; height: 16px; accent-color: var(--br)"> Reduce motion (also follows your device setting)</label>
+        </section>
+
+        <section id="notify" class="card" style="overflow: hidden">
+          <div style="padding: 20px 20px 12px; display: flex; justify-content: space-between; align-items: center"><h2 style="font-size: 17px">Notifications</h2><a href="Alerts.dc.html" class="t2" style="font-size: 13px">Open alert centre</a></div>
+          <table class="tbl">
+            <thead><tr><th scope="col" style="width: 46%">Event</th><th scope="col" style="width: 18%; text-align: center">Push</th><th scope="col" style="width: 18%; text-align: center">Email</th><th scope="col" style="width: 18%; text-align: center">Telegram</th></tr></thead>
+            <tbody>
+              <tr><td><b>Value found</b><div class="t3" style="font-size: 12px">New picks in your leagues</div></td><td style="text-align: center"><input type="checkbox" checked aria-label="Value found by push" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" aria-label="Value found by email" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" checked aria-label="Value found by Telegram" style="width: 18px; height: 18px; accent-color: var(--br)"></td></tr>
+              <tr><td><b>Odds moved</b><div class="t3" style="font-size: 12px">A pick in your slip lost or gained edge</div></td><td style="text-align: center"><input type="checkbox" checked aria-label="Odds moved by push" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" aria-label="Odds moved by email" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" aria-label="Odds moved by Telegram" style="width: 18px; height: 18px; accent-color: var(--br)"></td></tr>
+              <tr><td><b>Line-ups confirmed</b><div class="t3" style="font-size: 12px">About an hour before kick-off</div></td><td style="text-align: center"><input type="checkbox" aria-label="Line-ups by push" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" aria-label="Line-ups by email" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" aria-label="Line-ups by Telegram" style="width: 18px; height: 18px; accent-color: var(--br)"></td></tr>
+              <tr><td><b>Goals in my slips</b><div class="t3" style="font-size: 12px">Live, while a slip is in play</div></td><td style="text-align: center"><input type="checkbox" checked aria-label="Goals by push" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" aria-label="Goals by email" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" aria-label="Goals by Telegram" style="width: 18px; height: 18px; accent-color: var(--br)"></td></tr>
+              <tr><td><b>Results settled</b><div class="t3" style="font-size: 12px">Slips and accumulators finished</div></td><td style="text-align: center"><input type="checkbox" checked aria-label="Results by push" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" checked aria-label="Results by email" style="width: 18px; height: 18px; accent-color: var(--br)"></td><td style="text-align: center"><input type="checkbox" aria-label="Results by Telegram" style="width: 18px; height: 18px; accent-color: var(--br)"></td></tr>
+            </tbody>
+          </table>
+          <div style="padding: 14px 20px; border-top: 1px solid var(--bd); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px"><span>Quiet hours <b class="num">23:00 – 07:00</b> · no alerts except your own slips going live</span><button class="btn sm" type="button">Edit</button></div>
+        </section>
+
+        <section id="share" class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <h2 style="font-size: 17px">Sharing</h2>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+            <label class="field">Sign-off added to posts<span class="input"><input class="mono" value="#bookerpicks" aria-label="Sign-off"></span></label>
+            <div class="field">X account<div style="display: flex; gap: 10px; align-items: center"><span class="badge b-pos">Connected · [@handle]</span><button class="btn sm ghost" type="button">Disconnect</button></div></div>
+            <div class="field">Image cards use<div class="seg" role="group" aria-label="Card theme"><button type="button" class="on">Dark</button><button type="button">Light</button></div></div>
+          </div>
+        </section>
+
+        <section id="data" class="card" style="padding: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+          <div><h2 style="font-size: 17px">Your data</h2><p class="t2" style="font-size: 13px; margin-top: 4px">Download your slips, bets and settings, or delete your account.</p></div>
+          <div style="display: flex; gap: 8px"><button class="btn" type="button">Download CSV</button><button class="btn" type="button" style="color: var(--neg); border-color: var(--neg)">Delete account</button></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1720}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { t: 'System' }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      themes: ['Light', 'Dark', 'System'].map((l) => ({ l, cls: l === this.state.t ? 'on' : '', pick: () => this.setState({ t: l }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

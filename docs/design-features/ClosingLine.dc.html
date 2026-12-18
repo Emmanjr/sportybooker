@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Beating the closing price</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="results" theme="{{theme}}" hint-size="100%,860px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-direction: column; gap: 10px">
+      <span class="eyebrow">Results &amp; record</span>
+      <div class="tabs"><a href="#" >Results</a><a href="#" class="on">Closing price</a><a href="#">Calibration</a></div>
+      <h1 style="font-size: 30px; line-height: 1.15; margin-top: 6px">Does booker beat the closing price?</h1>
+      <p class="t2" style="max-width: 760px">The closing price is the bookmaker's last price before kick-off, when the market knows the most. Publishing at better prices than that, again and again, is the clearest sign of real skill, even in weeks when results go against us.</p>
+    </header>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px">
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Average closing-price gain <button class="q" type="button" aria-label="What is closing-price gain?">?</button></span><span class="num pos" style="font: 700 26px/1 'Inter Tight'">+3.1%</span><span class="t3" style="font-size: 12px">Published odds vs closing odds</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Beat the close</span><span class="num" style="font: 700 26px/1 'Inter Tight'">64% <span class="t3" style="font-size: 13px; font-weight: 500">of 742 picks</span></span><span class="t3" style="font-size: 12px">Guessing would land near 50%</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Worse than the close</span><span class="num neg" style="font: 700 26px/1 'Inter Tight'">31%</span><span class="t3" style="font-size: 12px">5% closed at the same price</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Profit, same period</span><span class="num pos" style="font: 700 26px/1 'Inter Tight'">+38.6 u</span><span class="t3" style="font-size: 12px">Noisier than closing-price gain</span></div>
+    </section>
+
+    <section class="card" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px"><h2 style="font-size: 17px">Skill line vs luck line</h2><div style="display: flex; gap: 14px; font-size: 12px" class="t2"><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 14px; height: 3px; background: var(--br)"></span>Expected profit from closing-price gain</span><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 14px; height: 3px; background: var(--ink)"></span>Actual profit</span></div></div>
+      <div style="display: grid; grid-template-columns: 40px 1fr; gap: 8px">
+        <div class="num t3" style="display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; text-align: right; height: 220px"><span>+40</span><span>+30</span><span>+20</span><span>+10</span><span>0</span><span>−10</span></div>
+        <svg width="100%" height="220" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="Expected profit rises steadily to about 23 units; actual profit swings, dipping to −8 in October and ending at +38.6"><path d="M0 40H1000M0 120H1000M0 200H1000" style="stroke: var(--bd)" stroke-width="1" vector-effect="non-scaling-stroke"></path><path d="M0 160H1000" style="stroke: var(--bd2)" stroke-width="1.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"></path><path d="M0 160L1000 68" fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke" style="stroke: var(--br)"></path><path d="M0 160L67 148L133 136L200 152L267 176L333 192L400 184L467 160L533 128L600 112L667 88L733 100L800 72L867 48L933 28L1000 6" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" style="stroke: var(--ink)"></path></svg>
+        <span></span>
+        <div class="t3" style="display: flex; justify-content: space-between; font-size: 11px"><span>1 Sep</span><span>1 Oct</span><span>1 Nov</span><span>1 Dec</span><span>18 Dec</span></div>
+      </div>
+      <p class="t2" style="font-size: 13px">Results ran well ahead of what the prices alone predicted in November and December. We expect some of that to even out, and we'd rather tell you now.</p>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section class="card" style="flex: 1 1 340px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="font-size: 17px">How far each pick beat the close</h2>
+        <div style="display: flex; align-items: flex-end; gap: 6px; height: 140px">
+          <sc-for list="{{hist}}" as="h" hint-placeholder-count="9"><div style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; gap: 4px; align-items: center"><span class="num t3" style="font-size: 10px">{{h.n}}</span><div style="width: 100%; height: {{h.h}}px; border-radius: 3px 3px 0 0; background: {{h.c}}"></div></div></sc-for>
+        </div>
+        <div style="display: flex; gap: 6px"><sc-for list="{{hist}}" as="h" hint-placeholder-count="9"><span class="num t3" style="flex: 1; text-align: center; font-size: 10px">{{h.l}}</span></sc-for></div>
+      </section>
+      <section class="card" style="flex: 999 1 460px; min-width: 0; overflow: hidden">
+        <div style="padding: 16px 18px"><h2 style="font-size: 17px">By market</h2></div>
+        <table class="tbl">
+          <thead><tr><th scope="col" style="width: 32%">Market</th><th scope="col" style="width: 14%; text-align: right">Picks</th><th scope="col" style="width: 18%; text-align: right">Beat close</th><th scope="col" style="width: 16%; text-align: right">Avg gain</th><th scope="col" style="width: 20%">Read</th></tr></thead>
+          <tbody>
+            <tr><td>Match result</td><td class="num" style="text-align: right">168</td><td class="num" style="text-align: right">66%</td><td class="num pos" style="text-align: right">+3.8%</td><td><span class="badge b-pos">Real edge</span></td></tr>
+            <tr><td>Double chance</td><td class="num" style="text-align: right">141</td><td class="num" style="text-align: right">61%</td><td class="num pos" style="text-align: right">+1.9%</td><td><span class="badge b-pos">Real edge</span></td></tr>
+            <tr><td>Over / under</td><td class="num" style="text-align: right">262</td><td class="num" style="text-align: right">67%</td><td class="num pos" style="text-align: right">+3.6%</td><td><span class="badge b-pos">Real edge</span></td></tr>
+            <tr><td>Both teams to score</td><td class="num" style="text-align: right">171</td><td class="num" style="text-align: right">58%</td><td class="num pos" style="text-align: right">+0.9%</td><td><span class="badge b-wrn">Thin</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <section class="card" style="overflow: hidden">
+      <div style="padding: 16px 18px; display: flex; justify-content: space-between; align-items: center"><h2 style="font-size: 17px">Recent picks</h2><span class="t3" style="font-size: 12px">A lost pick can still be a good bet</span></div>
+      <table class="tbl">
+        <thead><tr><th scope="col" style="width: 30%">Pick</th><th scope="col" style="width: 13%; text-align: right">Published</th><th scope="col" style="width: 13%; text-align: right">Closed</th><th scope="col" style="width: 13%; text-align: right">Gain</th><th scope="col" style="width: 12%">Result</th><th scope="col" style="width: 19%">Read</th></tr></thead>
+        <tbody>
+          <tr><td>Leeds v Wolves · Under 2.5</td><td class="mono" style="text-align: right">2.10</td><td class="mono" style="text-align: right">1.94</td><td class="num pos" style="text-align: right">+8.2%</td><td><span class="badge b-neg">✕ Lost</span></td><td class="t2">Good bet, bad result</td></tr>
+          <tr><td>Villarreal v Celta · Home</td><td class="mono" style="text-align: right">1.95</td><td class="mono" style="text-align: right">1.88</td><td class="num pos" style="text-align: right">+3.7%</td><td><span class="badge b-pos">✓ Won</span></td><td class="t2">Good bet, good result</td></tr>
+          <tr><td>Stoke v Derby · Away</td><td class="mono" style="text-align: right">3.40</td><td class="mono" style="text-align: right">3.55</td><td class="num neg" style="text-align: right">−4.2%</td><td><span class="badge b-pos">✓ Won</span></td><td class="t2">Lucky: market disagreed</td></tr>
+          <tr><td>Rennes v Lyon · BTTS</td><td class="mono" style="text-align: right">1.70</td><td class="mono" style="text-align: right">1.74</td><td class="num neg" style="text-align: right">−2.3%</td><td><span class="badge b-neg">✕ Lost</span></td><td class="t2">Weak bet</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const bands = [['−8%', 12], ['−6', 21], ['−4', 48], ['−2', 149], ['0', 37], ['+2', 196], ['+4', 151], ['+6', 84], ['+8%', 44]];
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      hist: bands.map(([l, n], i) => ({ l, n, h: Math.round(n / 196 * 110), c: i < 4 ? 'var(--neg)' : i === 4 ? 'var(--bkm)' : 'var(--pos)' })),
+    };
+  }
+}
+</script>
+</body>
+</html>

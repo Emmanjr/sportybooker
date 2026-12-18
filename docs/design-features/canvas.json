@@ -1,0 +1,282 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1160,
+      "title": "Booking slip · desktop",
+      "expand": "fill",
+      "page": "slip",
+      "is_interactive": true
+    },
+    {
+      "file": "Sidebar.dc.html",
+      "x": -328,
+      "y": 0,
+      "w": 248,
+      "h": 860,
+      "title": "Component · Sidebar (extended)",
+      "page": "slip"
+    },
+    {
+      "file": "BookingSlip.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1240,
+      "title": "Booking slip · states & saved slips",
+      "page": "slip"
+    },
+    {
+      "file": "SlipCard.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 360,
+      "h": 600,
+      "title": "Component · Slip card",
+      "page": "slip"
+    },
+    {
+      "file": "PlaySafe.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1480,
+      "title": "Play safe · responsible-gambling controls",
+      "expand": "fill",
+      "page": "account",
+      "is_interactive": true
+    },
+    {
+      "file": "Onboarding.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 980,
+      "title": "Onboarding · age check, reading a pick, leagues, budget, alerts",
+      "expand": "fill",
+      "page": "account",
+      "is_interactive": true
+    },
+    {
+      "file": "Settings.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1720,
+      "title": "Settings · defaults, display, notifications, sharing",
+      "expand": "fill",
+      "page": "account",
+      "is_interactive": true
+    },
+    {
+      "file": "Alerts.dc.html",
+      "x": 0,
+      "y": 1880,
+      "w": 1440,
+      "h": 1000,
+      "title": "Alert centre",
+      "expand": "fill",
+      "page": "account",
+      "is_interactive": true
+    },
+    {
+      "file": "OddsMovement.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1440,
+      "title": "Price movement & bookmaker comparison",
+      "expand": "fill",
+      "page": "pricing"
+    },
+    {
+      "file": "ClosingLine.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1700,
+      "title": "Track record · beating the closing price",
+      "expand": "fill",
+      "page": "pricing"
+    },
+    {
+      "file": "MyBets.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1460,
+      "title": "My bets · personal tracker",
+      "expand": "fill",
+      "page": "pricing",
+      "is_interactive": true
+    },
+    {
+      "file": "Team.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Team page, search & watchlist",
+      "expand": "fill",
+      "page": "discover",
+      "is_interactive": true
+    },
+    {
+      "file": "HowItWorks.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1730,
+      "title": "Public page · How booker works",
+      "expand": "fill",
+      "page": "discover",
+      "is_interactive": true
+    },
+    {
+      "file": "Ops.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1300,
+      "title": "Internal · ops console",
+      "expand": "fill",
+      "page": "discover",
+      "is_interactive": true
+    },
+    {
+      "file": "PhoneSlip.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Phone · Booking slip sheet",
+      "page": "phone",
+      "is_interactive": true,
+      "radius": 28
+    },
+    {
+      "file": "MainDark.dc.html",
+      "x": 0,
+      "y": 1400,
+      "w": 1440,
+      "h": 1160,
+      "title": "Booking slip · desktop · dark",
+      "expand": "fill",
+      "page": "slip",
+      "is_interactive": true
+    },
+    {
+      "file": "PlaySafeDark.dc.html",
+      "x": 1520,
+      "y": 1880,
+      "w": 1440,
+      "h": 1480,
+      "title": "Play safe · dark",
+      "expand": "fill",
+      "page": "account",
+      "is_interactive": true
+    },
+    {
+      "file": "PhoneSlipDark.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Phone · Booking slip sheet · dark",
+      "page": "phone",
+      "is_interactive": true,
+      "radius": 28
+    }
+  ],
+  "annotations": [
+    {
+      "id": "tslip",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 2960,
+      "text": "Booking slip",
+      "kind": "title1",
+      "page": "slip"
+    },
+    {
+      "id": "taccount",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Safety & account",
+      "kind": "title1",
+      "page": "account"
+    },
+    {
+      "id": "tpricing",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Pricing & record",
+      "kind": "title1",
+      "page": "pricing"
+    },
+    {
+      "id": "tdiscover",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Discover & internal",
+      "kind": "title1",
+      "page": "discover"
+    },
+    {
+      "id": "tphone",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 1800,
+      "text": "Phone",
+      "kind": "title1",
+      "page": "phone"
+    },
+    {
+      "id": "nslip",
+      "x": 3040,
+      "y": 700,
+      "w": 340,
+      "text": "Same tokens, components and sample data as the main booker canvas. Every screen has a Theme tweak; the dark artboards are the same screens set to dark. Text in [brackets] is a placeholder to fill in.",
+      "size": 24,
+      "fill": "gray",
+      "page": "slip"
+    }
+  ],
+  "launch": {
+    "view": "canvas",
+    "page": "slip"
+  },
+  "pages": [
+    {
+      "id": "slip",
+      "name": "Booking slip"
+    },
+    {
+      "id": "account",
+      "name": "Safety & account"
+    },
+    {
+      "id": "pricing",
+      "name": "Pricing & record"
+    },
+    {
+      "id": "discover",
+      "name": "Discover & internal"
+    },
+    {
+      "id": "phone",
+      "name": "Phone"
+    }
+  ]
+}

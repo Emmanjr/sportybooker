@@ -1,5 +1,6 @@
 // Small building blocks from the booker design system (docs/design).
 import { useState, type ReactNode } from 'react'
+import { displayTimeZone } from '../lib/format'
 
 export const ICONS = {
   predictions: 'M3 12h4l3-8 4 16 3-8h4',
@@ -21,6 +22,14 @@ export const ICONS = {
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
   arrowRight: 'M5 12h14M13 6l6 6-6 6',
+  mybets: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  teams: 'M3 5h18v14H3zM3 10h18M9 5v14',
+  bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
+  settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
+  ticket: 'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z',
+  trendDown: 'M3 7l6 6 4-4 8 8M21 11v6h-6',
 } as const
 
 export function Icon({ d, size = 18, className, style }: { d: string; size?: number; className?: string; style?: React.CSSProperties }) {
@@ -77,11 +86,11 @@ export function ModelBook({ model, book, blended }: { model: number | null; book
   )
 }
 
-export function Legend() {
+export function Legend({ short }: { short?: boolean }) {
   return (
     <span style={{ display: 'inline-flex', gap: 10, alignItems: 'center' }}>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="legend-sq fm" />Model</span>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="legend-sq fb" />Bookmaker</span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="legend-sq fb" />{short ? 'Book' : 'Bookmaker'}</span>
     </span>
   )
 }
@@ -183,9 +192,10 @@ export const kickoff = (iso: string | number | null | undefined) => {
   const today = new Date()
   const tmr = new Date(); tmr.setDate(today.getDate() + 1)
   const same = (a: Date, b: Date) => a.toDateString() === b.toDateString()
+  const timeZone = displayTimeZone()
   return {
-    time: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    day: same(d, today) ? 'Today' : same(d, tmr) ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }),
+    time: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone }),
+    day: same(d, today) ? 'Today' : same(d, tmr) ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', timeZone }),
   }
 }
 

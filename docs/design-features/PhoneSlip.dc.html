@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker phone · Booking slip</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 390px; height: 844px; position: relative; overflow: hidden; background: var(--bg)">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--bd); background: var(--sf)"><b style="font: 700 18px 'Inter Tight'">Value predictions</b><span class="t3" style="font-size: 12px">4 min ago</span></header>
+  <div style="padding: 12px 16px; display: flex; flex-direction: column; gap: 10px">
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+      <div class="card" style="padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px">
+        <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><b style="font-size: 14px">{{r.fx}}</b><span class="t2" style="font-size: 12px">{{r.pick}} <span class="mono">@ {{r.odds}}</span> · <span class="pos num" style="font-weight: 700">+{{r.e}}%</span></span></div>
+        <button type="button" class="{{r.btnCls}}" onClick="{{r.toggle}}" aria-pressed="{{r.on}}" aria-label="{{r.aria}}" style="width: 44px; height: 44px; padding: 0; flex: none">{{r.sym}}</button>
+      </div>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{closed}}" hint-placeholder-val="{{false}}">
+    <button type="button" onClick="{{open}}" style="position: absolute; left: 12px; right: 12px; bottom: 16px; height: 60px; border-radius: 14px; border: 0; background: var(--ink); color: var(--oninv); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font: 600 15px Inter; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.25)"><span style="display: flex; align-items: center; gap: 10px"><span class="badge" style="background: var(--br); color: var(--onbr)">{{count}}</span>Booking slip</span><span class="mono">{{total}}× ↑</span></button>
+  </sc-if>
+
+  <sc-if value="{{isOpen}}" hint-placeholder-val="{{true}}">
+    <div style="position: absolute; inset: 0; background: rgba(10,13,12,.45)" aria-hidden="true"></div>
+    <section role="dialog" aria-label="Booking slip" style="position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%; overflow: auto; background: var(--sf); border-radius: 20px 20px 0 0; padding: 8px 16px 18px; display: flex; flex-direction: column; gap: 12px">
+      <button type="button" onClick="{{close}}" aria-label="Close slip" style="align-self: center; width: 44px; height: 20px; border: 0; background: none; cursor: pointer; display: flex; align-items: center; justify-content: center"><span style="width: 40px; height: 5px; border-radius: 9px; background: var(--bd2)"></span></button>
+      <div style="display: flex; justify-content: space-between; align-items: center"><b style="font: 700 18px 'Inter Tight'">Booking slip · {{count}}</b><div class="seg" role="group" aria-label="Slip type"><button type="button" class="on">Acca</button><button type="button">Singles</button></div></div>
+      <sc-for list="{{legs}}" as="l" hint-placeholder-count="3">
+        <div style="display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--bd)">
+          <div style="display: flex; justify-content: space-between; gap: 8px"><div style="display: flex; flex-direction: column; min-width: 0"><b style="font-size: 14px">{{l.pick}}</b><span class="t2" style="font-size: 12px">{{l.fx}}</span></div><div style="display: flex; align-items: center; gap: 4px"><span class="mono" style="font-weight: 600">{{l.odds}}</span><button class="btn ghost" type="button" aria-label="Remove {{l.fx}}" onClick="{{l.toggle}}" style="width: 44px; height: 44px; padding: 0">✕</button></div></div>
+          <sc-if value="{{l.moved}}" hint-placeholder-val="{{false}}"><span class="wrn" style="font-size: 12px; font-weight: 600">Price moved 2.05 → 1.95 · edge now +5%</span></sc-if>
+        </div>
+      </sc-for>
+      <div style="display: flex; justify-content: space-between; font-size: 13px"><span class="t2">Win chance</span><span class="num"><b>{{pm}}%</b> <span class="t3">model · {{pb}}% book</span></span></div>
+      <label class="field">Stake<span class="input" style="height: 52px"><span class="t3">₦</span><input class="num" value="1,000" aria-label="Stake" style="font-size: 18px; font-weight: 600"></span></label>
+      <div style="display: flex; gap: 6px; overflow-x: auto"><button class="chip" type="button" style="height: 40px">Suggested ₦850</button><button class="chip on" type="button" style="height: 40px">₦1,000</button><button class="chip" type="button" style="height: 40px">₦2,000</button></div>
+      <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border-radius: 12px; background: var(--sf2)"><span class="t2">Total odds <span class="mono" style="color: var(--tx)">{{total}}</span></span><span class="num" style="font: 700 22px 'Inter Tight'">₦{{ret}}</span></div>
+      <span class="t3" style="font-size: 12px">Today ₦2,980 of your ₦5,000 limit after this.</span>
+      <button class="btn pri lg" type="button" style="width: 100%; height: 52px">Get SportyBet code</button>
+      <p class="t3" style="font-size: 11px; text-align: center">A booking code only. You place the bet on SportyBet. 18+</p>
+    </section>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: true, slip: { 2: true, 3: true, 4: true } }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const s = this.state;
+    const D = [
+      { id: 1, fx: 'Hull City v Millwall', pick: 'Away win', odds: 3.60, m: 31, e: 12 },
+      { id: 2, fx: 'Brentford v Nottingham Forest', pick: 'Under 2.5 goals', odds: 1.95, m: 54, e: 5, moved: true },
+      { id: 3, fx: 'Real Sociedad v Getafe', pick: 'Home win', odds: 1.80, m: 61, e: 10 },
+      { id: 4, fx: 'Bologna v Torino', pick: 'Double chance 1X', odds: 1.36, m: 80, e: 9 },
+      { id: 5, fx: 'Freiburg v Mainz 05', pick: 'Both teams to score', odds: 1.72, m: 63, e: 8 },
+    ];
+    const tg = (id) => () => this.setState({ slip: { ...s.slip, [id]: !s.slip[id] } });
+    const inS = D.filter((d) => s.slip[d.id]);
+    const tot = inS.reduce((a, d) => a * d.odds, 1);
+    const pm = inS.reduce((a, d) => a * d.m / 100, 1);
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      isOpen: s.open && inS.length > 0, closed: !s.open && inS.length > 0,
+      open: () => this.setState({ open: true }), close: () => this.setState({ open: false }),
+      rows: D.map((d) => ({ ...d, odds: d.odds.toFixed(2), on: !!s.slip[d.id], sym: s.slip[d.id] ? '✓' : '+', aria: (s.slip[d.id] ? 'Remove ' : 'Add ') + d.fx, btnCls: s.slip[d.id] ? 'btn ink' : 'btn', toggle: tg(d.id) })),
+      legs: inS.map((d) => ({ ...d, odds: d.odds.toFixed(2), toggle: tg(d.id) })),
+      count: inS.length, total: tot.toFixed(2), pm: Math.round(pm * 100), pb: Math.round(100 / tot), ret: Math.round(1000 * tot).toLocaleString('en-US'),
+    };
+  }
+}
+</script>
+</body>
+</html>

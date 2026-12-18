@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · My bets</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="mybets" theme="{{theme}}" hint-size="100%,860px"></dc-import></div>
+  <main style="position: relative; flex: 999 1 560px; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 6px; max-width: 660px"><span class="eyebrow">Private to you · last 30 days</span><h1 style="font-size: 32px; line-height: 1.1">My bets</h1><p class="t2">Bets you placed on SportyBet, tracked next to booker's public record. booker can't see your SportyBet account, so you mark what you placed.</p></div>
+      <button class="btn pri" type="button" onClick="{{openAdd}}">Add a bet <span class="kbd">⌘↵</span></button>
+    </header>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Bets placed</span><span class="num" style="font: 700 26px/1 'Inter Tight'">23</span><span class="t3" style="font-size: 12px">2 open · 12 won · <span class="neg">9 lost</span></span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Staked</span><span class="num" style="font: 700 26px/1 'Inter Tight'">₦21,400</span><span class="t3" style="font-size: 12px">Returned ₦23,050</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Net</span><span class="num pos" style="font: 700 26px/1 'Inter Tight'">+₦1,650</span><span class="t3" style="font-size: 12px">+7.7% on stake, settled bets</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Stuck to suggested stakes</span><span class="num" style="font: 700 26px/1 'Inter Tight'">70%</span><span class="t3" style="font-size: 12px">7 bets above the suggestion</span></div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch">
+      <section class="card" style="flex: 999 1 460px; min-width: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px"><h2 style="font-size: 17px">You vs booker's record</h2><div style="display: flex; gap: 14px; font-size: 12px" class="t2"><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 14px; height: 3px; background: var(--ink)"></span>You, ₦</span><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 14px; height: 3px; background: var(--br)"></span>Every booker pick at ₦1,000</span></div></div>
+        <svg width="100%" height="180" viewBox="0 0 1000 180" preserveAspectRatio="none" role="img" aria-label="Your net rose to +₦1,650; following every booker pick at ₦1,000 would be +₦4,200"><path d="M0 120H1000" style="stroke: var(--bd2)" stroke-width="1.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"></path><path d="M0 120L100 112L200 128L300 140L400 118L500 104L600 110L700 92L800 98L900 84L1000 86" fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke" style="stroke: var(--ink)"></path><path d="M0 120L100 108L200 116L300 124L400 100L500 82L600 76L700 58L800 52L900 38L1000 30" fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke" style="stroke: var(--br)"></path></svg>
+        <div class="t3" style="display: flex; justify-content: space-between; font-size: 11px"><span>19 Nov</span><span>1 Dec</span><span>18 Dec</span></div>
+      </section>
+      <section class="card" style="flex: 1 1 300px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="font-size: 17px">What stands out</h2>
+        <div style="padding: 10px 12px; border-radius: 8px; background: var(--poss); font-size: 13px"><b>booker picks:</b> 17 bets, net <b class="pos">+₦3,750</b></div>
+        <div style="padding: 10px 12px; border-radius: 8px; background: var(--negs); font-size: 13px"><b>Your own picks and changed codes:</b> 6 bets, net <b class="neg">−₦2,100</b></div>
+        <div style="padding: 10px 12px; border-radius: 8px; background: var(--sf2); font-size: 13px">Your 5+ leg tickets won 1 of 6. The model expected about 1.</div>
+      </section>
+    </div>
+
+    <section class="card" aria-label="Bets" style="overflow: hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; gap: 12px; flex-wrap: wrap"><h2 style="font-size: 17px">Bets</h2><div class="seg" role="group" aria-label="Filter"><sc-for list="{{filters}}" as="f" hint-placeholder-count="3"><button type="button" class="{{f.cls}}" onClick="{{f.pick}}">{{f.l}}</button></sc-for></div></div>
+      <div style="overflow-x: auto">
+      <table class="tbl" style="min-width: 820px">
+        <thead><tr><th scope="col" style="width: 10%">Placed</th><th scope="col" style="width: 28%">Bet</th><th scope="col" style="width: 12%">Source</th><th scope="col" style="width: 9%; text-align: right">Odds</th><th scope="col" style="width: 11%; text-align: right">Stake</th><th scope="col" style="width: 12%; text-align: right">Return</th><th scope="col" style="width: 18%">Status</th></tr></thead>
+        <tbody>
+          <sc-for list="{{bets}}" as="b" hint-placeholder-count="6">
+            <tr><td class="num t2">{{b.d}}</td><td><b>{{b.bet}}</b><div class="mono t3" style="font-size: 11px">{{b.code}}</div></td><td><span class="{{b.srcCls}}">{{b.src}}</span></td><td class="mono" style="text-align: right">{{b.odds}}</td><td class="num" style="text-align: right">{{b.stake}}</td><td class="{{b.retCls}}" style="text-align: right; font-weight: 700">{{b.ret}}</td><td><span class="{{b.stCls}}">{{b.st}}</span></td></tr>
+          </sc-for>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <sc-if value="{{adding}}" hint-placeholder-val="{{false}}">
+      <section role="dialog" aria-label="Add a bet" class="card" style="position: absolute; top: 120px; right: 48px; width: 400px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.25)">
+        <div style="display: flex; justify-content: space-between; align-items: center"><b style="font-size: 17px">Add a bet</b><button class="btn ghost sm" type="button" aria-label="Close" onClick="{{closeAdd}}" style="width: 32px; padding: 0">✕</button></div>
+        <div class="seg" role="group" aria-label="How" style="width: 100%"><button type="button" class="on" style="flex: 1">From a saved slip</button><button type="button" style="flex: 1">Paste a code</button></div>
+        <label class="field">Slip<span class="input"><select aria-label="Slip"><option>BK9F3T6R · 3 legs · 3.26×</option></select></span></label>
+        <label class="field">Stake you placed<span class="input"><span class="t3">₦</span><input class="num" value="1,000" aria-label="Stake placed"></span></label>
+        <label class="field">Odds you got<span class="input"><input class="mono" value="3.26" aria-label="Odds you got"></span></label>
+        <button class="btn pri" type="button" onClick="{{closeAdd}}">Save bet</button>
+      </section>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1460}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { f: 'All', adding: false }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const s = this.state;
+    const B = [
+      ['Sat 09:45', 'Ticket B · Brentford U2.5 · Freiburg BTTS', 'BK7Q4M2X', 'booker', '3.53', '₦980', '—', 'open', 'In play · 1 of 2 won'],
+      ['Sat 09:43', 'Ticket A · Bologna · Sociedad · Lens', 'BK9F3T6R', 'booker', '3.26', '₦1,000', '—', 'open', 'In play · 1 of 3 won'],
+      ['Fri 22:12', 'Villarreal · PSV O2.5 · Stoke', 'BK2L8Z0W', 'booker', '10.74', '₦500', '₦5,370', 'won', 'Won'],
+      ['Thu 19:05', '8XK2PL9Q, unchanged from a tipster', '8XK2PL9Q', 'own', '40.91', '₦1,000', '₦0', 'lost', 'Lost · 2 legs failed'],
+      ['Wed 18:40', 'Napoli v Genoa · 1X', 'single', 'booker', '1.22', '₦2,000', '₦0', 'lost', 'Lost · expected 1 in 7'],
+      ['Tue 20:01', 'Leeds v Wolves · Under 2.5', 'single', 'booker', '2.10', '₦1,000', '₦0', 'lost', 'Lost · disrupted'],
+    ];
+    const keep = (st) => s.f === 'All' || (s.f === 'Open' ? st === 'open' : st !== 'open');
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk', adding: s.adding,
+      openAdd: () => this.setState({ adding: true }), closeAdd: () => this.setState({ adding: false }),
+      filters: ['All', 'Open', 'Settled'].map((l) => ({ l, cls: l === s.f ? 'on' : '', pick: () => this.setState({ f: l }) })),
+      bets: B.filter((b) => keep(b[7])).map(([d, bet, code, src, odds, stake, ret, st, stL]) => ({
+        d, bet, code, odds, stake, ret, st: stL,
+        src: src === 'booker' ? 'booker pick' : 'Own / tipster', srcCls: src === 'booker' ? 'badge b-pos' : 'badge b-neu',
+        retCls: st === 'won' ? 'num pos' : st === 'lost' ? 'num neg' : 'num t3',
+        stCls: st === 'won' ? 'badge b-pos' : st === 'lost' ? 'badge b-neg' : 'badge b-inf',
+      })),
+    };
+  }
+}
+</script>
+</body>
+</html>

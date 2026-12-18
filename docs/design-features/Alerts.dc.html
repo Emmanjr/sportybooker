@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Alerts</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="alerts" theme="{{theme}}" hint-size="100%,860px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap">
+      <div style="display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">{{unread}} unread</span><h1 style="font-size: 32px; line-height: 1.1">Alerts</h1></div>
+      <div style="display: flex; gap: 8px"><button class="btn sm" type="button" onClick="{{markAll}}">Mark all read</button><a class="btn sm ghost" href="Settings.dc.html">Alert settings</a></div>
+    </header>
+    <div class="tabs" role="tablist"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button type="button" role="tab" class="{{t.cls}}" onClick="{{t.pick}}">{{t.l}}</button></sc-for></div>
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section class="card" aria-label="Alert list" style="flex: 999 1 520px; min-width: 0; overflow: hidden">
+        <sc-for list="{{items}}" as="a" hint-placeholder-count="7">
+          <div style="display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--bd); background: {{a.bg}}">
+            <span style="width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: {{a.ibg}}; color: {{a.ic}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{a.d}}"></path></svg></span>
+            <div style="display: flex; flex-direction: column; gap: 3px; min-width: 0"><span style="display: flex; gap: 8px; align-items: center"><b style="font-size: 14px">{{a.t}}</b><sc-if value="{{a.unread}}" hint-placeholder-val="{{false}}"><span style="width: 7px; height: 7px; border-radius: 50%; background: var(--inf)" aria-label="Unread"></span></sc-if></span><span class="t2" style="font-size: 13px">{{a.body}}</span><span class="t3" style="font-size: 11px">{{a.when}}</span></div>
+            <a class="btn sm" href="{{a.href}}">{{a.cta}}</a>
+          </div>
+        </sc-for>
+      </section>
+      <aside style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="font-size: 15px">Get alerts on Telegram</h2>
+          <p class="t2" style="font-size: 13px">Our bot sends the same alerts, with a link back to each pick. It can't place bets.</p>
+          <button class="btn sm" type="button" style="align-self: flex-start">Connect Telegram</button>
+        </div>
+        <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+          <h2 style="font-size: 15px">How alerts stay useful</h2>
+          <span class="t2">At most one "value found" per scan, bundled by league.</span>
+          <span class="t2">Odds alerts only for picks in your slip or saved slips.</span>
+          <span class="t2">Quiet hours 23:00–07:00.</span>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'all', read: false }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const s = this.state;
+    const I = { value: ['M3 12h4l3-8 4 16 3-8h4', 'var(--poss)', 'var(--pos)'], odds: ['M3 17l6-6 4 4 8-8M15 7h6v6', 'var(--wrns)', 'var(--wrn)'], live: ['M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0', 'var(--negs)', 'var(--neg)'], result: ['M20 6 9 17l-5-5', 'var(--sf2)', 'var(--tx2)'], safe: ['M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z', 'var(--infs)', 'var(--inf)'] };
+    const all = [
+      ['odds', 'Edge shrank on a pick in your slip', 'Brentford v Forest · Under 2.5 moved 2.05 → 1.95. Edge now +5%, was +11%.', '2 min ago', 'Review slip', 'Main.dc.html', true],
+      ['live', 'Goal · Freiburg 1–1 Mainz 05', 'Both teams to score won. Ticket B is 1 of 2.', '16:39', 'Open live', 'Main.dc.html', true],
+      ['value', '6 value predictions today', 'Premier League 1 · La Liga 1 · Serie A 1 · Bundesliga 1 · +2 more. Top edge +12%.', '09:00', 'See picks', 'Main.dc.html', true],
+      ['safe', 'You\u2019ve been on booker for 60 minutes', 'Staked today ₦1,980. Your reality check, as you asked.', '08:52', 'Play safe', 'PlaySafe.dc.html', true],
+      ['odds', 'Edge disappeared · Hull City v Millwall', 'Away win shortened 3.60 → 2.90, past the fair price of 3.23. Removed from your saved slip.', 'Yesterday, 21:14', 'View', 'OddsMovement.dc.html', false],
+      ['result', 'Slip settled · won', 'BK2L8Z0W · 10.74× · marked as placed with ₦500 → ₦5,370.', 'Yesterday, 22:55', 'My bets', 'MyBets.dc.html', false],
+      ['result', 'Slip settled · lost', 'BK5C1Y7N · Napoli 1X lost 0–1. The model expected a loss like this about 1 time in 7.', 'Thu, 22:50', 'Why it lost', 'ClosingLine.dc.html', false],
+    ];
+    const map = { all: null, value: ['value'], odds: ['odds'], live: ['live'], result: ['result', 'safe'] };
+    const list = all.filter((a) => !map[s.tab] || map[s.tab].includes(a[0]));
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      unread: s.read ? 0 : 4, markAll: () => this.setState({ read: true }),
+      tabs: [['all', 'All'], ['value', 'Value found'], ['odds', 'Odds moved'], ['live', 'Live'], ['result', 'Results & account']].map(([id, l]) => ({ l, cls: id === s.tab ? 'on' : '', pick: () => this.setState({ tab: id }) })),
+      items: list.map(([k, t, body, when, cta, href, u]) => ({ t, body, when, cta, href, d: I[k][0], ibg: I[k][1], ic: I[k][2], unread: u && !s.read, bg: u && !s.read ? 'var(--sf)' : 'transparent' })),
+    };
+  }
+}
+</script>
+</body>
+</html>

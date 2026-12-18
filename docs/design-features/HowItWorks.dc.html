@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · How it works</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; background: var(--bg)">
+  <header style="border-bottom: 1px solid var(--bd); background: var(--sf)">
+    <div style="max-width: 1160px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between">
+      <span style="display: flex; align-items: center; gap: 10px"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" style="fill: var(--ink)"></rect><path d="M9 6v16" style="stroke: var(--oninv)" stroke-width="2.6" stroke-linecap="round"></path><circle cx="15" cy="16" r="6" fill="none" style="stroke: var(--oninv)" stroke-width="2.6"></circle><circle cx="21.4" cy="8.6" r="2.3" style="fill: var(--br)"></circle></svg><b style="font: 700 21px 'Inter Tight'; letter-spacing: -0.03em">booker</b></span>
+      <nav aria-label="Site" style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center"><a class="btn ghost sm" href="#how">How it works</a><a class="btn ghost sm" href="ClosingLine.dc.html">Track record</a><a class="btn ghost sm" href="#faq">FAQ</a><a class="btn sm" href="#">Sign in</a><a class="btn pri sm" href="Onboarding.dc.html">Get started</a></nav>
+    </div>
+  </header>
+
+  <section style="max-width: 1160px; margin: 0 auto; padding: 72px 24px 48px; display: flex; flex-wrap: wrap; gap: 48px; align-items: center">
+    <div style="flex: 999 1 460px; display: flex; flex-direction: column; gap: 18px">
+      <span class="eyebrow">How booker works</span>
+      <h1 style="font-size: 52px; line-height: 1.02; letter-spacing: -0.03em">A football model that shows its working.</h1>
+      <p class="t2" style="font-size: 18px; line-height: 1.55; max-width: 560px">booker prices every match itself, compares that with the bookmaker, and only publishes where the price looks wrong. Then it grades every call in public, including the ones it lost and the ones it never published.</p>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap"><a class="btn pri lg" href="Onboarding.dc.html">See today's predictions</a><a class="btn lg" href="ClosingLine.dc.html">Read the full record</a></div>
+    </div>
+    <div class="card" style="flex: 1 1 340px; padding: 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--sh)">
+      <span class="eyebrow">Live record · since 1 Sep 2026</span>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+        <div><span class="t3" style="font-size: 12px">Graded</span><div class="num" style="font: 700 26px/1.2 'Inter Tight'">1,284</div></div>
+        <div><span class="t3" style="font-size: 12px">Hit rate · expected</span><div class="num" style="font: 700 26px/1.2 'Inter Tight'">57% · 55%</div></div>
+        <div><span class="t3" style="font-size: 12px">Beat closing price</span><div class="num" style="font: 700 26px/1.2 'Inter Tight'">64%</div></div>
+        <div><span class="t3" style="font-size: 12px">Worst stretch</span><div class="num neg" style="font: 700 26px/1.2 'Inter Tight'">−14.2 u</div></div>
+      </div>
+      <span class="t3" style="font-size: 12px">Updated after every match. Past results don't predict future ones.</span>
+    </div>
+  </section>
+
+  <section id="how" style="max-width: 1160px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+    <h2 style="font-size: 30px">Five steps, every 15 minutes</h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px">
+      <sc-for list="{{steps}}" as="s" hint-placeholder-count="5">
+        <div class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 10px"><span class="mono" style="width: 28px; height: 28px; border-radius: 8px; background: var(--ink); color: var(--oninv); display: flex; align-items: center; justify-content: center; font-size: 13px">{{s.n}}</span><b style="font-size: 16px">{{s.t}}</b><span class="t2" style="font-size: 13px; line-height: 1.5">{{s.d}}</span></div>
+      </sc-for>
+    </div>
+  </section>
+
+  <section style="max-width: 1160px; margin: 0 auto; padding: 32px 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px">
+    <div class="card" style="padding: 22px; display: flex; flex-direction: column; gap: 12px">
+      <h2 style="font-size: 20px">What goes into a price</h2>
+      <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+        <span><b>Recent form</b> <span class="t2">· the last 10 games, weighted to the latest</span></span>
+        <span><b>Team ratings</b> <span class="t2">· attack and defence, fitted to the whole season and adjusted for opponents</span></span>
+        <span><b>Head-to-head</b> <span class="t2">· a small nudge, never the main reason</span></span>
+        <span><b>Low-scoring correction</b> <span class="t2">· 0–0 and 1–0 happen more than simple models think</span></span>
+        <span><b>Calibration</b> <span class="t2">· learned by replaying past matches, refit weekly</span></span>
+      </div>
+      <p class="t3" style="font-size: 13px">AI news briefings are shown and graded, but they never change the numbers.</p>
+    </div>
+    <div class="card" style="padding: 22px; display: flex; flex-direction: column; gap: 12px">
+      <h2 style="font-size: 20px">What we hold back</h2>
+      <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+        <span><b>Too good to trust</b> <span class="t2">· a huge gap usually means the model missed news</span></span>
+        <span><b>Long odds</b> <span class="t2">· need a bigger edge before they're published</span></span>
+        <span><b>Weak markets</b> <span class="t2">· need 200 graded picks that beat guessing first</span></span>
+      </div>
+      <p class="t3" style="font-size: 13px">Held-back picks are logged and graded anyway, so you can check whether holding them was right.</p>
+    </div>
+    <div class="card" style="padding: 22px; display: flex; flex-direction: column; gap: 12px; background: var(--sf2)">
+      <h2 style="font-size: 20px">What booker is not</h2>
+      <div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px" class="t2">
+        <span>Not a bookmaker. booker never takes or places bets.</span>
+        <span>Not a tipster. Nobody hand-picks anything, and nothing is guaranteed.</span>
+        <span>Not a way to make money. Most bets lose, including good ones.</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" style="max-width: 1160px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 10px">
+    <h2 style="font-size: 30px; margin-bottom: 8px">Questions</h2>
+    <sc-for list="{{faq}}" as="q" hint-placeholder-count="4">
+      <div class="card" style="overflow: hidden">
+        <button type="button" onClick="{{q.toggle}}" aria-expanded="{{q.open}}" style="width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; background: none; border: 0; color: var(--tx); font: 600 15px Inter; cursor: pointer; text-align: left">{{q.q}}<span class="t3" style="font-size: 18px">{{q.sign}}</span></button>
+        <sc-if value="{{q.open}}" hint-placeholder-val="{{false}}"><p class="t2" style="padding: 0 18px 16px; font-size: 14px; line-height: 1.6">{{q.a}}</p></sc-if>
+      </div>
+    </sc-for>
+  </section>
+
+  <footer style="border-top: 1px solid var(--bd)"><div class="t3" style="max-width: 1160px; margin: 0 auto; padding: 20px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 12px"><span>18+ · Predictions are not guarantees · Gamble responsibly</span><span>Model v4.2 · methodology updated 16 Dec 2026</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1730}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: 0 }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const faq = [
+      ['Why does booker publish so few picks?', 'Most prices are fair. booker rates around 400 matches a day and usually finds value in fewer than 10. A short list is the model being careful, not idle.'],
+      ['If the model is good, why do picks lose?', 'A 60% pick loses 4 times in 10. The test is whether, over hundreds of picks, the model wins about as often as it said and beats the closing price. Both are on the record page.'],
+      ['How does booker make money?', '[Your business model here: subscription, sponsorship or affiliate. Say it plainly, including any payment from bookmakers.]'],
+      ['Can booker place bets for me?', 'No. It creates SportyBet booking codes. You review and place every bet yourself.'],
+    ];
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      steps: [['1', 'Read fixtures', 'Every upcoming match in 9 leagues, plus the latest odds.'], ['2', 'Price every outcome', 'The model sets its own chance for each market, before looking at the odds.'], ['3', 'Compare with the bookmaker', 'Where the model\u2019s chance beats the price, that gap is the edge.'], ['4', 'Publish only real value', 'Caution rules hold back anything that looks too good or too thin.'], ['5', 'Grade everything', 'Every rating is settled and scored, published or not. The model refits weekly.']].map(([n, t, d]) => ({ n, t, d })),
+      faq: faq.map(([q, a], i) => ({ q, a, open: this.state.open === i, sign: this.state.open === i ? '−' : '+', toggle: () => this.setState({ open: this.state.open === i ? -1 : i }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

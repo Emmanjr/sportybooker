@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Booking slip</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Inter+Tight:wght@600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="predictions" theme="{{theme}}" hint-size="100%,860px"></dc-import></div>
+
+  <main style="flex: 999 1 520px; min-width: 0; padding: 28px 28px 28px 32px; display: flex; flex-direction: column; gap: 16px">
+    <header style="display: flex; flex-direction: column; gap: 6px">
+      <span class="eyebrow">Saturday 19 December · 6 value predictions</span>
+      <h1 style="font-size: 32px; line-height: 1.1">Value predictions</h1>
+      <p class="t2">Add picks to the booking slip. booker turns it into a SportyBet code; you place the bet there.</p>
+    </header>
+    <section class="card" aria-label="Predictions" style="overflow: hidden">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+        <div style="display: grid; grid-template-columns: 64px minmax(0, 1fr) 132px 96px 56px 116px; gap: 14px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--bd); background: {{r.bg}}">
+          <div style="display: flex; flex-direction: column"><b class="num">{{r.ko}}</b><span class="t3" style="font-size: 11px">{{r.lgS}}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><b>{{r.fx}}</b><span class="t2" style="font-size: 13px">{{r.pick}}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 2px; text-align: right"><span class="mono" style="font-weight: 600">{{r.oddsL}}</span><span class="{{r.moveCls}}" style="font-size: 11px">{{r.moveL}}</span></div>
+          <span class="num" style="font-size: 13px; text-align: right"><b>{{r.m}}%</b> <span class="t3">vs {{r.b}}%</span></span>
+          <span class="num pos" style="font-weight: 700; text-align: right">+{{r.e}}%</span>
+          <button type="button" class="{{r.btnCls}}" onClick="{{r.toggle}}" aria-pressed="{{r.inSlip}}" style="justify-self: end">{{r.btnL}}</button>
+        </div>
+      </sc-for>
+    </section>
+    <p class="t3" style="font-size: 12px">18+ · Predictions are not guarantees · Gamble responsibly</p>
+  </main>
+
+  <aside aria-label="Booking slip" style="flex: 1 1 360px; max-width: 420px; min-width: 0; border-left: 1px solid var(--bd); background: var(--sf); display: flex; flex-direction: column">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 20px 20px 12px">
+      <div style="display: flex; align-items: center; gap: 10px"><h2 style="font-size: 18px">Booking slip</h2><span class="badge b-neu num">{{count}}</span></div>
+      <button class="btn ghost sm" type="button" onClick="{{clear}}">Clear</button>
+    </div>
+    <div style="padding: 0 20px 14px"><div class="seg" role="group" aria-label="Slip type" style="width: 100%"><button type="button" class="{{accaCls}}" onClick="{{setAcca}}" style="flex: 1">Accumulator</button><button type="button" class="{{singCls}}" onClick="{{setSingles}}" style="flex: 1">Singles</button></div></div>
+
+    <sc-if value="{{empty}}" hint-placeholder-val="{{false}}">
+      <div style="padding: 40px 24px; text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke-width="1.5" aria-hidden="true" style="stroke: var(--tx3)"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"></path></svg><b>Your slip is empty</b><span class="t2" style="font-size: 13px">Add value predictions from the list, or build an accumulator.</span></div>
+    </sc-if>
+
+    <div style="display: flex; flex-direction: column; border-top: 1px solid var(--bd)">
+      <sc-for list="{{legs}}" as="l" hint-placeholder-count="3">
+        <div style="padding: 14px 20px; border-bottom: 1px solid var(--bd); display: flex; flex-direction: column; gap: 8px">
+          <div style="display: flex; justify-content: space-between; gap: 10px">
+            <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><b style="font-size: 14px">{{l.pick}}</b><span class="t2" style="font-size: 12px">{{l.fx}} · {{l.ko}}</span></div>
+            <div style="display: flex; align-items: flex-start; gap: 6px"><span class="mono" style="font-weight: 600">{{l.odds}}</span><button class="btn ghost sm" type="button" aria-label="Remove {{l.fx}}" onClick="{{l.toggle}}" style="width: 28px; height: 28px; padding: 0">✕</button></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 12px"><span class="num t2">Model <b style="color: var(--tx)">{{l.m}}%</b> · Book {{l.bk}}%</span><span class="num pos" style="font-weight: 700">Edge +{{l.e}}%</span></div>
+          <sc-if value="{{l.moved}}" hint-placeholder-val="{{false}}">
+            <div style="display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--wrns); font-size: 12px"><span style="flex: 1">Price moved <span class="mono">2.05 → 1.95</span>. Edge now <b>+5%</b>, was +11%.</span><button class="btn sm" type="button" style="height: 28px">Accept</button></div>
+          </sc-if>
+          <sc-if value="{{singles}}" hint-placeholder-val="{{false}}"><span class="num t3" style="font-size: 12px">Stake ₦{{stakeL}} → returns ₦{{l.ret}}</span></sc-if>
+        </div>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{hasLegs}}" hint-placeholder-val="{{true}}">
+      <div style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><span class="t2">{{oddsLabel}}</span><span class="mono" style="font-size: 20px; font-weight: 600">{{total}}</span></div>
+        <sc-if value="{{acca}}" hint-placeholder-val="{{true}}">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="display: grid; grid-template-columns: 78px 1fr 36px; gap: 8px; align-items: center; font-size: 12px"><span>Model</span><div class="trk"><span class="fm" style="width: {{pm}}%"></span></div><b class="num" style="text-align: right">{{pm}}%</b></div>
+            <div style="display: grid; grid-template-columns: 78px 1fr 36px; gap: 8px; align-items: center; font-size: 12px"><span class="t2">Bookmaker</span><div class="trk"><span class="fb" style="width: {{pb}}%"></span></div><span class="num t2" style="text-align: right">{{pb}}%</span></div>
+            <span class="t3" style="font-size: 12px">Chance all {{count}} legs win · expected return <b class="pos num">{{er}}</b> <button class="q" type="button" aria-label="What is expected return?">?</button></span>
+          </div>
+        </sc-if>
+        <label class="field">{{stakeLabel}}
+          <span class="input" style="height: 48px"><span class="t3">₦</span><input class="num" value="{{stakeL}}" onChange="{{onStake}}" inputmode="numeric" aria-label="Stake" style="font-size: 18px; font-weight: 600"></span>
+        </label>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{chips}}" as="c" hint-placeholder-count="4"><button type="button" class="{{c.cls}}" onClick="{{c.pick}}">{{c.l}}</button></sc-for></div>
+        <div style="display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border-radius: 10px; background: var(--sf2)"><span class="t2">Potential return</span><span class="num" style="font: 700 24px/1 'Inter Tight'">₦{{ret}}</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12px">
+          <div style="display: flex; justify-content: space-between"><span class="t2">Today's limit</span><span class="{{limCls}}">₦{{after}} of ₦5,000 after this</span></div>
+          <div class="trk" style="position: relative"><span style="width: {{limPct}}%; background: {{limColor}}"></span></div>
+        </div>
+        <button class="btn pri lg" type="button" disabled="{{overLimit}}" style="width: 100%">Get SportyBet booking code <span class="kbd">⌘↵</span></button>
+        <sc-if value="{{overLimit}}" hint-placeholder-val="{{false}}"><p class="neg" style="font-size: 12px; font-weight: 600">This stake goes past the daily limit you set. Lower it, or change the limit in Play safe (takes effect in 24 h).</p></sc-if>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px"><button class="btn sm" type="button">Save slip</button><a class="btn sm" href="BookingSlip.dc.html">Share as image</a></div>
+        <p class="t3" style="font-size: 11px; line-height: 1.5">booker only creates a booking code. You review and place the bet on SportyBet, and odds there may differ.</p>
+      </div>
+    </sc-if>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1160}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { slip: { 4: true, 3: true, 2: true }, mode: 'acca', stake: 1000 }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const fmt = (n) => Math.round(n).toLocaleString('en-US');
+    const data = [
+      { id: 1, ko: '16:00', lgS: 'Championship', fx: 'Hull City v Millwall', pick: 'Away win', odds: 3.60, m: 31, b: 28, e: 12 },
+      { id: 2, ko: '16:00', lgS: 'Premier League', fx: 'Brentford v Nottingham Forest', pick: 'Under 2.5 goals', odds: 1.95, was: 2.05, m: 54, b: 51, e: 5 },
+      { id: 3, ko: '14:00', lgS: 'La Liga', fx: 'Real Sociedad v Getafe', pick: 'Home win', odds: 1.80, m: 61, b: 56, e: 10 },
+      { id: 4, ko: '18:00', lgS: 'Serie A', fx: 'Bologna v Torino', pick: 'Double chance 1X', odds: 1.36, m: 80, b: 74, e: 9 },
+      { id: 5, ko: '15:30', lgS: 'Bundesliga', fx: 'Freiburg v Mainz 05', pick: 'Both teams to score', odds: 1.72, m: 63, b: 58, e: 8 },
+      { id: 6, ko: 'Sun 15:00', lgS: 'Ligue 1', fx: 'Lens v Nantes', pick: 'Over 1.5 goals', odds: 1.33, m: 80, b: 75, e: 6 },
+    ];
+    const s = this.state;
+    const toggle = (id) => () => this.setState({ slip: { ...s.slip, [id]: !s.slip[id] } });
+    const inSlip = data.filter((d) => s.slip[d.id]);
+    const acca = s.mode === 'acca';
+    const totalOdds = inSlip.reduce((a, d) => a * d.odds, 1);
+    const pm = inSlip.reduce((a, d) => a * d.m / 100, 1);
+    const stake = s.stake || 0;
+    const totalStake = acca ? stake : stake * inSlip.length;
+    const ret = acca ? stake * totalOdds : inSlip.reduce((a, d) => a + stake * d.odds, 0);
+    const after = 1980 + totalStake;
+    const over = after > 5000;
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      rows: data.map((d) => ({ ...d, oddsL: '@ ' + d.odds.toFixed(2), moveL: d.was ? '▼ from ' + d.was.toFixed(2) : 'steady', moveCls: d.was ? 'wrn' : 't3', inSlip: !!s.slip[d.id],
+        btnCls: s.slip[d.id] ? 'btn sm ink' : 'btn sm', btnL: s.slip[d.id] ? '✓ In slip' : '+ Add', bg: s.slip[d.id] ? 'var(--sf)' : 'transparent', toggle: toggle(d.id) })),
+      count: inSlip.length, empty: inSlip.length === 0, hasLegs: inSlip.length > 0,
+      legs: inSlip.map((d) => ({ ...d, odds: d.odds.toFixed(2), bk: d.b, moved: !!d.was, ret: fmt(stake * d.odds), toggle: toggle(d.id) })),
+      clear: () => this.setState({ slip: {} }),
+      acca, singles: !acca, accaCls: acca ? 'on' : '', singCls: acca ? '' : 'on',
+      setAcca: () => this.setState({ mode: 'acca' }), setSingles: () => this.setState({ mode: 'singles' }),
+      oddsLabel: acca ? 'Total odds' : inSlip.length + ' singles · total stake', total: acca ? totalOdds.toFixed(2) + '×' : '₦' + fmt(totalStake),
+      pm: Math.round(pm * 100), pb: Math.round(100 / totalOdds), er: (pm * totalOdds - 1 >= 0 ? '+' : '−') + Math.round(Math.abs(pm * totalOdds - 1) * 100) + '%',
+      stakeLabel: acca ? 'Stake' : 'Stake per single', stakeL: fmt(stake),
+      onStake: (e) => this.setState({ stake: parseInt(String(e.target.value).replace(/[^0-9]/g, ''), 10) || 0 }),
+      chips: [['Suggested ₦850', 850], ['₦500', 500], ['₦1,000', 1000], ['₦2,000', 2000]].map(([l, v]) => ({ l, cls: s.stake === v ? 'chip on' : 'chip', pick: () => this.setState({ stake: v }) })),
+      ret: fmt(ret), after: fmt(after), overLimit: over, limPct: Math.min(100, Math.round(after / 50)),
+      limColor: over ? 'var(--neg)' : after > 4000 ? 'var(--wrn)' : 'var(--pos)', limCls: over ? 'num neg' : 'num t2',
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -2,37 +2,68 @@
 // Pages that hold work in progress (accumulators, a checked code, rollover, backtest) stay mounted while
 // hidden, so switching sections never loses it.
 import { useEffect, useState } from 'react'
-import { NavLink, Navigate, useLocation } from 'react-router-dom'
-import { Icon, ICONS, Logo, PageHead, Seg, ago, until } from './components/bk'
+import { Link, NavLink, Navigate, useLocation } from 'react-router-dom'
+import { Icon, ICONS, Logo, PageHead, ago, until } from './components/bk'
+import { BookingSlip, SlipSheetButton } from './components/BookingSlip'
+import { naira, useAccount } from './lib/account'
 import { useOptions } from './lib/options'
 import { useStatus } from './lib/status'
-import { useTheme, type Theme } from './lib/theme'
 import Accumulators from './pages/Accumulators'
+import Alerts from './pages/Alerts'
 import Check from './pages/Check'
+import HowItWorks from './pages/HowItWorks'
 import Lab from './pages/Lab'
-import Leagues from './pages/Leagues'
 import Live from './pages/Live'
 import Match from './pages/Match'
+import MyBets from './pages/MyBets'
+import Onboarding from './pages/Onboarding'
+import Ops from './pages/Ops'
+import PlaySafe from './pages/PlaySafe'
 import Predictions from './pages/Predictions'
+import Price from './pages/Price'
 import Record from './pages/Record'
 import Rollover from './pages/Rollover'
+import Settings from './pages/Settings'
+import Teams, { SearchBox } from './pages/Teams'
 
-interface Section { id: string; label: string; icon: string; title: string }
+interface Section { id: string; label: string; icon: string; title: string; lower?: boolean; risky?: boolean }
 export const SECTIONS: Section[] = [
   { id: 'predictions', label: 'Predictions', icon: ICONS.predictions, title: 'Value predictions' },
   { id: 'accumulators', label: 'Accumulators', icon: ICONS.accumulators, title: 'Accumulators' },
   { id: 'live', label: 'Live', icon: ICONS.live, title: 'Live' },
+  { id: 'mybets', label: 'My bets', icon: ICONS.mybets, title: 'My bets' },
   { id: 'record', label: 'Results & record', icon: ICONS.record, title: 'Results & record' },
   { id: 'check', label: 'Check a code', icon: ICONS.check, title: 'Check a code' },
-  { id: 'rollover', label: 'Rollover', icon: ICONS.rollover, title: 'Rollover' },
-  { id: 'leagues', label: 'League tables', icon: ICONS.leagues, title: 'League tables' },
+  { id: 'rollover', label: 'Rollover', icon: ICONS.rollover, title: 'Rollover', risky: true },
+  { id: 'leagues', label: 'Teams & leagues', icon: ICONS.teams, title: 'Teams & leagues' },
   { id: 'lab', label: 'Model lab', icon: ICONS.lab, title: 'Model lab' },
+  { id: 'alerts', label: 'Alerts', icon: ICONS.bell, title: 'Alerts', lower: true },
+  { id: 'safe', label: 'Play safe', icon: ICONS.shield, title: 'Play safe', lower: true },
+  { id: 'settings', label: 'Settings', icon: ICONS.settings, title: 'Settings', lower: true },
 ]
-const MOBILE_TABS = ['predictions', 'accumulators', 'live', 'record', 'check']
-// Old addresses from the previous layout still work.
+const MOBILE_TABS = ['predictions', 'accumulators', 'live', 'mybets', 'record']
+// Old addresses from the previous layouts still work.
 const REDIRECTS: Record<string, string> = {
   build: 'accumulators/custom', tickets: 'accumulators/tickets', history: 'record/tickets', performance: 'record/yours',
-  tables: 'leagues', backtest: 'lab', '': 'predictions',
+  tables: 'leagues/tables', backtest: 'lab', '': 'predictions',
+}
+// Pages with the booking slip as a right-hand column on wide screens.
+const SLIP_PAGES = new Set(['predictions', 'match', 'price', 'team', 'leagues'])
+const STANDALONE = new Set(['how', 'ops'])
+
+function StakeCard() {
+  const { usage } = useAccount()
+  const lim = usage?.limits.daily_stake
+  if (!usage) return null
+  const pct = lim ? Math.min(100, (usage.stakedToday / lim) * 100) : 0
+  return (
+    <Link to="/safe" className="card stake-card">
+      <b>{lim ? 'Today’s stake limit' : 'Staked today'}</b>
+      <span className="tnum">{naira(usage.stakedToday)}{lim ? <> of {naira(lim)}</> : ''}</span>
+      {lim ? <span className="trk"><span style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--neg)' : 'var(--br)' }} /></span> : <span className="t3" style={{ fontSize: 12 }}>No daily limit · set one in Play safe</span>}
+      <span className="t3" style={{ fontSize: 12 }}>Resets at midnight · {usage.minutesToday} min on booker today</span>
+    </Link>
+  )
 }
 
 function StatusCard() {
@@ -63,27 +94,60 @@ function StatusCard() {
 }
 
 function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [theme, , setTheme] = useTheme()
   const { liveCount } = useStatus()
+  const { unread, settings } = useAccount()
+  const item = (sec: Section) => (
+    <NavLink key={sec.id} to={`/${sec.id}`} onClick={onClose}>
+      <Icon d={sec.icon} /><span className="grow">{sec.label}</span>
+      {sec.id === 'live' && liveCount > 0 && <span className="badge b-neg tnum" style={{ height: 20 }}>{liveCount}</span>}
+      {sec.id === 'alerts' && unread > 0 && <span className="badge b-inf tnum" style={{ height: 20 }}>{unread}</span>}
+    </NavLink>
+  )
+  const visible = SECTIONS.filter((x) => !(x.risky && settings?.hideRisky))
   return (
     <>
       {open && <div className="scrim" onClick={onClose} aria-hidden />}
       <aside className={`side${open ? ' open' : ''}`} aria-label="Main">
         <a className="logo-link" href="#/predictions" onClick={onClose}><Logo /><span className="logo-word">booker</span></a>
-        <nav className="snav" aria-label="Sections">
-          {SECTIONS.map((s) => (
-            <NavLink key={s.id} to={`/${s.id}`} onClick={onClose}>
-              <Icon d={s.icon} /><span className="grow">{s.label}</span>
-              {s.id === 'live' && liveCount > 0 && <span className="badge b-neg tnum" style={{ height: 20 }}>{liveCount}</span>}
-            </NavLink>
-          ))}
-        </nav>
+        <nav className="snav" aria-label="Sections">{visible.filter((x) => !x.lower).map(item)}</nav>
+        <nav className="snav lower" aria-label="You">{visible.filter((x) => x.lower).map(item)}</nav>
+        <StakeCard />
         <StatusCard />
-        <Seg<Theme> label="Theme" value={theme} onChange={setTheme}
-          options={[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]} />
         <p className="side-foot">18+ · Predictions are not guarantees · Gamble responsibly</p>
       </aside>
     </>
+  )
+}
+
+function RealityCheck() {
+  const { usage, settings } = useAccount()
+  const [shown, setShown] = useState(() => +(sessionStorage.getItem('booker.reality') ?? 0))
+  const every = settings?.realityMinutes ?? 0
+  const due = every > 0 && usage ? Math.floor(usage.minutesToday / every) : 0
+  if (!usage || !every || due <= shown || due === 0) return null
+  const close = () => { sessionStorage.setItem('booker.reality', String(due)); setShown(due) }
+  return (
+    <div className="modal-wrap" role="dialog" aria-modal="true" aria-label="Reality check">
+      <div className="scrim" aria-hidden />
+      <div className="card modal" style={{ maxWidth: 420 }}>
+        <span className="eyebrow">Reality check</span>
+        <h2 style={{ margin: 0 }}>You’ve been on booker for {usage.minutesToday} min today</h2>
+        <p className="t2" style={{ margin: 0 }}>Staked today {naira(usage.stakedToday)} · {usage.codesToday} booking code{usage.codesToday === 1 ? '' : 's'} · net this week {usage.netWeek >= 0 ? '+' : '−'}{naira(Math.abs(usage.netWeek))}</p>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn" type="button" onClick={close}>Keep going</button>
+          <Link className="btn inv" to="/safe" onClick={close}>Take a break</Link>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function SearchModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="modal-wrap top" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+      <div className="scrim" onClick={onClose} aria-hidden />
+      <div className="modal-search"><SearchBox autoFocus onPick={onClose} /></div>
+    </div>
   )
 }
 
@@ -91,37 +155,50 @@ export default function App() {
   const { pathname } = useLocation()
   const { error } = useOptions()
   const { startScan, status } = useStatus()
+  const { settings, onBreak } = useAccount()
   const [menu, setMenu] = useState(false)
-  const [section, sub] = pathname.slice(1).split('/')
+  const [search, setSearch] = useState(false)
+  const parts = pathname.slice(1).split('/')
+  const [section, sub] = parts
   const current = SECTIONS.find((s) => s.id === section)
 
   useEffect(() => {
-    document.title = section === 'match' ? 'Match · booker' : current ? `${current.label} · booker` : 'booker'
+    const extra: Record<string, string> = { match: 'Match', price: 'Price', team: 'Team' }
+    document.title = extra[section] ? `${extra[section]} · booker` : current ? `${current.label} · booker` : 'booker'
     requestAnimationFrame(() => window.scrollTo({ top: 0 }))
   }, [current, section, sub])
 
-  // Cmd/Ctrl + Enter: run the visible page's form, or start a scan on the predictions page.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
-      const form = [...document.querySelectorAll<HTMLFormElement>('main form')].find((f) => f.offsetParent !== null)
+      if (!(e.metaKey || e.ctrlKey)) return
+      if (e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(true); return }
+      if (e.key !== 'Enter') return
+      // Cmd/Ctrl + Enter: run the visible page's form, or start a scan on the predictions page.
+      const form = [...document.querySelectorAll<HTMLFormElement>('main form, .modal form')].find((f) => f.offsetParent !== null)
       if (form) { e.preventDefault(); form.requestSubmit(); return }
-      if (!status?.scan.running) { e.preventDefault(); startScan() }
+      if (section === 'predictions' && !status?.scan.running) { e.preventDefault(); startScan() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [startScan, status?.scan.running])
+  }, [startScan, status?.scan.running, section])
 
-  if (section in REDIRECTS || (!current && section !== 'match')) return <Navigate to={`/${REDIRECTS[section] ?? 'predictions'}`} replace />
+  if (section === 'how') return <HowItWorks />
+  if (section === 'ops') return <Ops />
+  if (settings && !settings.onboarded && !STANDALONE.has(section)) return <Onboarding />
+  const known = current || ['match', 'price', 'team'].includes(section)
+  if (section in REDIRECTS || !known) return <Navigate to={`/${REDIRECTS[section] ?? 'predictions'}`} replace />
   const show = (id: string) => ({ hidden: section !== id, className: 'page' })
+  const slipCol = SLIP_PAGES.has(section)
+  const BreakNote = () => <div className="note-box"><b>You’re on a break.</b> Accumulators, rollover and booking codes are off until it ends. <Link to="/safe">Play safe</Link></div>
   return (
-    <div className="shell">
+    <div className={`shell${slipCol ? ' has-slip' : ''}`}>
       <Sidebar open={menu} onClose={() => setMenu(false)} />
       <div style={{ minWidth: 0 }}>
         <div className="topbar">
           <button className="btn ghost icon" type="button" aria-label="Open menu" onClick={() => setMenu(true)}><Icon d={ICONS.menu} /></button>
           <a className="logo-link" href="#/predictions"><Logo size={24} /><span className="logo-word" style={{ fontSize: 18 }}>booker</span></a>
           <span className="grow" />
+          <button className="btn ghost icon" type="button" aria-label="Search" onClick={() => setSearch(true)}><Icon d={ICONS.search} /></button>
           <button className="btn sm pri" type="button" disabled={!!status?.scan.running} onClick={() => { startScan(); location.hash = '#/predictions' }}>
             {status?.scan.running ? 'Scanning…' : 'Scan'}
           </button>
@@ -130,8 +207,11 @@ export default function App() {
           {error && <div className="note-box neg">Couldn't reach the booker server: {error}</div>}
           {section === 'predictions' && <Predictions />}
           {section === 'match' && <Match eventId={decodeURIComponent(sub ?? '')} />}
-          <div {...show('accumulators')}><Accumulators tab={section === 'accumulators' ? sub : undefined} /></div>
+          {section === 'price' && <Price eventId={decodeURIComponent(parts[1] ?? '')} marketId={parts[2] ?? ''} outcomeId={parts[3] ?? ''}
+            specifier={parts[4] && parts[4] !== '-' ? decodeURIComponent(parts[4]) : ''} />}
+          <div {...show('accumulators')}>{onBreak && <BreakNote />}<Accumulators tab={section === 'accumulators' ? sub : undefined} /></div>
           {section === 'live' && <Live />}
+          {section === 'mybets' && <MyBets />}
           {section === 'record' && <Record tab={sub} />}
           <div {...show('check')}>
             <PageHead title="Check a code" sub="Paste any SportyBet booking code. booker rates every leg against the model and suggests safer or riskier swaps, then re-books it for you if you want." />
@@ -139,13 +219,18 @@ export default function App() {
           </div>
           <div {...show('rollover')}>
             <PageHead title="Rollover" sub="A small daily accumulator built from the most likely picks, with the chance of surviving each day of a ladder." />
-            <Rollover />
+            {onBreak ? <BreakNote /> : <Rollover />}
           </div>
-          <div {...show('leagues')}><Leagues /></div>
+          {(section === 'leagues' || section === 'team') && <Teams sub={section === 'leagues' ? sub : undefined} id={section === 'team' ? decodeURIComponent(sub ?? '') : undefined} />}
           <div {...show('lab')}><Lab active={section === 'lab'} /></div>
-          <p className="legal">18+ · Predictions are not guarantees · Gamble responsibly. booker reads SportyBet's public odds; a booking code only reserves a betslip, it never places a bet.</p>
+          {section === 'alerts' && <Alerts />}
+          {section === 'safe' && <PlaySafe />}
+          {section === 'settings' && <Settings section={sub} />}
+          <p className="legal">18+ · Predictions are not guarantees · Gamble responsibly. booker reads SportyBet's public odds; a booking code only reserves a betslip, it never places a bet. <Link to="/how">How booker works</Link></p>
         </main>
       </div>
+      {slipCol && <div className="slip-col"><BookingSlip /></div>}
+      <SlipSheetButton />
       <nav className="tabbar" aria-label="Sections">
         {SECTIONS.filter((s) => MOBILE_TABS.includes(s.id)).map((s) => (
           <NavLink key={s.id} to={`/${s.id}`}>
@@ -153,6 +238,8 @@ export default function App() {
           </NavLink>
         ))}
       </nav>
+      {search && <SearchModal onClose={() => setSearch(false)} />}
+      <RealityCheck />
     </div>
   )
 }

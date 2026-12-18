@@ -17,3 +17,11 @@ export function useTheme(): [Theme, () => void, (t: Theme) => void] {
   const cycle = () => setTheme((t) => (t === 'system' ? 'light' : t === 'light' ? 'dark' : 'system'))
   return [theme, cycle, setTheme]
 }
+
+/** Apply the saved theme before the first render, on every page. */
+export function applySavedTheme() {
+  try {
+    const t = localStorage.getItem(KEY)
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t)
+  } catch { /* ignore */ }
+}

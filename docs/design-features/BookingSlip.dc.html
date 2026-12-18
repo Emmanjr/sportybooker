@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Booking slip states and saved slips</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Inter+Tight:wght@600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 1440px; box-sizing: border-box; padding: 48px 56px; display: flex; flex-direction: column; gap: 28px; background: var(--bg)">
+  <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 6px"><h1 style="font-size: 32px">The booking slip</h1><p class="t2" style="max-width: 720px">What you get after "Get booking code": a slip you can open on SportyBet, scan, save or share as an image. It always says plainly that it's a code, not a placed bet.</p></div>
+    <div class="seg" role="group" aria-label="Slip format"><button type="button" class="on">Card</button><button type="button">Image 1080×1350</button><button type="button">Print</button></div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; align-items: start">
+    <div style="display: flex; flex-direction: column; gap: 12px; align-items: center"><span class="eyebrow">1 · Ready</span><dc-import name="SlipCard" variant="ready" theme="{{theme}}" hint-size="360px,600px"></dc-import><span class="t3" style="font-size: 12px; text-align: center; max-width: 320px">Expires when the first leg kicks off. Countdown shows in the last hour.</span></div>
+    <div style="display: flex; flex-direction: column; gap: 12px; align-items: center"><span class="eyebrow">2 · A leg has started</span><dc-import name="SlipCard" variant="started" theme="{{theme}}" hint-size="360px,600px"></dc-import><span class="t3" style="font-size: 12px; text-align: center; max-width: 320px">The code stops working. booker offers a new code without the started leg.</span></div>
+    <div style="display: flex; flex-direction: column; gap: 12px; align-items: center"><span class="eyebrow">3 · Expired</span><dc-import name="SlipCard" variant="expired" theme="{{theme}}" hint-size="360px,600px"></dc-import><span class="t3" style="font-size: 12px; text-align: center; max-width: 320px">Kept in Saved slips with its result, so it still counts in My bets if you placed it.</span></div>
+  </div>
+
+  <section class="card" aria-label="Saved slips" style="overflow: hidden">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; gap: 12px"><h2 style="font-size: 17px">Saved slips</h2><div style="display: flex; gap: 6px"><button class="chip on" type="button">All</button><button class="chip" type="button">Ready</button><button class="chip" type="button">Expired</button></div></div>
+    <table class="tbl">
+      <thead><tr><th scope="col" style="width: 14%">Created</th><th scope="col" style="width: 26%">Legs</th><th scope="col" style="width: 9%; text-align: right">Odds</th><th scope="col" style="width: 9%; text-align: right">Stake</th><th scope="col" style="width: 12%">Code</th><th scope="col" style="width: 14%">Status</th><th scope="col" style="width: 16%; text-align: right">Actions</th></tr></thead>
+      <tbody>
+        <tr><td class="num t2">Sat 09:42</td><td>Bologna 1X · Sociedad · Lens O1.5</td><td class="mono" style="text-align: right">3.26</td><td class="num" style="text-align: right">₦1,000</td><td class="mono">BK9F3T6R</td><td><span class="badge b-pos">Ready · 4 h 18 m</span></td><td style="text-align: right"><button class="btn sm" type="button">Open</button></td></tr>
+        <tr><td class="num t2">Sat 09:40</td><td>Brentford U2.5 · Freiburg BTTS</td><td class="mono" style="text-align: right">3.53</td><td class="num" style="text-align: right">₦980</td><td class="mono">BK7Q4M2X</td><td><span class="badge b-wrn">Price moved</span></td><td style="text-align: right"><button class="btn sm" type="button">Re-check</button></td></tr>
+        <tr><td class="num t2">Fri 22:10</td><td>Villarreal · PSV O2.5 · Stoke</td><td class="mono" style="text-align: right">10.74</td><td class="num" style="text-align: right">₦500</td><td class="mono t3" style="text-decoration: line-through">BK2L8Z0W</td><td><span class="badge b-pos">✓ Won · marked placed</span></td><td style="text-align: right"><button class="btn sm ghost" type="button">View</button></td></tr>
+        <tr><td class="num t2">Thu 19:02</td><td>Leeds U2.5 · Napoli 1X</td><td class="mono" style="text-align: right">2.56</td><td class="num" style="text-align: right">₦1,000</td><td class="mono t3" style="text-decoration: line-through">BK5C1Y7N</td><td><span class="badge b-neg">✕ Lost · not placed</span></td><td style="text-align: right"><button class="btn sm ghost" type="button">View</button></td></tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    return { theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk' };
+  }
+}
+</script>
+</body>
+</html>

@@ -41,7 +41,7 @@ npm test                                # frontend unit tests (Vitest)
 
 booker runs as an **autonomous prediction site**. While the server is up it scans every upcoming
 top-league football match every 15 minutes (set `BOOKER_SCAN_MINUTES`, `0` turns it off), prices each
-market with the model, and publishes only clear value. The design it follows is in `docs/design/`.
+market with the model, and publishes only clear value. The design it follows is in `docs/design/` and `docs/design-features/`.
 
 The sections (sidebar on desktop, bottom tabs on a phone, light and dark):
 
@@ -67,6 +67,34 @@ The sections (sidebar on desktop, bottom tabs on a phone, light and dark):
   tickets and their performance are on the other two tabs.
 - **Check a code**, **Rollover**, **League tables**: as before.
 - **Model lab**: calibration status, the built-in caution rules, the AI news-flag grading and the backtest.
+- **My bets**: bets you placed on SportyBet (from a saved slip, or paste any code), settled automatically
+  for booker slips or marked Won/Lost, with staked, net, how closely you followed suggested stakes, and
+  your results next to booker's record.
+- **Teams & leagues**: search any team, league or fixture (⌘K anywhere), team pages with attack and
+  defence ratings and their 30-day trend, form, booker's record on the team and its next fixtures,
+  a **watchlist** (follow a team to get an alert when it gets a value pick), and the league tables.
+- **Price page** (click any odds): the price since booker published it, the fair price, and the same
+  line at UK bookmakers via The Odds API when they offer it.
+- **Results & record → Closing price**: whether booker published at better odds than the last price
+  before kick-off, by market, with a histogram and "good bet, bad result" labels. Fills in as matches
+  kick off.
+- **Alerts**: value found in your leagues (one per scan), followed teams, price moves on saved slips and
+  settled results. Optional browser notifications while booker is open, with quiet hours.
+- **Play safe**: daily stake, weekly loss and per-slip limits (lowering applies at once, raising waits
+  24 hours), a reality-check reminder, breaks of 1, 7 or 30 days that switch off accumulators, rollover
+  and booking codes and can't be ended early, a short self-check, and a support-line slot to fill in
+  before sharing booker. Limits are enforced by the server, not just the page.
+- **Settings**: bankroll and risk, odds format (decimal, fractional, American), time zone, theme,
+  leagues, notifications, sharing, data export and deletion.
+- **Booking slip**: picks you add collect in a right-hand slip on wide screens (a sheet on phones).
+  Before a code is made it re-checks every price, shows your limit, and suggests a stake.
+- First visit shows a six-step **onboarding** (18+, how to read a prediction, leagues, bankroll and
+  limits, alerts). `#/how` is a public "How booker works" page and `#/ops` an operations console
+  (data-source health, scan log, pause publishing).
+
+booker is single-user: settings, limits, bets and alerts live in `.booker/history.db` on this computer.
+To compare prices with other bookmakers set `ODDS_API_KEY` in `.env` (the-odds-api.com). booker makes at
+most 10 lookups a day, caches each league for 6 hours, and stops below 20 remaining credits.
 
 The caution rules decide what gets published: edge of +5% or more (plus 3 points per point of odds
 above 2.00), nothing *too good to trust* (edge over 20% or 25 points from the bookmaker), no
@@ -84,7 +112,7 @@ The CLI and the UI share the same functions: `booker/service.py` (slip pipeline)
 (`booker/motivated/`) adds the league-table engine, its market rules and its model on top of the same
 client, stats, selector and goal model. `booker/web.py` is a thin FastAPI
 layer over them; `booker/scanner.py` (the autonomous scan), `booker/record.py` (the public record) and
-`booker/match.py` (the match page) sit beside it. The front end is `frontend/` (React, TypeScript, Vite):
+`booker/match.py` (the match page) sit beside it, with `booker/account.py` (settings, limits, my bets, alerts, watchlist), `booker/prices.py` (price history, closing price, scan log), `booker/oddsapi.py` (other bookmakers), `booker/alerts.py` and `booker/team.py`. The front end is `frontend/` (React, TypeScript, Vite):
 `src/pages/` has one file per section, `src/components/` the shared pieces, `src/lib/` the API client and helpers. It builds into
 `booker/static/app/`; `booker/static/index.html` is the original page, kept at `/classic`.
 

@@ -6,6 +6,7 @@ import { EmptyState, ICONS, Icon, PageHead, Q, Seg, StatCard, pct0, signedPct, u
 import { OutcomeWhy } from '../components/Research'
 import { api, errorText } from '../lib/api'
 import { useStatus } from '../lib/status'
+import Closing from './Closing'
 import History from './History'
 import Performance from './Performance'
 
@@ -230,16 +231,18 @@ function Published() {
 }
 
 export default function Record({ tab }: { tab?: string }) {
-  const t = tab === 'tickets' || tab === 'yours' ? tab : 'published'
+  const t = tab === 'tickets' || tab === 'yours' || tab === 'closing' ? tab : 'published'
   return (
     <>
       <PageHead title="Results & record" sub="Every published prediction, settled from the official final score. Nothing is deleted, and held-back picks are graded too." />
       <nav className="utabs" aria-label="Record">
-        <NavLink to="/record" end className={t === 'published' ? 'on' : ''}>Published record</NavLink>
+        <NavLink to="/record" end className={t === 'published' ? 'on' : ''}>Results</NavLink>
+        <NavLink to="/record/closing" className={t === 'closing' ? 'on' : ''}>Closing price</NavLink>
         <NavLink to="/record/tickets" className={t === 'tickets' ? 'on' : ''}>Your tickets</NavLink>
         <NavLink to="/record/yours" className={t === 'yours' ? 'on' : ''}>Your performance</NavLink>
       </nav>
       {t === 'published' && <Published />}
+      {t === 'closing' && <Closing />}
       {t === 'tickets' && <History active />}
       {t === 'yours' && <Performance active />}
     </>

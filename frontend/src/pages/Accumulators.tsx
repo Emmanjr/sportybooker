@@ -6,6 +6,7 @@ import { ConfBars, EmptyState, Icon, ICONS, PageHead, Q, Seg, ago, kickoff, pct0
 import { BookingCode } from '../components/BookingCode'
 import { Gauge, celebrate } from '../components/fx'
 import { PostToX } from '../components/PostToX'
+import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
 import { basket, useBasket } from '../lib/basket'
 import { pickWin } from '../lib/slip'
@@ -118,6 +119,7 @@ function FromPredictions() {
   const [busy, setBusy] = useState(false)
   const mine = useBasket()
   const [mineTicket, setMineTicket] = useState<Ticket | null>(null)
+  const account = useAccount()
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }))
   useEffect(() => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)) }, [s])
   useEffect(() => { setMineTicket((t) => (t?.booking ? t : mine.length ? fromPicks(mine) : null)) }, [mine])
@@ -134,7 +136,7 @@ function FromPredictions() {
   // Build once there's a scan, and again whenever a new scan lands.
   useEffect(() => { if (scanVersion) void run() }, [scanVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const bankroll = +s.bankroll || 0
+  const bankroll = +s.bankroll || account.settings?.bankroll || 0
   return (
     <div className="acc-cols">
       <form className="card acc-panel" onSubmit={run}>
@@ -148,7 +150,7 @@ function FromPredictions() {
         )}
         <div className="fld">Target odds per ticket
           <div className="chips-row">
-            {TARGETS.map((t) => <button key={t} type="button" className={`chip${s.target === t ? ' on' : ''}`} onClick={() => set('target', t)}>{t}×</button>)}
+            {TARGETS.filter((t) => !account.settings?.hideRisky || +t < 5).map((t) => <button key={t} type="button" className={`chip${s.target === t ? ' on' : ''}`} onClick={() => set('target', t)}>{t}×</button>)}
           </div>
         </div>
         <div className="fld">Only use

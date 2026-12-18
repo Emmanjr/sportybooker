@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker ops · internal</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; background: var(--bg)">
+  <header style="border-bottom: 1px solid var(--bd); background: var(--sf)">
+    <div style="padding: 12px 28px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
+      <span style="display: flex; align-items: center; gap: 10px"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" style="fill: var(--ink)"></rect><path d="M9 6v16" style="stroke: var(--oninv)" stroke-width="2.6" stroke-linecap="round"></path><circle cx="15" cy="16" r="6" fill="none" style="stroke: var(--oninv)" stroke-width="2.6"></circle><circle cx="21.4" cy="8.6" r="2.3" style="fill: var(--br)"></circle></svg><b style="font: 700 18px 'Inter Tight'">booker ops</b><span class="badge b-wrn">Internal</span></span>
+      <span class="t3 mono" style="font-size: 12px">Sat 19 Dec · 10:14 WAT · on call: [name]</span>
+    </div>
+  </header>
+  <main style="max-width: 1360px; margin: 0 auto; padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px">
+    <section class="card" style="padding: 20px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; border-color: {{pubBorder}}">
+      <div style="display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Publishing</span><span style="display: flex; align-items: center; gap: 10px"><span style="width: 12px; height: 12px; border-radius: 50%; background: {{pubDot}}"></span><b style="font: 700 24px 'Inter Tight'">{{pubL}}</b></span><span class="t2" style="font-size: 13px">{{pubNote}}</span></div>
+      <div style="display: flex; gap: 8px; align-items: center"><label class="input" style="width: 280px"><input placeholder="Reason (shown to users)" aria-label="Pause reason"></label><button type="button" class="{{pubBtnCls}}" onClick="{{togglePub}}">{{pubBtn}}</button></div>
+    </section>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px">
+      <div class="card" style="padding: 14px 16px"><span class="eyebrow">Last scan</span><div class="num" style="font: 700 22px/1.3 'Inter Tight'">10:00 · 38 s</div><span class="t3" style="font-size: 12px">Next 10:15</span></div>
+      <div class="card" style="padding: 14px 16px"><span class="eyebrow">Published today</span><div class="num" style="font: 700 22px/1.3 'Inter Tight'">6 <span class="t3" style="font-size: 13px">+3 held</span></div><span class="t3" style="font-size: 12px">412 rated</span></div>
+      <div class="card" style="padding: 14px 16px"><span class="eyebrow">Codes created</span><div class="num" style="font: 700 22px/1.3 'Inter Tight'">1,108</div><span class="t3" style="font-size: 12px">0.4% failed today</span></div>
+      <div class="card" style="padding: 14px 16px"><span class="eyebrow">Unsettled after FT</span><div class="num wrn" style="font: 700 22px/1.3 'Inter Tight'">2</div><span class="t3" style="font-size: 12px">Waiting on results feed</span></div>
+    </section>
+
+    <section class="card" style="overflow: hidden">
+      <div style="padding: 16px 18px; display: flex; justify-content: space-between; align-items: center"><h2 style="font-size: 17px">Data sources</h2><span class="t3" style="font-size: 12px">Checked every 60 s</span></div>
+      <table class="tbl">
+        <thead><tr><th scope="col" style="width: 26%">Source</th><th scope="col" style="width: 16%">Status</th><th scope="col" style="width: 14%; text-align: right">Latency p95</th><th scope="col" style="width: 14%; text-align: right">Errors 1 h</th><th scope="col" style="width: 16%">Last success</th><th scope="col" style="width: 14%; text-align: right">Action</th></tr></thead>
+        <tbody>
+          <tr><td><b>Fixtures feed</b></td><td><span class="badge b-pos">Healthy</span></td><td class="num" style="text-align: right">420 ms</td><td class="num" style="text-align: right">0</td><td class="num t2">10:13:58</td><td style="text-align: right"><button class="btn sm ghost" type="button">Logs</button></td></tr>
+          <tr><td><b>Odds · SportyBet</b></td><td><span class="badge b-pos">Healthy</span></td><td class="num" style="text-align: right">610 ms</td><td class="num" style="text-align: right">3</td><td class="num t2">10:14:02</td><td style="text-align: right"><button class="btn sm ghost" type="button">Logs</button></td></tr>
+          <tr><td><b>Odds · [Bookmaker 2]</b></td><td><span class="badge b-wrn">Degraded</span></td><td class="num wrn" style="text-align: right">4.8 s</td><td class="num wrn" style="text-align: right">41</td><td class="num t2">10:09:30</td><td style="text-align: right"><button class="btn sm" type="button">Disable</button></td></tr>
+          <tr><td><b>Results feed</b></td><td><span class="badge b-pos">Healthy</span></td><td class="num" style="text-align: right">380 ms</td><td class="num" style="text-align: right">0</td><td class="num t2">10:12:40</td><td style="text-align: right"><button class="btn sm ghost" type="button">Logs</button></td></tr>
+          <tr><td><b>News search (AI briefing)</b></td><td><span class="badge b-neg">Down</span></td><td class="num" style="text-align: right">—</td><td class="num neg" style="text-align: right">timeout</td><td class="num t2">09:41:12</td><td style="text-align: right"><button class="btn sm" type="button">Retry</button></td></tr>
+          <tr><td><b>Booking codes · SportyBet</b></td><td><span class="badge b-pos">Healthy</span></td><td class="num" style="text-align: right">890 ms</td><td class="num" style="text-align: right">2</td><td class="num t2">10:14:05</td><td style="text-align: right"><button class="btn sm ghost" type="button">Logs</button></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section class="card" style="flex: 999 1 560px; min-width: 0; overflow: hidden">
+        <div style="padding: 16px 18px"><h2 style="font-size: 17px">Scan log</h2></div>
+        <table class="tbl">
+          <thead><tr><th scope="col" style="width: 14%">Started</th><th scope="col" style="width: 14%; text-align: right">Duration</th><th scope="col" style="width: 14%; text-align: right">Rated</th><th scope="col" style="width: 14%; text-align: right">Published</th><th scope="col" style="width: 14%; text-align: right">Held</th><th scope="col" style="width: 30%">Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="num">10:00</td><td class="num" style="text-align: right">38 s</td><td class="num" style="text-align: right">412</td><td class="num" style="text-align: right">6</td><td class="num" style="text-align: right">3</td><td class="wrn">Bookmaker 2 prices partial</td></tr>
+            <tr><td class="num">09:45</td><td class="num" style="text-align: right">41 s</td><td class="num" style="text-align: right">412</td><td class="num" style="text-align: right">6</td><td class="num" style="text-align: right">3</td><td class="wrn">News search timed out; briefings stale</td></tr>
+            <tr><td class="num">09:30</td><td class="num" style="text-align: right">36 s</td><td class="num" style="text-align: right">410</td><td class="num" style="text-align: right">6</td><td class="num" style="text-align: right">2</td><td class="t2">Brentford U2.5 price moved, edge recalculated</td></tr>
+            <tr><td class="num">09:15</td><td class="num" style="text-align: right">34 s</td><td class="num" style="text-align: right">410</td><td class="num" style="text-align: right">6</td><td class="num" style="text-align: right">2</td><td class="t3">—</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="card" style="flex: 1 1 320px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="font-size: 17px">Model jobs</h2>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--bd)"><span>Team ratings refit</span><span class="num t2">daily 02:00 · ok</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--bd)"><span>Calibration refit</span><span class="num t2">Wed 23 Dec 02:00</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--bd)"><span>Backtest, 500 matches</span><span class="num t2">daily 03:00 · ok</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0"><span>Settlement sweep</span><span class="num wrn">2 waiting</span></div>
+        <button class="btn sm" type="button" style="align-self: flex-start">Run backtest now</button>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: true }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const on = this.state.on;
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      pubL: on ? 'Publishing is on' : 'Publishing is paused',
+      pubNote: on ? 'New picks go live after each scan. Pausing hides new picks and booking codes for everyone; settled records stay public.' : 'Users see: "New predictions are paused while we check a data problem." Existing picks show a warning.',
+      pubDot: on ? 'var(--pos)' : 'var(--neg)', pubBorder: on ? 'var(--bd)' : 'var(--neg)',
+      pubBtn: on ? 'Pause publishing' : 'Resume publishing', pubBtnCls: on ? 'btn ink' : 'btn pri',
+      togglePub: () => this.setState({ on: !on }),
+    };
+  }
+}
+</script>
+</body>
+</html>

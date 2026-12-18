@@ -428,6 +428,7 @@ def qr(data: str = Query(..., min_length=1, max_length=500)) -> dict:
 
 @app.post("/api/jobs/rollover")
 def rollover_job(params: RolloverParams) -> dict:
+    _not_on_break()
     args = params.to_args()
     if args.min_odds >= args.max_odds:
         raise HTTPException(400, "min odds must be below max odds")
@@ -452,6 +453,11 @@ def tables(league: str = "epl", region: Region = "ng") -> list[dict]:
 
 @app.post("/api/book")
 def book(req: BookRequest) -> dict:
+    from . import account
+
+    why = account.booking_block(req.stake)
+    if why:
+        raise HTTPException(403, why)
     sels = [Selection(s.eventId, s.marketId, s.outcomeId, s.specifier) for s in req.selections]
     try:
         booking = service.book(SportyBetClient(region=req.region), sels)
@@ -464,6 +470,7 @@ def book(req: BookRequest) -> dict:
             "selections": [s.model_dump() for s in req.selections],
         }
         booking["historyId"] = history.record(slip_dict, kind=req.kind, stake=req.stake)
+    _HEALTH["booking"] = {"okMs": int(time.time() * 1000)}
     return booking
 
 
@@ -558,6 +565,9 @@ def _settle_loop() -> None:
         try:
             r = history.settle()
             _SETTLER.update(last={"at": int(time.time() * 1000), **r}, error=None)
+            from . import alerts
+
+            alerts.after_settle()
         except Exception as exc:  # noqa: BLE001 - keep the loop alive; the next pass retries
             _SETTLER["error"] = repr(exc)
         time.sleep(SETTLE_EVERY_S)
@@ -601,17 +611,54 @@ def history_delete(slip_id: int) -> Response:
 
 
 def _feed_payload() -> dict:
-    from . import record, scanner
+    from . import account, record, scanner
 
     snap = scanner.latest() or {}
-    out = {k: v for k, v in snap.items() if k != "pool"}
+    out = {k: v for k, v in snap.items() if k not in ("pool", "priceMap", "fixtureList")}
     out["poolSize"] = len(snap.get("pool", []))
+    settings = account.get_settings()
+    out["paused"] = {"reason": settings.get("pauseReason") or ""} if settings.get("publishingPaused") else None
+    if out["paused"]:
+        out["published"] = []
+    else:
+        out["published"], out["withdrawn"] = _with_movement(out.get("published") or [], snap)
     out["scan"] = scanner.STATE.to_dict()
     try:
         out["record"] = record.summary()
     except Exception:  # noqa: BLE001 - an empty or locked history shouldn't hide the predictions
         out["record"] = None
     return out
+
+
+def _with_movement(published: list[dict], snap: dict) -> tuple[list[dict], list[dict]]:
+    """Add the first-published price to each pick, and list earlier picks whose price fell below fair."""
+    from . import prices as prices_mod
+
+    now = int(time.time() * 1000)
+    feed = {(r["event_id"], r["market_id"], r["specifier"], r["outcome_id"]): r
+            for r in history.list_feed(now - 3 * 86_400_000) if r["status"] == "published"}
+    shown = set()
+    out = []
+    for p in published:
+        k = (p["eventId"], p["marketId"], p.get("specifier") or "", p["outcomeId"])
+        shown.add(k)
+        f = feed.get(k)
+        out.append({**p, "publishedOdds": f["odds"] if f else p["odds"], "publishedMs": f["at_ms"] if f else snap.get("finishedMs"),
+                    "fair": 1 / p["winProb"] if p.get("winProb") else None})
+    withdrawn = []
+    price_map = snap.get("priceMap") or {}
+    for k, f in feed.items():
+        if k in shown or (f["start_ms"] or 0) <= now:
+            continue
+        now_odds = price_map.get(prices_mod.key(*k[:2], k[2], k[3]))
+        fair = 1 / f["win_prob"] if f.get("win_prob") else None
+        if now_odds is None or fair is None:
+            continue
+        withdrawn.append({"eventId": f["event_id"], "fixture": f["fixture"], "league": f["league"], "pick": f["pick"],
+                          "marketId": f["market_id"], "outcomeId": f["outcome_id"], "specifier": f["specifier"],
+                          "publishedOdds": f["odds"], "odds": now_odds, "fair": fair, "startMs": f["start_ms"],
+                          "noLongerValue": now_odds < fair})
+    return out, sorted(withdrawn, key=lambda w: w["startMs"])
 
 
 @app.get("/api/predictions")
@@ -681,6 +728,7 @@ class AccaRequest(BaseModel):
 def accumulators(req: AccaRequest) -> dict:
     from . import scanner
 
+    _not_on_break()
     if not scanner.latest():
         raise HTTPException(409, "No scan yet. Run a scan first; it takes about half a minute.")
     return scanner.accumulators(req.target, req.count, req.minConfidence, req.todayOnly, req.top5Only, req.maxLegs)
@@ -702,6 +750,377 @@ def record_csv(period: Period = "season") -> Response:
 
     return Response(record.to_csv(period), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="booker-record-{period}.csv"'})
+
+
+# ------------------------------------------------------------ your data, Play safe, My bets (booker/account.py)
+
+
+def _not_on_break() -> None:
+    from . import account
+
+    until = account.on_break()
+    if until:
+        raise HTTPException(403, f"You're on a break until {time.strftime('%a %d %b, %H:%M', time.localtime(until / 1000))}."
+                                 " Accumulators, rollover and booking codes are paused.")
+
+
+def _bad(exc: ValueError) -> HTTPException:
+    return HTTPException(422, str(exc))
+
+
+@app.get("/api/account")
+def account_view() -> dict:
+    from . import account
+
+    return {"settings": account.get_settings(), "usage": account.usage()}
+
+
+@app.patch("/api/account/settings")
+def account_settings(patch: dict[str, Any]) -> dict:
+    from . import account
+
+    try:
+        return account.update_settings(patch)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+class BreakRequest(BaseModel):
+    days: int
+
+
+@app.post("/api/account/break")
+def account_break(req: BreakRequest) -> dict:
+    from . import account
+
+    try:
+        return account.take_break(req.days)
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+class LimitsRequest(BaseModel):
+    daily_stake: float | None = Field(None, gt=0)
+    weekly_loss: float | None = Field(None, gt=0)
+    max_slip: float | None = Field(None, gt=0)
+
+
+@app.put("/api/account/limits")
+def account_limits(req: LimitsRequest) -> dict:
+    from . import account
+
+    try:
+        return account.set_limits(req.model_dump())
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+@app.delete("/api/account/limits/pending/{change_id}")
+def account_limit_cancel(change_id: int) -> dict:
+    from . import account
+
+    return account.cancel_change(change_id)
+
+
+class Activity(BaseModel):
+    seconds: int = Field(ge=0, le=300)
+
+
+@app.post("/api/account/activity")
+def account_activity(req: Activity) -> dict:
+    from . import account
+
+    return {"minutesToday": round(account.add_activity(req.seconds) / 60)}
+
+
+@app.get("/api/account/check")
+def account_check(stake: float | None = None) -> dict:
+    """Would a booking code with this stake be allowed right now?"""
+    from . import account
+
+    return {"block": account.booking_block(stake), "usage": account.usage()}
+
+
+@app.get("/api/account/export.csv")
+def account_export() -> Response:
+    from . import account
+
+    return Response(account.export_csv(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="booker-my-data.csv"'})
+
+
+@app.delete("/api/account")
+def account_delete() -> Response:
+    from . import account
+
+    account.delete_personal_data()
+    return Response(status_code=204)
+
+
+class BetRequest(BaseModel):
+    stake: float = Field(gt=0)
+    odds: float | None = Field(None, gt=1)
+    slipId: int | None = None
+    code: str | None = Field(None, max_length=20)
+    label: str | None = Field(None, max_length=200)
+    suggested: float | None = None
+
+
+class BetUpdate(BaseModel):
+    status: Literal["open", "won", "lost", "void"]
+    returned: float | None = Field(None, ge=0)
+
+
+@app.get("/api/bets")
+def bets_view(days: int = 30) -> dict:
+    from . import account
+
+    return account.bets_report(max(1, min(days, 365)))
+
+
+@app.post("/api/bets")
+def bets_add(req: BetRequest) -> dict:
+    from . import account
+
+    try:
+        return {"id": account.add_bet(req.stake, req.odds, req.slipId, req.code, req.label, req.suggested)}
+    except ValueError as exc:
+        raise _bad(exc) from exc
+
+
+@app.patch("/api/bets/{bet_id}")
+def bets_update(bet_id: int, req: BetUpdate) -> dict:
+    from . import account
+
+    try:
+        account.settle_bet(bet_id, req.status, req.returned)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True}
+
+
+@app.delete("/api/bets/{bet_id}")
+def bets_delete(bet_id: int) -> Response:
+    from . import account
+
+    if not account.delete_bet(bet_id):
+        raise HTTPException(404, "No such bet")
+    return Response(status_code=204)
+
+
+@app.get("/api/alerts")
+def alerts_view() -> dict:
+    from . import account
+
+    return account.list_alerts()
+
+
+class ReadRequest(BaseModel):
+    ids: list[int] | None = None
+
+
+@app.post("/api/alerts/read")
+def alerts_read(req: ReadRequest) -> dict:
+    from . import account
+
+    account.mark_read(req.ids)
+    return account.list_alerts()
+
+
+# ------------------------------------------------------------ teams, prices, closing line, ops
+
+
+@app.get("/api/search")
+def search_view(q: str = Query("", max_length=80)) -> list[dict]:
+    from . import team
+
+    return team.search(q)
+
+
+@app.get("/api/team/{team_id}")
+def team_view(team_id: str) -> dict:
+    from . import team
+
+    try:
+        return team.detail(team_id)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.get("/api/watchlist")
+def watchlist_get() -> list[dict]:
+    from . import team
+
+    return team.watchlist_view()
+
+
+class FollowRequest(BaseModel):
+    teamId: str
+    name: str = Field(max_length=120)
+    league: str | None = None
+    on: bool = True
+
+
+@app.post("/api/watchlist")
+def watchlist_set(req: FollowRequest) -> list[dict]:
+    from . import account, team
+    from .stats import sr_numeric_id
+
+    uid = sr_numeric_id(req.teamId)
+    if not uid:
+        raise HTTPException(422, "Not a team id")
+    account.follow(uid, req.name, req.league, req.on)
+    return team.watchlist_view()
+
+
+@app.get("/api/price")
+def price_view(eventId: str, marketId: str, outcomeId: str, specifier: str = "") -> dict:
+    """One pick's price story: when published, now, fair price, history, and other bookmakers."""
+    from . import oddsapi, prices, scanner
+
+    snap = scanner.latest() or {}
+    k = (eventId, marketId, specifier, outcomeId)
+    feed = next((r for r in history.list_feed(0) if (r["event_id"], r["market_id"], r["specifier"], r["outcome_id"]) == k), None)
+    live = next((p for p in snap.get("published", []) + snap.get("held", [])
+                 if (p["eventId"], p["marketId"], p.get("specifier") or "", p["outcomeId"]) == k), None)
+    if not feed and not live:
+        raise HTTPException(404, "booker hasn't published or held this pick")
+    win = (live or {}).get("winProb") or (feed or {}).get("win_prob")
+    model = (live or {}).get("modelProb") or (feed or {}).get("model_prob")
+    fair = 1 / win if win else None
+    now_odds = (snap.get("priceMap") or {}).get(prices.key(eventId, marketId, specifier, outcomeId))
+    pub_odds = (feed or {}).get("odds") or (live or {}).get("odds")
+    info = live or {"fixture": feed["fixture"], "league": feed["league"], "pick": feed["pick"], "market": feed["market"],
+                    "startTime": None, "marketId": marketId, "outcomeId": outcomeId, "specifier": specifier}
+    pick_for_compare = {**info, "modelProb": win, "country": (live or {}).get("country"),
+                        "tournament": (live or {}).get("tournament")}
+    return {
+        "pick": info, "status": (feed or {}).get("status") or "live", "startMs": (feed or {}).get("start_ms"),
+        "published": {"odds": pub_odds, "ms": (feed or {}).get("at_ms"),
+                      "edge": win * pub_odds - 1 if win and pub_odds else None},
+        "now": {"odds": now_odds, "edge": win * now_odds - 1 if win and now_odds else None,
+                "checkedMs": snap.get("finishedMs")},
+        "fair": fair, "modelProb": model, "winProb": win,
+        "history": prices.history_for(eventId, marketId, specifier, outcomeId),
+        "compare": oddsapi.compare(pick_for_compare),
+    }
+
+
+class SlipLeg(BaseModel):
+    eventId: str
+    marketId: str
+    outcomeId: str
+    specifier: str = ""
+    odds: float
+
+
+class SlipCheck(BaseModel):
+    legs: list[SlipLeg] = Field(min_length=1, max_length=50)
+
+
+@app.post("/api/slip/check")
+def slip_check(req: SlipCheck) -> dict:
+    """Before booking: has any price moved since you added it, and has any match started?"""
+    from . import prices, scanner
+
+    snap = scanner.latest() or {}
+    pm = snap.get("priceMap") or {}
+    starts = {f["eventId"]: f["startMs"] for f in snap.get("fixtureList") or []}
+    now = int(time.time() * 1000)
+    legs = []
+    for leg in req.legs:
+        cur = pm.get(prices.key(leg.eventId, leg.marketId, leg.specifier, leg.outcomeId))
+        st = starts.get(leg.eventId)
+        legs.append({**leg.model_dump(), "now": cur, "moved": cur is not None and abs(cur - leg.odds) >= 0.005,
+                     "started": bool(st and st <= now), "startMs": st})
+    return {"legs": legs, "checkedMs": snap.get("finishedMs")}
+
+
+@app.get("/api/record/closing")
+def record_closing(period: Period = "season") -> dict:
+    from . import prices, record
+
+    return prices.closing_report(record.period_start_ms(period))
+
+
+_HEALTH: dict[str, Any] = {"probe": None, "probeMs": 0, "booking": None}
+
+
+def _probe_sportybet() -> dict:
+    t0 = time.time()
+    try:
+        SportyBetClient(region="ng").list_sports()
+        return {"status": "Healthy", "latencyMs": int((time.time() - t0) * 1000), "error": None, "okMs": int(time.time() * 1000)}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "Down", "latencyMs": None, "error": type(exc).__name__, "okMs": None}
+
+
+@app.get("/api/ops")
+def ops_view() -> dict:
+    from . import account, ai, oddsapi, prices, scanner
+
+    now = int(time.time() * 1000)
+    if not _HEALTH["probe"] or now - _HEALTH["probeMs"] > 60_000:
+        _HEALTH["probe"], _HEALTH["probeMs"] = _probe_sportybet(), now
+    sb = _HEALTH["probe"]
+    snap = scanner.latest() or {}
+    settings = account.get_settings()
+    day0 = int(time.mktime(time.localtime(now / 1000)[:3] + (0, 0, 0, 0, 0, -1)) * 1000)
+    feed_today = [r for r in history.list_feed(0) if (r["at_ms"] or 0) >= day0]
+    slips = history.list_slips(500)
+    codes_today = sum(1 for s in slips if s["created_ms"] >= day0 and s.get("share_code"))
+    unsettled = sum(1 for r in history.list_feed(now - 7 * 86_400_000)
+                    if r["status"] == "published" and r["result"] == "pending" and (r["start_ms"] or now) < now - 3 * 3_600_000)
+    odds = oddsapi.status()
+    ai_s = ai.status()
+    settle = _SETTLER
+    last_code = max((s["created_ms"] for s in slips if s.get("share_code")), default=None)
+    sources = [
+        {"name": "Fixtures and odds · SportyBet", **sb},
+        {"name": "Results feed", "status": "Down" if settle["error"] else "Healthy" if settle["last"] else "Waiting",
+         "latencyMs": None, "error": settle["error"], "okMs": (settle["last"] or {}).get("at")},
+        {"name": "Odds · other bookmakers (The Odds API)",
+         "status": "Off" if not odds["configured"] else "Degraded" if odds["lastError"] else "Healthy",
+         "latencyMs": odds["latencyMs"], "error": odds["lastError"], "okMs": odds["lastOkMs"],
+         "note": f"{odds['remaining']} credits left · {odds['callsToday']}/{odds['dailyCalls']} lookups today"
+         if odds["remaining"] is not None else f"{odds['callsToday']}/{odds['dailyCalls']} lookups today"},
+        {"name": "News search (AI briefing)", "status": "Healthy" if ai_s.get("research") else "Off",
+         "latencyMs": None, "error": None, "okMs": None,
+         "note": f"{ai_s.get('usedToday', 0)} of {ai_s.get('dailyLimit', 0)} searches today"},
+        {"name": "Booking codes · SportyBet", "status": "Healthy" if last_code else "Waiting", "latencyMs": None,
+         "error": None, "okMs": last_code},
+    ]
+    from .edge import calibration_staleness
+
+    calib = scanner._calibration_meta(service.CACHE_DIR)
+    return {
+        "paused": bool(settings.get("publishingPaused")), "pauseReason": settings.get("pauseReason") or "",
+        "scan": scanner.STATE.to_dict(), "lastScan": prices.scans(1)[0] if prices.scans(1) else None,
+        "publishedToday": sum(r["status"] == "published" for r in feed_today),
+        "heldToday": sum(r["status"] == "held" for r in feed_today), "rated": snap.get("rated"),
+        "codesToday": codes_today, "unsettled": unsettled, "sources": sources, "scans": prices.scans(20),
+        "jobs": [
+            {"name": "Team ratings", "detail": "refit from season results on every scan (cached 3 h)", "ok": True},
+            {"name": "Calibration", "detail": f"fitted {str(calib.get('fitted', ''))[:10]} · {calib.get('matches')} matches" if calib else "not fitted yet",
+             "ok": bool(calib) and not calibration_staleness(service.CACHE_DIR, "football")},
+            {"name": "Settlement sweep", "detail": f"every {SETTLE_EVERY_S // 60} min · {unsettled} waiting", "ok": not settle["error"]},
+            {"name": "Scan", "detail": f"every {scanner.STATE.interval_min} min" if scanner.STATE.interval_min else "manual only",
+             "ok": not scanner.STATE.error},
+        ],
+    }
+
+
+class PauseRequest(BaseModel):
+    paused: bool
+    reason: str = Field("", max_length=200)
+
+
+@app.post("/api/ops/pause")
+def ops_pause(req: PauseRequest) -> dict:
+    from . import account
+
+    account.update_settings({"publishingPaused": req.paused, "pauseReason": req.reason if req.paused else ""})
+    return ops_view()
 
 
 def _scan_interval() -> int:

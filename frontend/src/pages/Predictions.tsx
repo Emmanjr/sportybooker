@@ -9,6 +9,7 @@ import { PostToX } from '../components/PostToX'
 import { ResearchPanel } from '../components/Research'
 import { ScanPanel } from '../components/ScanPanel'
 import { api, errorText } from '../lib/api'
+import { fmtOdds } from '../lib/format'
 import { basket, useBasket } from '../lib/basket'
 import { useStatus } from '../lib/status'
 import { useToast } from '../lib/toast'
@@ -16,6 +17,8 @@ import type { Pick, Ticket } from '../lib/types'
 
 export interface FeedPick extends Pick {
   winProb: number
+  publishedOdds?: number
+  fair?: number | null
   confidence: number
   confidenceLabel?: string
   factors?: { k: string; v: string }[]
@@ -24,8 +27,42 @@ export interface FeedPick extends Pick {
 }
 interface Feed {
   finishedMs?: number; fixtures?: number; leagues?: string[]; prices?: number; rated?: number; hoursAhead?: number
-  published?: FeedPick[]; held?: FeedPick[]
+  published?: FeedPick[]; held?: FeedPick[]; withdrawn?: Withdrawn[]; paused?: { reason: string } | null
   record?: { hitRate: number | null; expected: number | null; won: number; lost: number; settled: number; profit: number; worstWeek: number | null } | null
+}
+
+interface Withdrawn { eventId: string; fixture: string; league: string; pick: string; marketId: string; outcomeId: string; specifier: string; publishedOdds: number; odds: number; fair: number; startMs: number; noLongerValue: boolean }
+
+export const priceHref = (p: { eventId: string; marketId: string; outcomeId: string; specifier?: string }) =>
+  `/price/${encodeURIComponent(p.eventId)}/${p.marketId}/${p.outcomeId}/${encodeURIComponent(p.specifier || '-')}`
+
+/** "@ 1.95" with how the price moved since booker published it. */
+export function Price({ p }: { p: FeedPick }) {
+  const from = p.publishedOdds
+  const moved = from != null && Math.abs(from - p.odds) >= 0.005
+  return (
+    <Link to={priceHref(p)} className="price-cell" onClick={(e) => e.stopPropagation()} title="Price history and other bookmakers">
+      <span className="mono">@ {fmtOdds(p.odds)}</span>
+      {moved ? <span className={p.odds < (from as number) ? 'wrn' : 'pos'}>{p.odds < (from as number) ? '▼' : '▲'} from {fmtOdds(from)}</span> : <span className="t3">steady</span>}
+    </Link>
+  )
+}
+
+export function AddButton({ p, size = 'sm' }: { p: Pick; size?: string }) {
+  const inSlip = useBasket().some((x) => x.eventId === p.eventId && x.outcomeId === p.outcomeId && x.marketId === p.marketId)
+  const toast = useToast()
+  return (
+    <button type="button" className={`btn ${size} ${inSlip ? 'inv' : ''}`} aria-pressed={inSlip}
+      onClick={(e) => {
+        e.stopPropagation()
+        if (inSlip) { basket.remove(p.eventId); return }
+        const replaced = basket.get().some((x) => x.eventId === p.eventId)
+        basket.add(p)
+        toast(replaced ? 'Replaced the other pick from this match' : 'Added to your booking slip', 'ok')
+      }}>
+      {inSlip ? <><Icon d={ICONS.check2} size={14} />In slip</> : <><Icon d={ICONS.plus} size={14} />Add</>}
+    </button>
+  )
 }
 
 type Day = 'all' | 'today' | 'tomorrow' | 'weekend'
@@ -48,50 +85,44 @@ export const singleTicket = (p: Pick): Ticket => ({
 })
 
 function Row({ p, open, onToggle }: { p: FeedPick; open: boolean; onToggle: () => void }) {
-  const [home, away] = splitFixture(p.fixture)
   const ko = kickoff(p.startTime)
-  const inBasket = useBasket().some((x) => x.eventId === p.eventId)
-  const toast = useToast()
   return (
     <div className={`pred-row${open ? ' open' : ''}`}>
       <div className="pred-grid" onClick={onToggle} role="button" tabIndex={0} aria-expanded={open}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle() } }}>
-        <div className="ko"><b className="tnum">{ko.time}</b><span>{ko.day}</span></div>
-        <Link className="fx-teams" to={`/match/${encodeURIComponent(p.eventId)}`} onClick={(e) => e.stopPropagation()}>
-          <span><b>{home}</b><FormSquares form={p.formHome} /></span>
-          <span><b>{away}</b><FormSquares form={p.formAway} /></span>
-          <span className="t3" style={{ fontSize: 12 }}>{p.league}</span>
-        </Link>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span style={{ fontWeight: 600 }}>{p.pick}</span>
-          <span style={{ fontSize: 13 }}><span className="mono t2">@ {p.odds.toFixed(2)}</span> <span className="t3">· {marketName(p.market)}</span></span>
+        <div className="ko"><b className="tnum">{ko.time}</b><span>{ko.day}</span><span className="lg">{p.league}</span></div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+          <Link className="fx-name" to={`/match/${encodeURIComponent(p.eventId)}`} onClick={(e) => e.stopPropagation()}>{p.fixture.replace(' vs ', ' v ')}</Link>
+          <span className="t2" style={{ fontSize: 13 }}>{p.pick} <span className="t3">· {marketName(p.market)}</span></span>
         </div>
-        <ModelBook model={p.modelProb} book={p.bookProb} blended={p.winProb} />
+        <Price p={p} />
+        <ModelBook model={p.modelProb} book={p.bookProb} blended={null} />
         <span className="edge-big tnum pos">{signedPct(p.edge)}</span>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <ConfBars level={p.confidence} /><span className="t2" style={{ fontSize: 12 }}>{p.confidenceLabel}</span>
         </div>
+        <AddButton p={p} />
         <span className="btn ghost sm icon" aria-hidden><Icon d={ICONS.chevron} size={16} className="chev" /></span>
       </div>
-      {open && <Why p={p} inBasket={inBasket} onAdd={() => { basket.add(p); toast('Added to your accumulator picks', 'ok') }} />}
+      {open && <Why p={p} />}
     </div>
   )
 }
 
-function Why({ p, inBasket, onAdd }: { p: FeedPick; inBasket: boolean; onAdd: () => void }) {
+function Why({ p }: { p: FeedPick }) {
   return (
     <div className="why">
       <div>
         <h4>Why the model priced it here</h4>
         <ul className="factors-l">
           {(p.factors ?? []).map((f) => <li key={f.k}><span className="k">{f.k}</span><span className="tnum">{f.v}</span></li>)}
+          {p.fair != null && <li><span className="k">Fair price</span><span className="tnum">{fmtOdds(p.fair)} · below this there’s no value</span></li>}
         </ul>
         {p.guard && <p className="guard"><Icon d={ICONS.shield} size={15} style={{ color: 'var(--pos)', flex: 'none' }} />{p.guard}</p>}
         <div className="why-acts">
           <Link className="btn sm" to={`/match/${encodeURIComponent(p.eventId)}`}>Open match page</Link>
-          <button className="btn sm" type="button" onClick={onAdd} disabled={inBasket}>
-            <Icon d={inBasket ? ICONS.check2 : ICONS.plus} size={15} />{inBasket ? 'In your accumulator' : 'Add to accumulator'}
-          </button>
+          <Link className="btn sm" to={priceHref(p)}>Price history</Link>
+          <AddButton p={p} />
           <PostToX t={singleTicket(p)} />
         </div>
       </div>
@@ -107,8 +138,6 @@ function PCard({ p }: { p: FeedPick }) {
   const [open, setOpen] = useState(false)
   const [home, away] = splitFixture(p.fixture)
   const ko = kickoff(p.startTime)
-  const inBasket = useBasket().some((x) => x.eventId === p.eventId)
-  const toast = useToast()
   return (
     <div className="card pcard">
       <div className="top"><span>{ko.day} · {ko.time} · {p.league}</span><span className="pos tnum" style={{ fontWeight: 700 }}>{signedPct(p.edge)}</span></div>
@@ -116,12 +145,15 @@ function PCard({ p }: { p: FeedPick }) {
         <span style={{ display: 'flex', justifyContent: 'space-between' }}>{home}<FormSquares form={p.formHome} /></span>
         <span style={{ display: 'flex', justifyContent: 'space-between' }}>{away}<FormSquares form={p.formAway} /></span>
       </Link>
-      <div className="pk"><span><b>{p.pick}</b> <span className="mono t2">@ {p.odds.toFixed(2)}</span></span><span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12 }}><ConfBars level={p.confidence} />{p.confidenceLabel}</span></div>
+      <div className="pk"><span><b>{p.pick}</b> <Price p={p} /></span><span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12 }}><ConfBars level={p.confidence} />{p.confidenceLabel}</span></div>
       <ModelBook model={p.modelProb} book={p.bookProb} blended={p.winProb} />
-      <button className="btn sm ghost" type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        {open ? 'Hide reasoning' : 'Why this pick?'}
-      </button>
-      {open && <Why p={p} inBasket={inBasket} onAdd={() => { basket.add(p); toast('Added to your accumulator picks', 'ok') }} />}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button className="btn sm ghost" type="button" style={{ flex: 1 }} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          {open ? 'Hide reasoning' : 'Why this pick?'}
+        </button>
+        <AddButton p={p} />
+      </div>
+      {open && <Why p={p} />}
     </div>
   )
 }
@@ -170,7 +202,7 @@ export default function Predictions() {
           <span className="ok-dot" style={{ width: 6, height: 6 }} />Updated {ago(feed?.finishedMs)}
         </span>
         <button className="btn" type="button" disabled={!rows.length} onClick={async () => {
-          const text = `booker value predictions, ${today}\n` + rows.slice(0, 5).map((p) => `${p.fixture}: ${p.pick} @ ${p.odds.toFixed(2)} (edge ${signedPct(p.edge)})`).join('\n')
+          const text = `booker value predictions, ${today}\n` + rows.slice(0, 5).map((p) => `${p.fixture}: ${p.pick} @ ${fmtOdds(p.odds)} (edge ${signedPct(p.edge)})`).join('\n')
           try { await navigator.clipboard.writeText(text); toast('Top predictions copied to share', 'ok') } catch { toast('Couldn’t copy', 'err') }
         }}><Icon d={ICONS.share} size={16} />Share</button>
         <button className="btn pri" type="button" disabled={running} onClick={() => startScan()}>
@@ -179,6 +211,7 @@ export default function Predictions() {
       </PageHead>
 
       {err && <div className="note-box neg">{err}</div>}
+      {feed?.paused && <div className="note-box"><b>Publishing is paused.</b> {feed.paused.reason || 'New picks are hidden while the team checks something.'} Settled records stay public.</div>}
       <ScanPanel />
       {status?.scan.error && !running && <div className="note-box neg">The last scan failed: {status.scan.error}. The previous predictions are still shown.</div>}
 
@@ -234,10 +267,10 @@ export default function Predictions() {
       ) : (
         <>
           <section className="card ptable" aria-label="Predictions" style={{ overflowX: 'auto' }}>
-            <div style={{ minWidth: 980 }}>
+            <div style={{ minWidth: 860 }}>
               <div className="pred-grid pred-head eyebrow">
-                <span>Kick-off</span><span>Fixture · form (last 5)</span><span>Pick · odds</span><Legend />
-                <span>Edge</span><span>Confidence</span><span />
+                <span>Kick-off</span><span>Fixture · pick</span><span>Odds</span><Legend short />
+                <span>Edge</span><span>Confidence</span><span /><span />
               </div>
               <div className="stagger">
                 {rows.map((p) => (
@@ -248,6 +281,25 @@ export default function Predictions() {
           </section>
           <section className="pcards stagger">{rows.map((p) => <PCard key={p.eventId} p={p} />)}</section>
         </>
+      )}
+
+      {(feed?.withdrawn ?? []).filter((w) => w.noLongerValue).length > 0 && (
+        <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="sec-h">
+            <h2>No longer value</h2>
+            <span className="t3" style={{ fontSize: 13 }}>Published earlier, but the price has fallen below fair, so booker withdrew them. They still count in the record from the moment they were published.</span>
+          </div>
+          <div className="held-grid stagger">
+            {(feed?.withdrawn ?? []).filter((w) => w.noLongerValue).map((w) => (
+              <Link key={`${w.eventId}${w.outcomeId}`} className="held" to={priceHref(w)} style={{ textDecoration: 'none', color: 'var(--tx)' }}>
+                <span className="t3" style={{ fontSize: 12 }}>{kickoff(w.startMs).day} · {kickoff(w.startMs).time} · {w.league}</span>
+                <b>{w.fixture.replace(' vs ', ' v ')}</b>
+                <span className="t2" style={{ fontSize: 13 }}>{w.pick} · <span className="mono">{fmtOdds(w.publishedOdds)} → {fmtOdds(w.odds)}</span> · fair {fmtOdds(w.fair)}</span>
+                <span className="why-l">Withdrawn: the price is now worse than fair.</span>
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
       {held.length > 0 && (
@@ -261,7 +313,7 @@ export default function Predictions() {
               <Link key={p.eventId} className="held" to={`/match/${encodeURIComponent(p.eventId)}`} style={{ textDecoration: 'none', color: 'var(--tx)' }}>
                 <span className="t3" style={{ fontSize: 12 }}>{kickoff(p.startTime).day} · {kickoff(p.startTime).time} · {p.league}</span>
                 <b>{p.fixture}</b>
-                <span className="t2" style={{ fontSize: 13 }}>{p.pick} @ <span className="mono">{p.odds.toFixed(2)}</span> · model {pct0(p.modelProb)} vs book {pct0(p.bookProb)}</span>
+                <span className="t2" style={{ fontSize: 13 }}>{p.pick} @ <span className="mono">{fmtOdds(p.odds)}</span> · model {pct0(p.modelProb)} vs book {pct0(p.bookProb)}</span>
                 <span className="why-l">{p.reason}</span>
               </Link>
             ))}

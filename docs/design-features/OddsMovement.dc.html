@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Price movement and bookmaker comparison</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/37cc94e81345045581bc134c5e734ec0.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="predictions" theme="{{theme}}" hint-size="100%,860px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 20px">
+    <nav aria-label="Breadcrumb" class="t3" style="font-size: 13px; display: flex; gap: 8px"><a href="Main.dc.html" style="color: var(--tx2)">Predictions</a><span>/</span><span>Brentford v Nottingham Forest</span><span>/</span><span style="color: var(--tx)">Price</span></nav>
+    <header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Under 2.5 goals · Sat 16:00</span><h1 style="font-size: 28px; line-height: 1.15">The price is moving against this pick</h1><p class="t2" style="max-width: 620px">Published at 2.05 with a +11% edge. After news of Forest's striker, SportyBet cut it to 1.95. Another bookmaker still offers 2.00.</p></div>
+      <div style="display: flex; gap: 10px; align-items: center"><span class="badge b-wrn">Edge shrinking</span><span class="t3" style="font-size: 12px">Checked 1 min ago</span></div>
+    </header>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px">
+      <div class="card" style="padding: 14px 16px"><span class="eyebrow">Fair price <button class="q" type="button" aria-label="What is fair price?">?</button></span><div class="mono" style="font-size: 22px; font-weight: 600; margin-top: 4px">1.85</div><span class="t3" style="font-size: 12px">From model 54%. Below this, no value.</span></div>
+      <div class="card" style="padding: 14px 16px"><span class="eyebrow">When published</span><div class="mono" style="font-size: 22px; font-weight: 600; margin-top: 4px">2.05</div><span class="pos num" style="font-size: 12px; font-weight: 600">Edge +11%</span></div>
+      <div class="card" style="padding: 14px 16px"><span class="eyebrow">SportyBet now</span><div class="mono" style="font-size: 22px; font-weight: 600; margin-top: 4px">1.95 <span class="wrn" style="font-size: 13px">▼</span></div><span class="pos num" style="font-size: 12px; font-weight: 600">Edge +5%</span></div>
+      <div class="card" style="padding: 14px 16px; border-color: var(--br)"><span class="eyebrow">Best price now</span><div class="mono" style="font-size: 22px; font-weight: 600; margin-top: 4px">2.00</div><span class="pos num" style="font-size: 12px; font-weight: 600">Edge +8% · [Bookmaker 2]</span></div>
+    </section>
+
+    <section class="card" aria-label="Price history" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px"><h2 style="font-size: 17px">Price since the market opened</h2><div style="display: flex; gap: 14px; font-size: 12px" class="t2"><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 14px; height: 3px; background: var(--ink)"></span>SportyBet</span><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 14px; height: 3px; background: var(--inf)"></span>[Bookmaker 2]</span><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 14px; height: 0; border-top: 2px dashed var(--br)"></span>Fair price</span></div></div>
+      <div style="display: grid; grid-template-columns: 40px 1fr; gap: 8px">
+        <div class="mono t3" style="display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; text-align: right; height: 220px"><span>2.20</span><span>2.10</span><span>2.00</span><span>1.90</span><span>1.80</span></div>
+        <div style="position: relative; height: 220px">
+          <svg width="100%" height="220" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="SportyBet price fell from 2.15 to 1.95; another bookmaker fell from 2.12 to 2.00; fair price 1.85"><rect x="0" y="0" width="1000" height="175" style="fill: var(--brs)" opacity=".45"></rect><path d="M0 50H1000M0 100H1000M0 150H1000" style="stroke: var(--bd)" stroke-width="1" vector-effect="non-scaling-stroke"></path><path d="M0 175H1000" style="stroke: var(--br)" stroke-width="2" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"></path><path d="M0 40L300 50L600 60L700 90L1000 100" fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke" style="stroke: var(--inf)"></path><path d="M0 25L300 50L600 75L700 125L1000 125" fill="none" stroke-width="2.5" vector-effect="non-scaling-stroke" style="stroke: var(--ink)"></path><path d="M700 0V200" style="stroke: var(--wrn)" stroke-width="1.5" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"></path></svg>
+          <span class="badge b-pos" style="position: absolute; left: 58%; top: 54px">Published 2.05</span>
+          <span class="badge b-wrn" style="position: absolute; left: 71%; top: 6px">09:30 · striker doubtful</span>
+          <span class="t3" style="position: absolute; left: 8px; bottom: 26px; font-size: 11px; font-weight: 600">Value zone above the fair price</span>
+        </div>
+        <span></span>
+        <div class="t3" style="display: flex; justify-content: space-between; font-size: 11px"><span>Fri 18:00</span><span>Fri 23:00</span><span>Sat 09:00</span><span>Now</span></div>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section class="card" aria-label="Bookmaker comparison" style="flex: 999 1 480px; min-width: 0; overflow: hidden">
+        <div style="padding: 16px 18px"><h2 style="font-size: 17px">Compare bookmakers</h2><p class="t3" style="font-size: 12px; margin-top: 2px">Same selection, same moment. Booking codes are only available for SportyBet.</p></div>
+        <table class="tbl">
+          <thead><tr><th scope="col" style="width: 30%">Bookmaker</th><th scope="col" style="width: 14%; text-align: right">Odds</th><th scope="col" style="width: 16%; text-align: right">Implied</th><th scope="col" style="width: 14%; text-align: right">Edge</th><th scope="col" style="width: 26%; text-align: right">Action</th></tr></thead>
+          <tbody>
+            <tr><td><b>[Bookmaker 2]</b> <span class="badge b-pos" style="margin-left: 6px">Best</span></td><td class="mono" style="text-align: right; font-weight: 600">2.00</td><td class="num t2" style="text-align: right">50%</td><td class="num pos" style="text-align: right; font-weight: 700">+8%</td><td style="text-align: right"><button class="btn sm" type="button">Open site ↗</button></td></tr>
+            <tr><td><b>SportyBet</b></td><td class="mono" style="text-align: right; font-weight: 600">1.95</td><td class="num t2" style="text-align: right">51%</td><td class="num pos" style="text-align: right; font-weight: 700">+5%</td><td style="text-align: right"><a class="btn sm pri" href="Main.dc.html">Add to slip</a></td></tr>
+            <tr><td><b>[Bookmaker 3]</b></td><td class="mono" style="text-align: right; font-weight: 600">1.90</td><td class="num t2" style="text-align: right">53%</td><td class="num pos" style="text-align: right; font-weight: 700">+3%</td><td style="text-align: right"><button class="btn sm" type="button">Open site ↗</button></td></tr>
+            <tr><td><b>[Bookmaker 4]</b></td><td class="mono" style="text-align: right; font-weight: 600">1.83</td><td class="num t2" style="text-align: right">55%</td><td class="num neg" style="text-align: right; font-weight: 700">−1%</td><td style="text-align: right"><span class="t3" style="font-size: 12px">No value</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <section role="dialog" aria-label="Prices changed" class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--sh)">
+          <span class="eyebrow">Before booking · price check</span>
+          <b style="font-size: 16px">1 price changed since you built this slip</b>
+          <div style="display: flex; justify-content: space-between; font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--wrns)"><span>Brentford · Under 2.5</span><span class="mono">2.05 → 1.95</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 13px"><span class="t2">Total odds</span><span class="mono">5.02 → 4.77</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 13px"><span class="t2">Expected return</span><span class="num">+32% → <b class="pos">+26%</b></span></div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap"><button class="btn sm pri" type="button">Accept and book</button><button class="btn sm" type="button">Remove that leg</button><button class="btn sm ghost" type="button">Cancel</button></div>
+        </section>
+        <section class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 10px; opacity: .92">
+          <div style="display: flex; justify-content: space-between; align-items: center"><span class="eyebrow">When the edge closes</span><span class="badge b-neu">No longer value</span></div>
+          <b>Hull City v Millwall · Away win</b>
+          <span class="mono t2" style="font-size: 13px">3.60 → 2.90 · fair 3.23</span>
+          <p class="t2" style="font-size: 13px">The price is now worse than fair, so the pick is withdrawn and removed from saved slips. It still counts in the record from the moment it was published.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1440}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    return { theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk' };
+  }
+}
+</script>
+</body>
+</html>

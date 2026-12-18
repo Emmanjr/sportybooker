@@ -2,8 +2,7 @@ import { useRef, useState } from 'react'
 import { SlipView } from '../components/SlipView'
 import {
   AsyncButton, Check, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner,
-  StrategySelect, TierSelect, addLeague,
-} from '../components/ui'
+  StrategySelect, TierSelect, addLeague, PercentField } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { useStoredForm } from '../lib/forms'
 import type { Slip } from '../lib/types'
@@ -52,7 +51,7 @@ export default function Build() {
             <Field form={form} name="min_odds" label="Min pick odds" type="number" step="0.01" min="1.01" placeholder="1.20" />
             <Field form={form} name="max_odds" label="Max pick odds" type="number" step="0.01" min="1.01" placeholder="2.00" />
             <Field form={form} name="legs" label="Legs" placeholder="auto, e.g. 3-6" />
-            <Field form={form} name="tolerance" label="Tolerance ±" type="number" step="0.01" min="0" max="1" />
+            <PercentField form={form} name="tolerance" label="Tolerance ±" placeholder="10" />
           </div>
           <div className="preset-row"><span className="sub">Total odds</span><Presets form={form} name="parlay" values={['1.5', '2', '3', '5', '10']} suffix="x" /></div>
         </fieldset>
@@ -91,10 +90,10 @@ export default function Build() {
           <div className="grid2">
             <StrategySelect form={form} />
             <Field form={form} name="markets" label="Markets" placeholder="default, e.g. 1x2,dc,ou" />
-            <Field form={form} name="min_edge" label="Min edge" type="number" step="0.01" placeholder="0.02" />
-            <Field form={form} name="min_prob" label="Min win prob" type="number" step="0.01" min="0" max="0.99" placeholder="0.55" />
-            <Field form={form} name="min_book_prob" label="Min book prob" type="number" step="0.01" min="0" max="1" placeholder="0.50" />
-            <Field form={form} name="model_weight" label="Model weight" type="number" step="0.05" min="0" max="1" />
+            <PercentField form={form} name="min_edge" label="Min edge" placeholder="2" />
+            <PercentField form={form} name="min_prob" label="Min win prob" placeholder="55" />
+            <PercentField form={form} name="min_book_prob" label="Min book prob" placeholder="50" />
+            <PercentField form={form} name="model_weight" label="Model weight" placeholder="40" />
             <Field form={form} name="form_games" label="Form games" type="number" min="1" max="30" />
             <Field form={form} name="max_matches" label="Max fixtures rated" type="number" min="0" />
             <Field form={form} name="outcome" label="Pick contains" placeholder="e.g. Over 1.5" />

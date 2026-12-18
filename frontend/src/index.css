@@ -449,3 +449,8 @@ button.primary:hover::after { opacity: 1; }
 .x-check input { width: auto; margin: 0; flex: none; accent-color: var(--accent); }
 .x-warn { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: 13px; }
 .x-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* percentage inputs: "55 %" */
+.pct-input { position: relative; display: block; margin-top: 3px; }
+.pct-input input { margin-top: 0; padding-right: 26px; }
+.pct-input > span { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-size: 13px; }

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { JobProgress } from '../lib/api'
 import type { StoredForm } from '../lib/forms'
 import { POPULAR_LEAGUES, useOptions } from '../lib/options'
@@ -127,6 +127,29 @@ export function Field({ form, name, label, type = 'text', style, inputStyle, ...
       {label}{' '}
       <input name={name} type={type} value={String(form.values[name] ?? '')} style={inputStyle}
         onChange={(e) => form.set(name, e.target.value)} {...rest} />
+    </label>
+  )
+}
+
+// Settings are stored and sent as fractions (0.55), but shown and typed as percentages (55%).
+export const toPct = (s: string) => (s.trim() === '' || isNaN(+s) ? '' : String(+(+s * 100).toFixed(4)))
+export const fromPct = (t: string) => (t.trim() === '' || isNaN(+t) ? '' : String(+(+t / 100).toFixed(6)))
+
+export function PercentField({ form, name, label, placeholder, style }: {
+  form: StoredForm; name: string; label: ReactNode; placeholder?: string; style?: React.CSSProperties
+}) {
+  const stored = String(form.values[name] ?? '')
+  const [text, setText] = useState(() => toPct(stored))
+  // Follow outside changes (Reset, presets) without fighting what's being typed.
+  useEffect(() => { setText((t) => (fromPct(t) === fromPct(toPct(stored)) ? t : toPct(stored))) }, [stored])
+  return (
+    <label style={style}>
+      {label}{' '}
+      <span className="pct-input">
+        <input name={name} type="text" inputMode="decimal" value={text} placeholder={placeholder} autoComplete="off"
+          onChange={(e) => { const t = e.target.value.replace(/[%\s]/g, ''); setText(t); form.set(name, fromPct(t)) }} />
+        <span aria-hidden>%</span>
+      </span>
     </label>
   )
 }

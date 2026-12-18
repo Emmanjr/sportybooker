@@ -1,5 +1,5 @@
 import { SlipView } from '../components/SlipView'
-import { Check, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner, TierSelect } from '../components/ui'
+import { Check, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner, TierSelect, PercentField } from '../components/ui'
 import { useStoredForm } from '../lib/forms'
 import type { Slip } from '../lib/types'
 import { useJob } from '../lib/useJob'
@@ -46,10 +46,10 @@ export default function Rollover() {
         <details>
           <summary>Gates every leg must pass</summary>
           <div className="grid2">
-            <Field form={form} name="min_edge" label="Min edge" type="number" step="0.01" />
-            <Field form={form} name="min_prob" label="Min win prob" type="number" step="0.01" min="0.01" max="0.99" />
-            <Field form={form} name="min_book_prob" label="Min book prob" type="number" step="0.01" min="0" max="0.99" />
-            <Field form={form} name="tolerance" label="Tolerance ±" type="number" step="0.01" min="0" max="1" />
+            <PercentField form={form} name="min_edge" label="Min edge" />
+            <PercentField form={form} name="min_prob" label="Min win prob" />
+            <PercentField form={form} name="min_book_prob" label="Min book prob" />
+            <PercentField form={form} name="tolerance" label="Tolerance ±" placeholder="10" />
             <Field form={form} name="min_odds" label="Min pick odds" type="number" step="0.01" />
             <Field form={form} name="max_odds" label="Max pick odds" type="number" step="0.01" />
             <TierSelect form={form} blank="none" />

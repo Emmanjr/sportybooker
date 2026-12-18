@@ -53,7 +53,7 @@ export default function Tables() {
                     <td className="num wide">{r.wins}</td><td className="num wide">{r.draws}</td><td className="num wide">{r.losses}</td>
                     <td className="num">{r.gd > 0 ? '+' : ''}{r.gd}</td><td className="num"><b>{r.points}</b></td>
                     <td>{r.motivationZone ? <span className={`badge z-${r.motivationZone}`}>{ZONE[r.motivationZone] ?? r.motivationZone}</span> : '–'}</td>
-                    <td>{r.motivationScore != null ? <><span className="meter"><i style={{ width: `${(r.motivationScore * 100).toFixed(0)}%` }} /></span> {r.motivationScore.toFixed(2)}</> : '–'}</td>
+                    <td>{r.motivationScore != null ? <><span className="meter"><i style={{ width: `${(r.motivationScore * 100).toFixed(0)}%` }} /></span> {Math.round(r.motivationScore * 100)}%</> : '–'}</td>
                     <td className="sub wide">{r.motivationDetail ?? ''}</td>
                   </tr>
                 ))}</tbody>

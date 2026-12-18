@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   AsyncButton, Check, CopyButton, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner,
-  Stat, StrategySelect, TierSelect,
-} from '../components/ui'
+  Stat, StrategySelect, TierSelect, PercentField } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { useStoredForm } from '../lib/forms'
 import { pct, sgn, tone, when } from '../lib/format'
@@ -178,7 +177,7 @@ export default function Tickets() {
             <Field form={form} name="count" label="How many tickets" type="number" min="1" max="20" step="1" />
             <Field form={form} name="parlay" label="Odds per ticket" type="number" step="0.01" min="1.01" />
             <Field form={form} name="legs" label="Legs per ticket" placeholder="auto, e.g. 2-4" />
-            <Field form={form} name="tolerance" label="Tolerance ±" type="number" step="0.01" min="0" max="1" />
+            <PercentField form={form} name="tolerance" label="Tolerance ±" placeholder="10" />
             <Field form={form} name="min_odds" label="Min pick odds" type="number" step="0.01" min="1.01" placeholder="1.20" />
             <Field form={form} name="max_odds" label="Max pick odds" type="number" step="0.01" min="1.01" placeholder="2.00" />
           </div>
@@ -205,8 +204,8 @@ export default function Tickets() {
           <div className="grid2">
             <StrategySelect form={form} />
             <Field form={form} name="markets" label="Markets" placeholder="default, e.g. 1x2,dc,ou" />
-            <Field form={form} name="min_edge" label="Min edge" type="number" step="0.01" placeholder="0.02" />
-            <Field form={form} name="min_prob" label="Min win prob" type="number" step="0.01" min="0" max="0.99" placeholder="0.55" />
+            <PercentField form={form} name="min_edge" label="Min edge" placeholder="2" />
+            <PercentField form={form} name="min_prob" label="Min win prob" placeholder="55" />
             <Field form={form} name="exclude" label="Exclude" placeholder="default" />
             <Field form={form} name="max_matches" label="Max fixtures rated" type="number" min="0" />
           </div>

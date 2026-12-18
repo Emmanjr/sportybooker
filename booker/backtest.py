@@ -15,7 +15,7 @@ import sys
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import replace, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -55,6 +55,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--exclude", "-X", default="default", help="Reject competitions/teams containing this text")
     p.add_argument("--form-games", type=int, default=10, help="Recent matches per team fed to the model")
     p.add_argument("--no-h2h", action="store_true", help="Skip head-to-head lookups (faster, slightly different model)")
+    p.add_argument("--rho", type=float, default=None,
+                   help="Dixon-Coles low-score correction to test (default: the model's own, -0.10; 0 = plain Poisson)")
     p.add_argument("--save", action="store_true", help="Save the fitted calibration so the edge model applies it")
     p.add_argument("--no-cache", action="store_true", help="Don't cache stats responses")
     p.add_argument("--json", action="store_true", help="JSON output")
@@ -223,6 +225,8 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
     spec = OddsSpec(hours_ahead=None, leagues=tuple(leagues) if leagues else None,
                     excludes=tuple(excludes) if excludes else None)
     cfg = EdgeConfig(form_games=args.form_games)
+    if getattr(args, "rho", None) is not None:
+        cfg = replace(cfg, dc_rho=args.rho)
     cache = None if args.no_cache else Path(".booker_cache")
     stats = StatsClient(cache_dir=cache)
     client = SportyBetClient(region=args.region)

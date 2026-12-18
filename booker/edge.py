@@ -36,6 +36,10 @@ class EdgeConfig:
     h2h_weight: float = 0.20  # how much head-to-head history nudges expected goals / win rate
     min_matches: int = 4  # below this many recent games a team is considered unrated
     max_goals: int = 10
+    # Dixon-Coles low-score correction. Independent Poisson under-predicts 0-0 and 1-1 (the Dec 2026 backtest:
+    # model 22.6% draws vs 27.0% actual); a negative rho moves mass onto those scores. -0.10 is the usual
+    # literature value and the one E Correct holds fixed after a free rho overfit there. 0 = plain Poisson.
+    dc_rho: float = -0.10
     # League-table motivation (booker.motivated): xG shift per unit of motivation gap. 0 = off.
     motivation_boost: float = 0.0
     min_table_games: int = 2  # league games played before table motivation fully applies
@@ -94,6 +98,35 @@ def calibration_staleness(cache_dir: Path | None, group: str, now: datetime | No
             f"(or tick Save on the Backtest tab) to refit it on recent matches")
 
 
+# Sanity caps on a rated pick, borrowed from E Correct's `evaluatePickSafety`. A model built from ten recent
+# games cannot know 20%+ more than a liquid market, and a 25-point disagreement with the bookmaker is far more
+# often a data problem (form from a different division or competition, a rotated cup side) than value: the
+# backtest already finds the model 4-6 points overconfident at the top. Such picks are kept out of slips and
+# flagged on checked codes; they are still written to the prediction log, so the caps can be checked later.
+MAX_CREDIBLE_EDGE = 0.20
+MAX_MODEL_GAP = 0.25
+
+
+def anomaly(c: Candidate) -> str | None:
+    """Why this rated pick's numbers are too good to trust, or None if they look credible."""
+    if c.edge is None:
+        return None
+    if c.edge > MAX_CREDIBLE_EDGE:
+        return f"edge {c.edge:+.0%} is above the {MAX_CREDIBLE_EDGE:.0%} the model can credibly claim"
+    if c.model_prob is not None and c.market_prob is not None and abs(c.model_prob - c.market_prob) > MAX_MODEL_GAP:
+        return (f"model {c.model_prob:.0%} vs bookmaker {c.market_prob:.0%}: a gap this large is usually bad form "
+                f"data, not value")
+    return None
+
+
+def drop_anomalies(cands: list[Candidate], log: Callable[[str], None]) -> list[Candidate]:
+    kept = [c for c in cands if anomaly(c) is None]
+    if len(kept) < len(cands):
+        log(f"Set aside {len(cands) - len(kept)} pick(s) whose model numbers are too good to trust "
+            f"(edge over {MAX_CREDIBLE_EDGE:.0%}, or {MAX_MODEL_GAP:.0%}+ away from the bookmaker)")
+    return kept
+
+
 def model_group(sport_id: str) -> str:
     return "football" if sport_id in FOOTBALL_SPORTS else "two_way"
 
@@ -123,11 +156,20 @@ class GoalModel:
     lam_home: float
     lam_away: float
     max_goals: int = 10
+    rho: float = 0.0  # Dixon-Coles dependence for the four low scores; 0 = independent Poisson
 
     def matrix(self) -> list[list[float]]:
         ph = [_pois(i, self.lam_home) for i in range(self.max_goals + 1)]
         pa = [_pois(j, self.lam_away) for j in range(self.max_goals + 1)]
-        return [[ph[i] * pa[j] for j in range(self.max_goals + 1)] for i in range(self.max_goals + 1)]
+        m = [[ph[i] * pa[j] for j in range(self.max_goals + 1)] for i in range(self.max_goals + 1)]
+        if self.rho:
+            # tau factors; their changes cancel exactly, so the grid still sums to the same total
+            lh, la, r = self.lam_home, self.lam_away, self.rho
+            m[0][0] *= 1 - lh * la * r
+            m[0][1] *= 1 + lh * r
+            m[1][0] *= 1 + la * r
+            m[1][1] *= 1 - r
+        return m
 
     def outcomes(self) -> dict[str, float]:
         m = self.matrix()
@@ -233,7 +275,7 @@ def fit_goal_model(
         lam_h *= 1.0 + cfg.motivation_boost * delta
         lam_a *= 1.0 - cfg.motivation_boost * delta
 
-    return GoalModel(_clamp(lam_h, 0.15, 5.0), _clamp(lam_a, 0.15, 5.0), cfg.max_goals)
+    return GoalModel(_clamp(lam_h, 0.15, 5.0), _clamp(lam_a, 0.15, 5.0), cfg.max_goals, cfg.dc_rho)
 
 
 _OU_RE = re.compile(r"^(over|under)\s+([\d.]+)$", re.I)

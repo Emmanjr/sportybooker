@@ -259,6 +259,23 @@ def _search_pair(q1: str, q2: str, session: Any) -> tuple[list[dict], bool]:
     return merged, failures == 2
 
 
+_YEAR = re.compile(r"(?<!\d)(20\d\d)(?!\d)")
+
+
+def drop_stale(items: list[dict], kickoff: str | None) -> list[dict]:
+    """Drop results whose title or URL only mentions years before the match: last season's preview of the
+    same fixture otherwise gets summarised as this week's team news. Free and local, so it runs even when the
+    Hugging Face filter is unavailable. Results with no year in them are kept."""
+    try:
+        year = int((kickoff or "")[:4])
+    except ValueError:
+        year = date.today().year
+    def fresh(it: dict) -> bool:
+        years = [int(y) for y in _YEAR.findall(f"{it.get('title', '')} {it.get('url', '')}")]
+        return not years or max(years) >= year
+    return [it for it in items if fresh(it)]
+
+
 def split_fixture(fixture: str) -> tuple[str, str]:
     parts = re.split(r"\s+(?:vs?\.?|v)\s+", fixture, maxsplit=1)
     return (parts[0].strip(), parts[1].strip()) if len(parts) == 2 else (fixture, "")
@@ -291,7 +308,7 @@ def explain_pick(fixture: str, kickoff: str | None, sport: str = "football", mar
             note = "Search was unavailable for this request."
     else:
         note = "Kick-off is far enough away that team news doesn't exist yet."
-    relevant = rank_by_relevance(results, session=session)
+    relevant = rank_by_relevance(drop_stale(results, kickoff), session=session)
 
     risk = jev_risk_flag(relevant, session=session)
     pick_line = (f"Pick being considered: {market}: {selection}. Weigh your findings against that selection."

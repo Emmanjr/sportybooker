@@ -80,6 +80,13 @@ class ConfigTests(AiTestCase):
         self.assertFalse(st["summary"])
         self.assertNotIn("abc", json.dumps(st))  # never echoes a key
 
+    def test_drop_stale_keeps_undated_and_current(self):
+        items = [{"title": "Preview", "url": "https://x.test/live-stream-1-16-2025"},
+                 {"title": "Team news", "url": "https://x.test/news"},
+                 {"title": "Brighton v Ipswich 2026 preview", "url": "https://x.test/2025/12/p"}]
+        kept = ai.drop_stale(items, "2026-12-20T15:00:00Z")
+        self.assertEqual([k["title"] for k in kept], ["Team news", "Brighton v Ipswich 2026 preview"])
+
     def test_split_fixture(self):
         self.assertEqual(ai.split_fixture("Arsenal vs Chelsea"), ("Arsenal", "Chelsea"))
         self.assertEqual(ai.split_fixture("Lecce v Inter"), ("Lecce", "Inter"))

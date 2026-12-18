@@ -6,7 +6,8 @@ import { money, pct, sgn, tone, when } from '../lib/format'
 import { bookBody, recalc } from '../lib/slip'
 import type { Booking, Slip } from '../lib/types'
 import { BookingCode } from './BookingCode'
-import { AsyncButton, Empty, FormLetters, Msg, Stat } from './ui'
+import { useToast } from '../lib/toast'
+import { AsyncButton, Empty, FormLetters, Msg, ProbBar, Stat } from './ui'
 
 function Ladder({ slip }: { slip: Slip }) {
   if (!slip.ladder)
@@ -28,6 +29,7 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
   const [tracked, setTracked] = useState(false)
   const [booking, setBooking] = useState<Booking | null>(null)
   const stakeVal = Number(stake) || undefined
+  const toast = useToast()
   if (booking) return <BookingCode b={booking} />
   return (
     <div className="panel bookbar">
@@ -44,11 +46,16 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
             await api('/api/history', bookBody(slip, { stake: stakeVal }))
             setTracked(true)
             setStatus({ tone: 'pos', text: 'Saved to History.' })
+            toast('Slip saved to History')
           } catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) }
         }}>Track only</AsyncButton>
       )}
       <AsyncButton className="primary" busyLabel="Booking…" onClick={async () => {
-        try { setBooking(await api<Booking>('/api/book', bookBody(slip, { kind, stake: stakeVal }))) }
+        try {
+          const b = await api<Booking>('/api/book', bookBody(slip, { kind, stake: stakeVal }))
+          setBooking(b)
+          toast(<>Booked: code <b>{b.shareCode}</b></>)
+        }
         catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) }
       }}>Book on SportyBet</AsyncButton>
     </div>
@@ -57,6 +64,17 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
 
 export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: Slip) => void; kind: 'slip' | 'rollover' }) {
   const picks = slip.selections
+  const [undo, setUndo] = useState<{ slip: Slip; label: string } | null>(null)
+  const remove = (i: number) => {
+    setUndo({ slip, label: `${picks[i].fixture}: ${picks[i].pick}` })
+    onChange(recalc(slip, picks.filter((_, j) => j !== i)))
+  }
+  const undoBar = undo && (
+    <div className="msg note undo">
+      <span>Removed {undo.label}</span>
+      <button type="button" className="link-btn" onClick={() => { onChange(undo.slip); setUndo(null) }}>Undo</button>
+    </div>
+  )
   const msgs = (
     <>
       {(slip.warnings ?? []).map((w, i) => <Msg key={`w${i}`} tone="warn">{w}</Msg>)}
@@ -66,6 +84,7 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
   if (!picks.length)
     return (
       <>
+        {undoBar}
         <Empty title="No selections matched">
           {slip.eventsScanned != null ? `${slip.eventsScanned} events scanned, ` : ''}{slip.poolSize} matches survived the filters.
           Widen the odds range or time window, or lower the min edge.
@@ -84,10 +103,11 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
         <Stat k="Avg edge" v={sgn(slip.avgEdge)} s={`${slip.poolSize} matches in pool`} />
       </div>
       {msgs}
+      {undoBar}
       <div className="panel tablewrap"><table>
         <thead><tr><th>#</th><th className="ko">Kick-off</th><th>Fixture</th><th>Pick</th><th className="num">Odds</th>
           {slip.useEdge
-            ? <><th className="wide">Form H / A</th><th className="num">Book</th><th className="num">Model</th><th className="num">Edge</th></>
+            ? <><th className="wide">Form H / A</th><th className="num">Book</th><th className="num">Model</th><th className="xwide" title="Bar: bookmaker's chance. Marker: the model's chance.">Model vs book</th><th className="num">Edge</th></>
             : <th className="num">Book</th>}
           <th /></tr></thead>
         <tbody>{picks.map((p, i) => (
@@ -101,10 +121,11 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
               <>
                 <td className="form wide"><FormLetters form={p.formHome} /> / <FormLetters form={p.formAway} /></td>
                 <td className="num">{pct(p.bookProb)}</td><td className="num">{pct(p.modelProb)}</td>
-                <td className={`num ${tone(p.edge)}`}>{sgn(p.edge)}</td>
+                <td className="xwide"><ProbBar book={p.bookProb} model={p.modelProb} /></td>
+                <td className={`num ${tone(p.edge)}`}><b>{sgn(p.edge)}</b></td>
               </>
             ) : <td className="num">{pct(p.bookProb)}</td>}
-            <td><button className="rm" title="Remove this pick" onClick={() => onChange(recalc(slip, picks.filter((_, j) => j !== i)))}>✕</button></td>
+            <td><button className="rm" title="Remove this pick" aria-label={`Remove ${p.fixture}`} onClick={() => remove(i)}>✕</button></td>
           </tr>
         ))}</tbody>
       </table></div>

@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { SlipView } from '../components/SlipView'
 import {
-  AsyncButton, Check, Empty, Field, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner,
+  AsyncButton, Check, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner,
   StrategySelect, TierSelect, addLeague,
 } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { useStoredForm } from '../lib/forms'
 import type { Slip } from '../lib/types'
 import { useJob } from '../lib/useJob'
+import { useReveal } from '../lib/reveal'
 
 const DEFAULTS = {
   sport: 'football', region: 'ng', parlay: '', leg: '', min_odds: '', max_odds: '', legs: '', tolerance: '0.10',
@@ -23,6 +24,7 @@ interface League { country: string; tournament: string; events: number }
 export default function Build() {
   const form = useStoredForm('f-build', DEFAULTS)
   const job = useJob<Slip>()
+  const reveal = useReveal<HTMLDivElement>(job.state.status)
   const [leagues, setLeagues] = useState<League[] | null>(null)
   const [leagueError, setLeagueError] = useState<string | null>(null)
   const [added, setAdded] = useState<Set<string>>(new Set())
@@ -51,6 +53,7 @@ export default function Build() {
             <Field form={form} name="legs" label="Legs" placeholder="auto, e.g. 3-6" />
             <Field form={form} name="tolerance" label="Tolerance ±" type="number" step="0.01" min="0" max="1" />
           </div>
+          <div className="preset-row"><span className="sub">Total odds</span><Presets form={form} name="parlay" values={['1.5', '2', '3', '5', '10']} suffix="x" /></div>
         </fieldset>
         <fieldset>
           <legend>When</legend>
@@ -107,7 +110,7 @@ export default function Build() {
         </div>
         <p className="hint">Football runs the form + head-to-head model on every pick, which can take 20–60 seconds.</p>
       </form>
-      <div className="results">
+      <div className="results" ref={reveal}>
         {leagueError && <Msg tone="err">{leagueError}</Msg>}
         {leagues ? (
           leagues.length ? (

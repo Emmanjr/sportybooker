@@ -1,8 +1,9 @@
 import { SlipView } from '../components/SlipView'
-import { Check, Empty, Field, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner, TierSelect } from '../components/ui'
+import { Check, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner, TierSelect } from '../components/ui'
 import { useStoredForm } from '../lib/forms'
 import type { Slip } from '../lib/types'
 import { useJob } from '../lib/useJob'
+import { useReveal } from '../lib/reveal'
 
 const DEFAULTS = {
   odds: '3', legs: '1-3', stake: '', days: '7', day: 'today', time: '', region: 'ng', sport: 'football', league: '',
@@ -13,6 +14,7 @@ const DEFAULTS = {
 export default function Rollover() {
   const form = useStoredForm('f-rollover', DEFAULTS)
   const job = useJob<Slip>()
+  const reveal = useReveal<HTMLDivElement>(job.state.status)
   return (
     <section className="split">
       <form className="panel" autoComplete="off" onSubmit={(e) => {
@@ -28,6 +30,7 @@ export default function Rollover() {
             <Field form={form} name="stake" label="Starting stake" type="number" min="1" step="1" placeholder="e.g. 5000" />
             <Field form={form} name="days" label="Days to project" type="number" min="1" max="60" />
           </div>
+          <div className="preset-row"><span className="sub">Daily odds</span><Presets form={form} name="odds" values={['1.5', '2', '3']} suffix="x" /></div>
         </fieldset>
         <fieldset>
           <legend>When &amp; where</legend>
@@ -61,7 +64,7 @@ export default function Rollover() {
         </div>
         <p className="hint">Picks the slip with the highest chance of landing near your daily odds. Rates every fixture in the day, so it can take a minute.</p>
       </form>
-      <div className="results">
+      <div className="results" ref={reveal}>
         {job.state.status === 'idle' ? (
           <Empty title="Daily rollover">
             A rollover reinvests each day's winnings. It only survives if <i>every</i> day lands, so the ladder shows how fast those odds shrink.

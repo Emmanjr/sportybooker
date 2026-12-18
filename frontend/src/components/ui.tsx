@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { JobProgress } from '../lib/api'
 import type { StoredForm } from '../lib/forms'
 import { POPULAR_LEAGUES, useOptions } from '../lib/options'
+import { useToast } from '../lib/toast'
 
 export function Stat({ k, v, s, vClass = '' }: { k: ReactNode; v: ReactNode; s?: ReactNode; vClass?: string }) {
   return (
@@ -26,14 +27,29 @@ export const Empty = ({ title, children }: { title?: string; children?: ReactNod
 export const Spinner = () => <span className="spinner" />
 
 export function Progress({ p }: { p: JobProgress | string }) {
+  // The server reports elapsed time on each poll; tick locally in between so the clock never looks stuck.
+  const base = typeof p === 'string' ? 0 : p.elapsed
+  const [extra, setExtra] = useState(0)
+  useEffect(() => {
+    setExtra(0)
+    const t = setInterval(() => setExtra((x) => x + 1), 1000)
+    return () => clearInterval(t)
+  }, [base])
   if (typeof p === 'string')
-    return <div className="panel progress"><Spinner />{p}</div>
+    return <div className="panel progress"><div className="progress-h"><Spinner /><b>{p}</b></div></div>
+  const log = p.log
   return (
     <div className="panel progress">
-      <Spinner />
-      <b>{p.title}</b>
-      <span className="sub"> · {Math.round(p.elapsed)}s</span>
-      <ol>{p.log.map((l, i) => <li key={i}>{l}</li>)}</ol>
+      <div className="progress-h">
+        <Spinner />
+        <b>{p.title}</b>
+        <span className="elapsed">{Math.round(base + extra)}s</span>
+      </div>
+      <div className="progress-bar"><i /></div>
+      {!!log.length && (
+        <ol>{log.map((l, i) => <li key={i} className={i === log.length - 1 ? 'now' : ''}>{l}</li>)}</ol>
+      )}
+      <p className="hint">This keeps running if you switch tabs.</p>
     </div>
   )
 }
@@ -44,21 +60,47 @@ export function FormLetters({ form }: { form?: string }) {
 }
 
 export function CopyButton({ text, label, className }: { text: string; label?: string; className?: string }) {
-  const [done, setDone] = useState(false)
+  const toast = useToast()
   return (
     <button
       type="button"
       className={className}
-      title="Copy"
+      title="Copy to clipboard"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
-          setDone(true)
-        } catch { /* clipboard blocked: nothing to do */ }
+          toast(<>Copied <b>{text}</b></>)
+        } catch {
+          toast("Couldn't copy: your browser blocked the clipboard.", 'err')
+        }
       }}
     >
-      {done ? 'Copied' : (label ?? text)}
+      {label ?? text}
     </button>
+  )
+}
+
+/** Quick-fill buttons for a numeric field (common odds targets). */
+export function Presets({ form, name, values, suffix = '' }: { form: StoredForm; name: string; values: string[]; suffix?: string }) {
+  return (
+    <div className="presets">
+      {values.map((v) => (
+        <button key={v} type="button" className={`chip${String(form.values[name]) === v ? ' on' : ''}`}
+          onClick={() => form.set(name, String(form.values[name]) === v ? '' : v)}>{v}{suffix}</button>
+      ))}
+    </div>
+  )
+}
+
+/** Bookmaker's chance as a bar, with the model's chance as a marker on it. */
+export function ProbBar({ book, model }: { book: number | null; model: number | null }) {
+  if (book == null) return <span className="sub">–</span>
+  const up = model != null && model >= book
+  return (
+    <span className="probbar" title={`Bookmaker ${Math.round(book * 100)}%${model != null ? ` · model ${Math.round(model * 100)}%` : ''}`}>
+      <i style={{ width: `${book * 100}%` }} />
+      {model != null && <b className={up ? 'up' : 'down'} style={{ left: `${model * 100}%` }} />}
+    </span>
   )
 }
 

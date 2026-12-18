@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  AsyncButton, Check, CopyButton, Empty, Field, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner,
+  AsyncButton, Check, CopyButton, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner,
   Stat, StrategySelect, TierSelect,
 } from '../components/ui'
 import { api, errorText } from '../lib/api'
@@ -10,6 +10,7 @@ import { qrMatrix, qrPath, type QrMatrix } from '../lib/qr'
 import { allTicketsCanvas, saveImage, ticketCanvas, ticketFile, toBlob } from '../lib/ticketImage'
 import type { Booking, Ticket, TicketsResult } from '../lib/types'
 import { useJob } from '../lib/useJob'
+import { useReveal } from '../lib/reveal'
 import { DAY_OPTIONS } from './Build'
 
 const DEFAULTS = {
@@ -156,6 +157,7 @@ function TicketsView({ d, autoBooked, update }: { d: TicketsResult; autoBooked: 
 export default function Tickets() {
   const form = useStoredForm('f-tickets', DEFAULTS)
   const job = useJob<TicketsResult>()
+  const reveal = useReveal<HTMLDivElement>(job.state.status)
   const [autoBooked, setAutoBooked] = useState(false)
   const book = !!form.values.book
   return (
@@ -176,6 +178,7 @@ export default function Tickets() {
             <Field form={form} name="min_odds" label="Min pick odds" type="number" step="0.01" min="1.01" placeholder="1.20" />
             <Field form={form} name="max_odds" label="Max pick odds" type="number" step="0.01" min="1.01" placeholder="2.00" />
           </div>
+          <div className="preset-row"><span className="sub">Odds each</span><Presets form={form} name="parlay" values={['2', '3', '5', '10']} suffix="x" /></div>
           <Field form={form} name="max_uses" label="Tickets a match can appear on" type="number" min="1" max="20" step="1" style={{ marginTop: 10 }} />
           <p className="hint">1 = every ticket uses different matches, so one bad result only sinks one ticket.</p>
           <Check form={form} name="book" label="Get a booking code for every ticket straight away" />
@@ -214,7 +217,7 @@ export default function Tickets() {
         </div>
         <p className="hint">One scan, several tickets. Each can be booked, downloaded as an image, shared, or printed (print → Save as PDF).</p>
       </form>
-      <div className="results">
+      <div className="results" ref={reveal}>
         {job.state.status === 'idle' ? (
           <Empty title="Generate several tickets at once">
             Set how many tickets and the odds for each, then press <b>Generate tickets</b>. Every ticket gets its own booking code.

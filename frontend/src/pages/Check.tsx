@@ -8,6 +8,7 @@ import { pct, sgn, tone, when } from '../lib/format'
 import { pickWin } from '../lib/slip'
 import type { Booking, Pick } from '../lib/types'
 import { useJob } from '../lib/useJob'
+import { useReveal } from '../lib/reveal'
 
 const DEFAULTS = { code: '', region: 'ng' }
 
@@ -127,6 +128,7 @@ function CheckView({ d }: { d: CheckResult }) {
 export default function Check() {
   const form = useStoredForm('f-check', DEFAULTS)
   const job = useJob<CheckResult>()
+  const reveal = useReveal<HTMLDivElement>(job.state.status)
   const [runId, setRunId] = useState(0)
   return (
     <section className="full">
@@ -141,7 +143,7 @@ export default function Check() {
         <RegionSelect form={form} style={{ maxWidth: 140 }} />
         <button className="primary" type="submit" disabled={job.running}>{job.running ? <><Spinner />Checking…</> : 'Check ticket'}</button>
       </form>
-      <div className="results">
+      <div className="results" ref={reveal}>
         {job.state.status === 'idle' ? (
           <Empty title="Check any ticket">
             Paste a SportyBet booking code (yours, a friend's or a tipster's). Every pick is rated with the stats model,

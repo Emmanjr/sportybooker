@@ -3,6 +3,7 @@ import { Check, Empty, Field, Msg, Progress, SportSelect, Spinner, Stat, TierSel
 import { useStoredForm } from '../lib/forms'
 import { pct, tone } from '../lib/format'
 import { useJob } from '../lib/useJob'
+import { useReveal } from '../lib/reveal'
 
 const DEFAULTS = { sport: 'football', days: '30', teams: '160', samples: '600', tier: '', league: '', no_h2h: false, save: false }
 
@@ -60,6 +61,7 @@ function BacktestView({ r }: { r: Result }) {
 export default function Backtest() {
   const form = useStoredForm('f-backtest', DEFAULTS)
   const job = useJob<Result>()
+  const reveal = useReveal<HTMLDivElement>(job.state.status)
   return (
     <section className="split">
       <form className="panel" autoComplete="off" onSubmit={(e) => {
@@ -85,7 +87,7 @@ export default function Backtest() {
         </div>
         <p className="hint">Rebuilds each team's form as it stood before every finished match, runs the model, and checks how often it was right. Takes 1–3 minutes the first time.</p>
       </form>
-      <div className="results">
+      <div className="results" ref={reveal}>
         {job.state.status === 'idle' ? (
           <Empty title="Is the model honest?">
             A backtest shows, market by market, whether the model's probabilities beat simply guessing the base rate, and whether "70%" picks really win 70% of the time.

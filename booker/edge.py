@@ -384,8 +384,14 @@ def rate_candidates(
     stats: StatsClient,
     cfg: EdgeConfig,
     max_matches: int | None = 60,
+    details: dict[str, dict] | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> tuple[list[Candidate], dict[str, int]]:
-    """Attach market/model probabilities and edge to candidates. Returns (rated, summary counts)."""
+    """Attach market/model probabilities and edge to candidates. Returns (rated, summary counts).
+
+    `details`, if given, is filled per event id with what the model saw (team stats, goal model, ratings), so a
+    caller can explain a pick. `progress(done, total)` is called as each fixture's stats arrive.
+    """
     cfg.validate()
     by_event: dict[str, list[Candidate]] = {}
     for c in cands:
@@ -401,7 +407,8 @@ def rate_candidates(
         if h and a:
             fixtures[group[0].event_id] = (h, a)
 
-    fetched = stats.fixtures_stats(list(fixtures.values()), n=cfg.form_games)
+    fetched = (stats.fixtures_stats(list(fixtures.values()), n=cfg.form_games, progress=progress) if progress
+               else stats.fixtures_stats(list(fixtures.values()), n=cfg.form_games))
     book = None
     if cfg.ratings_weight > 0:
         from .ratings import RatingsBook, season_for
@@ -419,16 +426,21 @@ def rate_candidates(
         model: GoalModel | None = None
         p_home: float | None = None
         is_football = group[0].sport_id in FOOTBALL_SPORTS
+        team_ratings = None
         if home_stats and away_stats:
             if is_football:
                 xg = book.expected_goals(home_stats, away_stats, now_uts) if book else None
                 model = fit_goal_model(home_stats, away_stats, cfg, ratings_xg=xg)
+                team_ratings = book.team_ratings(home_stats, away_stats, now_uts) if (book and xg) else None
             else:
                 p_home = form_win_prob(home_stats, away_stats, cfg)
         strength = 0.0
         if home_stats and away_stats:
             strength = min(len(home_stats.recent), len(away_stats.recent)) / cfg.form_games
         w = cfg.model_weight * _clamp(strength, 0.0, 1.0)
+        if details is not None:
+            details[group[0].event_id] = {"home": home_stats, "away": away_stats, "model": model,
+                                          "ratings": team_ratings, "strength": strength, "weight": w}
 
         for c in group:
             p_mkt = market_probability(c)

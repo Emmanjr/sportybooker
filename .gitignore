@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 .booker/
 .env
+.DS_Store

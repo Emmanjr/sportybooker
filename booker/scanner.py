@@ -1,0 +1,548 @@
+"""The autonomous scan behind the predictions feed.
+
+Every `interval` minutes (and whenever someone presses Run a scan) booker reads every upcoming top-league
+fixture on SportyBet, prices each outcome with the stats model, and sorts the value it finds into:
+
+- published: the best value pick per match, shown on the feed with a confidence level and its reasoning;
+- held back: value the caution rules refused (too good to trust, long odds without enough edge, a market the
+  backtest rates weak). Held-back picks are still logged and graded, so the record can't be cherry-picked.
+
+Every rated pick goes to the prediction log, and every publish decision to the feed table (first decision
+stands). The latest result is kept in memory and in `<BOOKER_HOME>/scan.json`, so a restart shows it at once.
+Nothing here books or bets.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import threading
+import time
+from dataclasses import asdict, dataclass, field, fields, replace
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from .client import SportyBetClient
+from .edge import (CALIBRATION_FILE, EdgeConfig, GoalModel, anomaly, football_outcome_prob, load_calibration,
+                   min_edge_for_odds, rate_candidates)
+from .selector import Candidate, OddsSpec, extract_candidates, one_per_event
+from .service import CACHE_DIR, OUTER_TOTALS_EXTRA_EDGE, is_outer_total, log_rated, pick_to_dict
+from .sports import resolve_excludes, resolve_leagues
+from .stats import StatsClient
+
+SPORT = "sr:sport:1"
+MARKETS = ["1", "18", "10", "11", "29"]  # 1X2, over/under, double chance, draw no bet, BTTS
+MIN_ODDS, MAX_ODDS = 1.15, 5.0
+# The feed only publishes clear value. Small edges (2-5%) are within the model's noise: with five markets per
+# match almost every fixture shows one, so they stay in the prediction log but don't make the feed.
+MIN_EDGE = 0.05
+LONG_ODDS_EDGE_PER_POINT = 0.03  # above 2.00 odds, each point of odds needs 3 more points of edge
+MIN_CONFIDENCE = 3  # Low and Very low confidence picks are held back (still logged and graded)
+MAX_MATCHES = 250
+MAX_PAGES = 30
+DEFAULT_INTERVAL_MIN = 15
+WEAK_MARKETS = {"29": "both teams to score"}  # the backtest prices BTTS worse than simply guessing
+CONFIDENCE_LABELS = ["", "Very low", "Low", "Medium", "High", "Very high"]
+
+STAGES = ["Reading fixtures", "Fetching bookmaker odds", "Rating every match",
+          "Checking prices against the caution rules", "Choosing predictions"]
+
+
+class Cancelled(Exception):
+    pass
+
+
+def home_dir() -> Path:
+    return Path(os.environ.get("BOOKER_HOME") or ".booker")
+
+
+def snapshot_path() -> Path:
+    return home_dir() / "scan.json"
+
+
+# ------------------------------------------------------------------------------------------- window
+
+
+def scan_window(now: datetime | None = None) -> float:
+    """Hours ahead to scan: through the coming Sunday night (so Today, Tomorrow and Weekend all have
+    fixtures), never less than 48 hours or more than 6 days."""
+    now = (now or datetime.now()).astimezone()
+    days_to_sunday = (6 - now.weekday()) % 7
+    end = (now + timedelta(days=days_to_sunday)).replace(hour=23, minute=59, second=0, microsecond=0)
+    hours = (end - now).total_seconds() / 3600
+    return min(144.0, max(48.0, hours))
+
+
+# ------------------------------------------------------------------------------------------ helpers
+
+
+def confidence(c: Candidate, info: dict | None) -> int:
+    """1 (very low) to 5 (very high): how much to trust this pick, not how big its edge is.
+
+    Starts from the chance of the pick winning, then marks it down for thin data (fewer than 8 of the last 10
+    games, no league ratings), a wide disagreement with the bookmaker, and markets the backtest rates weak.
+    """
+    p = c.win_prob
+    score = 1 if p < 0.40 else 2 if p < 0.55 else 3 if p < 0.70 else 4 if p < 0.82 else 5
+    if info is None or info.get("strength", 0) < 0.8:
+        score -= 1
+    if info is not None and info.get("ratings") is None:
+        score -= 1
+    if c.model_prob is not None and c.market_prob is not None and abs(c.model_prob - c.market_prob) > 0.15:
+        score -= 1
+    if is_outer_total(c) or c.market_id in WEAK_MARKETS:
+        score -= 1
+    return max(1, min(5, score))
+
+
+def held_reason(c: Candidate, conf: int | None = None) -> str | None:
+    """Why a value pick (edge >= MIN_EDGE) is held back, or None to publish it."""
+    a = anomaly(c)
+    if a:
+        return f"Too good to trust: {a}"
+    need = publish_edge(c.odds)
+    if c.edge < need:
+        return f"Long odds need {_pct1(need)} edge or more; this has {_pct1(c.edge)}"
+    if c.market_id in WEAK_MARKETS:
+        return f"Weak market: the backtest rates the model no better than guessing on {WEAK_MARKETS[c.market_id]}"
+    if is_outer_total(c) and c.edge < need + OUTER_TOTALS_EXTRA_EDGE:
+        return (f"Weak market: outer goal lines need {need + OUTER_TOTALS_EXTRA_EDGE:+.0%} edge; "
+                f"this has {c.edge:+.0%}")
+    if conf is not None and conf < MIN_CONFIDENCE:
+        return f"{CONFIDENCE_LABELS[conf]} confidence: thin recent data or a wide gap from the bookmaker"
+    return None
+
+
+def _pct1(x: float) -> str:
+    """+8.5% style, so a near miss never reads 'needs +9%, has +9%'."""
+    return f"{x * 100:+.1f}%".replace(".0%", "%")
+
+
+def publish_edge(odds: float) -> float:
+    return MIN_EDGE + LONG_ODDS_EDGE_PER_POINT * max(0.0, odds - 2.0)
+
+
+def _wdl(stats: Any) -> str:
+    rec = list(stats.recent)
+    w = sum(m.outcome_for(stats.uid) == "W" for m in rec)
+    d = sum(m.outcome_for(stats.uid) == "D" for m in rec)
+    return f"{w}W {d}D {len(rec) - w - d}L"
+
+
+def _goals(stats: Any) -> tuple[int, int]:
+    return (sum(m.goals_for(stats.uid) for m in stats.recent), sum(m.goals_against(stats.uid) for m in stats.recent))
+
+
+_CLUB_TOKENS = {"FC", "SC", "CF", "AC", "AS", "SV", "GD", "CD", "UD", "SD", "RC", "AFC", "CA", "SL", "SK", "FK",
+                "BK", "IF", "VFB", "VFL", "TSG", "1.", "AJ", "OGC", "RCD", "SSC", "US", "KV", "KRC", "NK"}
+
+
+def _short(name: str) -> str:
+    """A readable short team name: 'FC Twente Enschede' -> 'Twente', 'Nottingham Forest' stays."""
+    if len(name) <= 16:
+        return name
+    words = [w for w in name.split() if w.upper() not in _CLUB_TOKENS] or name.split()
+    short = " ".join(words)
+    if len(short) <= 16:
+        return short
+    return words[0] if len(words[0]) > 3 else " ".join(words[:2])
+
+
+def _h2h_line(c: Candidate, home: Any) -> str | None:
+    h2h = list(home.h2h)[:5]
+    if not h2h:
+        return None
+    n = len(h2h)
+    if c.market_id == "18":
+        from .history import _line
+
+        line = _line(c.specifier, c.outcome_desc)
+        if line is not None:
+            if c.outcome_desc.lower().startswith("over"):
+                k = sum((m.home_goals + m.away_goals) > line for m in h2h)
+                return f"Over {line:g} in {k} of last {n} meetings"
+            k = sum((m.home_goals + m.away_goals) < line for m in h2h)
+            return f"Under {line:g} in {k} of last {n} meetings"
+    if c.market_id == "29":
+        both = sum(m.home_goals > 0 and m.away_goals > 0 for m in h2h)
+        return f"Both scored in {both} of last {n} meetings"
+    w = sum(m.outcome_for(home.uid) == "W" for m in h2h)
+    d = sum(m.outcome_for(home.uid) == "D" for m in h2h)
+    return f"{_short(c.home)} {w}W {d}D {n - w - d}L in last {n} meetings"
+
+
+def _calibration_meta(cache_dir: Path | None) -> dict | None:
+    if cache_dir is None or not (cache_dir / CALIBRATION_FILE).exists():
+        return None
+    try:
+        return json.loads((cache_dir / CALIBRATION_FILE).read_text(encoding="utf-8")).get("football")
+    except (ValueError, OSError):
+        return None
+
+
+def _fmt_day(iso: str | None) -> str:
+    try:
+        return datetime.fromisoformat(iso).strftime("%-d %b") if iso else ""
+    except ValueError:
+        return ""
+
+
+def factors(c: Candidate, info: dict | None, calib: dict | None, cfg: EdgeConfig) -> list[dict]:
+    """The 'why the model priced it here' rows for one pick."""
+    out: list[dict] = []
+    if not info or not info.get("home") or not info.get("away"):
+        return out
+    home, away = info["home"], info["away"]
+    out.append({"k": f"Form, last {len(home.recent)}", "v": f"{_short(c.home)} {_wdl(home)} · {_short(c.away)} {_wdl(away)}"})
+    (hf, ha), (af, aa) = _goals(home), _goals(away)
+    out.append({"k": "Goals scored–conceded", "v": f"{_short(c.home)} {hf}–{ha} · {_short(c.away)} {af}–{aa}"})
+    h2h = _h2h_line(c, home)
+    if h2h:
+        out.append({"k": "Head-to-head", "v": h2h})
+    r = info.get("ratings")
+    if r:
+        hr, ar = r
+        out.append({"k": "Team ratings (attack / defence)",
+                    "v": f"{_short(c.home)} {math.exp(hr.attack):.2f} / {math.exp(hr.defence):.2f} · "
+                         f"{_short(c.away)} {math.exp(ar.attack):.2f} / {math.exp(ar.defence):.2f}"})
+    model: GoalModel | None = info.get("model")
+    if model is not None:
+        out.append({"k": "Expected goals", "v": f"{_short(c.home)} {model.lam_home:.1f} · {_short(c.away)} {model.lam_away:.1f}"})
+        if model.rho:
+            plain = replace(model, rho=0.0)
+            p1, p0 = football_outcome_prob(c, model), football_outcome_prob(c, plain)
+            if p1 is not None and p0 is not None and abs(p1 - p0) >= 0.005:
+                out.append({"k": "Low-score correction", "v": f"{(p1 - p0) * 100:+.0f} pts on this pick"})
+    if calib:
+        out.append({"k": "Calibration", "v": f"Fitted {_fmt_day(calib.get('fitted'))} · {calib.get('matches', 0):,} matches"})
+    return out
+
+
+def guard(c: Candidate) -> str:
+    gap = abs((c.model_prob or 0) - (c.market_prob or 0)) * 100
+    parts = [f"Price check passed: model and bookmaker are {gap:.0f} points apart, within the trusted range."]
+    if c.odds > 2.0:
+        parts.append(f"Long odds: needs {publish_edge(c.odds):+.0%} edge, has {c.edge:+.0%}. Passed.")
+    return " ".join(parts)
+
+
+def pick_row(c: Candidate, info: dict | None, calib: dict | None, cfg: EdgeConfig) -> dict:
+    conf = confidence(c, info)
+    return {**pick_to_dict(c), "winProb": c.win_prob, "confidence": conf,
+            "confidenceLabel": CONFIDENCE_LABELS[conf], "factors": factors(c, info, calib, cfg), "guard": guard(c)}
+
+
+def candidate_to_dict(c: Candidate) -> dict:
+    d = asdict(c)
+    d.pop("mot_home", None)
+    d.pop("mot_away", None)
+    return d
+
+
+_CAND_FIELDS = {f.name for f in fields(Candidate)}
+
+
+def candidate_from_dict(d: dict) -> Candidate:
+    return Candidate(**{k: v for k, v in d.items() if k in _CAND_FIELDS})
+
+
+# ------------------------------------------------------------------------------------------- state
+
+
+@dataclass
+class ScanState:
+    running: bool = False
+    started_ms: int | None = None
+    finished_ms: int | None = None
+    stage: int = 0
+    details: list[str] = field(default_factory=lambda: [""] * len(STAGES))
+    progress: tuple[int, int] | None = None
+    log: list[str] = field(default_factory=list)
+    error: str | None = None
+    cancelled: bool = False
+    next_ms: int | None = None
+    interval_min: int = 0
+    cancel: threading.Event = field(default_factory=threading.Event)
+
+    def to_dict(self) -> dict:
+        return {"running": self.running, "startedMs": self.started_ms, "finishedMs": self.finished_ms,
+                "stage": self.stage, "stages": [{"label": s, "detail": self.details[i]} for i, s in enumerate(STAGES)],
+                "progress": list(self.progress) if self.progress else None, "log": self.log[-40:],
+                "error": self.error, "cancelled": self.cancelled, "nextMs": self.next_ms,
+                "intervalMin": self.interval_min}
+
+
+STATE = ScanState()
+_LOCK = threading.Lock()
+_SNAPSHOT: dict | None = None
+
+
+def _say(msg: str) -> None:
+    STATE.log.append(f"{datetime.now().strftime('%H:%M:%S')} {msg}")
+
+
+def _check_cancel() -> None:
+    if STATE.cancel.is_set():
+        raise Cancelled()
+
+
+def latest() -> dict | None:
+    """The last finished scan (from memory, else from disk)."""
+    global _SNAPSHOT
+    if _SNAPSHOT is None and snapshot_path().exists():
+        try:
+            _SNAPSHOT = json.loads(snapshot_path().read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            _SNAPSHOT = None
+    return _SNAPSHOT
+
+
+def _save(snap: dict) -> None:
+    global _SNAPSHOT
+    _SNAPSHOT = snap
+    try:
+        snapshot_path().parent.mkdir(parents=True, exist_ok=True)
+        tmp = snapshot_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(snap), encoding="utf-8")
+        tmp.replace(snapshot_path())
+    except OSError:
+        pass
+
+
+ACCA_MIN_EDGE = 0.02
+
+
+def acca_ok(c: Candidate) -> bool:
+    """May this pick go on an accumulator? Smaller edges than the feed are fine (several legs average out),
+    but every caution rule still applies."""
+    if c.edge is None or c.model_prob is None or anomaly(c) or c.market_id in WEAK_MARKETS:
+        return False
+    need = min_edge_for_odds(ACCA_MIN_EDGE, c.odds)
+    if is_outer_total(c):
+        need += OUTER_TOTALS_EXTRA_EDGE
+    return c.edge >= need
+
+
+def pool() -> list[tuple[Candidate, int]]:
+    """Accumulator-eligible picks from the last scan (several per match) with their confidence."""
+    snap = latest()
+    return [(candidate_from_dict(d["c"]), d["confidence"]) for d in (snap or {}).get("pool", []) if "c" in d]
+
+
+def accumulators(target: float = 3.0, count: int = 1, min_confidence: int = 3, today_only: bool = False,
+                 top5_only: bool = False, max_legs: int = 8, now_ms: int | None = None) -> dict:
+    """Cut accumulators from the last scan's pool. count=1 is one ticket; more makes separate tickets that
+    share no match."""
+    import random
+
+    from .tickets import generate, off_target
+
+    now_ms = now_ms or int(time.time() * 1000)
+    end_today = int(datetime.now().astimezone().replace(hour=23, minute=59, second=59).timestamp() * 1000)
+    top5 = ("england premier league", "spain laliga", "italy serie a", "germany bundesliga", "france ligue 1")
+    entries = pool()
+    conf_of = {id(c): k for c, k in entries}
+    picks = [c for c, conf in entries if conf >= min_confidence and c.start_ms > now_ms
+             and (not today_only or c.start_ms <= end_today)
+             and (not top5_only or any(t in f"{c.category} {c.tournament}".lower() for t in top5))]
+    best = one_per_event(picks, "rollover", random.Random(0))  # per match, the pick most likely to win
+    legs_cap = max(2, min(max_legs, len(best)))
+    spec = OddsSpec(total_odds=target, tolerance=0.10, min_legs=1, max_legs=legs_cap, hours_ahead=None)
+    score = lambda c: math.log(max(c.win_prob, 1e-9)) + 2.0 * (c.edge or 0)  # noqa: E731
+    groups = generate(best, spec, count, max_uses=1, score_fn=score) if best else []
+    tickets = []
+    for i, g in enumerate(groups, 1):
+        total = math.prod(c.odds for c in g)
+        pm = math.prod(c.win_prob for c in g)
+        pb = math.prod(c.market_prob or (1 / c.odds) for c in g)
+        tickets.append({"number": i, "legs": len(g), "totalOdds": round(total, 2), "targetOdds": target,
+                        "offTarget": off_target(g, spec), "modelWinProb": pm, "bookWinProb": pb,
+                        "expectedReturn": pm * total - 1, "avgEdge": sum(c.edge for c in g) / len(g),
+                        "selections": [{**pick_to_dict(c), "winProb": c.win_prob, "confidence": conf_of.get(id(c))}
+                                       for c in g],
+                        "booking": None, "region": "ng", "sport": SPORT})
+    warnings = []
+    if not best:
+        warnings.append("No picks match these filters in the last scan. Loosen the confidence or date filters, "
+                        "or run a new scan.")
+    elif len(groups) < count:
+        warnings.append(f"Only {len(groups)} of {count} tickets could be built from {len(best)} matches without "
+                        f"repeating a match.")
+    if tickets and tickets[0]["offTarget"]:
+        warnings.append(f"Closest to {target:g}x the pool allows is {tickets[0]['totalOdds']:g}x.")
+    snap = latest() or {}
+    return {"tickets": tickets, "poolSize": len(best), "warnings": warnings, "scanMs": snap.get("finishedMs"),
+            "targetOdds": target}
+
+
+# -------------------------------------------------------------------------------------------- scan
+
+
+def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = None,
+             cache_dir: Path | None = CACHE_DIR, record: bool = True) -> dict:
+    """One full scan. Updates STATE as it goes; returns (and saves) the new snapshot."""
+    client = client or SportyBetClient(region="ng")
+    stats = stats or StatsClient(cache_dir=cache_dir)
+    started = int(time.time() * 1000)
+
+    # 1. fixtures (SportyBet's list carries the odds, so stage 2 is counting what came back)
+    STATE.stage = 0
+    hours = scan_window()
+    spec = OddsSpec(min_odds=MIN_ODDS, max_odds=MAX_ODDS, hours_ahead=hours, leagues=tuple(resolve_leagues(None, "top")),
+                    excludes=tuple(resolve_excludes("default") or ()), strategy="edge")
+    _say(f"reading fixtures for the next {hours:.0f} hours (top leagues)")
+    events: list[dict] = []
+    for ev in client.iter_upcoming_events(SPORT, MARKETS, max_pages=MAX_PAGES):
+        events.append(ev)
+        if len(events) % 100 == 0:
+            STATE.details[0] = f"{len(events)} matches read…"
+            _check_cancel()
+    cands = extract_candidates(events, spec)
+    fixtures = {c.event_id for c in cands}
+    leagues = {c.league_label for c in cands}
+    STATE.details[0] = f"{len(fixtures)} matches · {len(leagues)} leagues"
+    _say(f"fixtures {len(fixtures)} in window from {len(events)} listed, {len(leagues)} leagues")
+    _check_cancel()
+
+    STATE.stage = 1
+    STATE.details[1] = f"{len(cands):,} prices"
+    _say(f"odds {len(cands):,} prices from SportyBet")
+
+    # 3. rate
+    STATE.stage = 2
+    calib_ab = load_calibration(cache_dir, "football")
+    calib_meta = _calibration_meta(cache_dir)
+    cfg = EdgeConfig(calibration=calib_ab)
+    n_rate = min(len(fixtures), MAX_MATCHES)
+    STATE.progress = (0, n_rate)
+    STATE.details[2] = f"0 / {n_rate}"
+
+    def prog(done: int, total: int) -> None:
+        STATE.progress = (done, total)
+        STATE.details[2] = f"{done} / {total}"
+        _check_cancel()
+
+    info: dict[str, dict] = {}
+    rated, summary = rate_candidates(cands, stats, cfg, max_matches=MAX_MATCHES, details=info, progress=prog)
+    STATE.progress = (n_rate, n_rate)
+    STATE.details[2] = f"{summary['rated']} rated · {summary['unrated']} without enough data"
+    _say(f"rated {summary['rated']} matches ({summary['unrated']} without enough data)")
+    if record:
+        log_rated(rated, _say)
+    _check_cancel()
+
+    # 4. caution rules
+    STATE.stage = 3
+    value = [c for c in rated if c.edge is not None and c.edge >= MIN_EDGE and c.model_prob is not None]
+    held_by_event: dict[str, list[tuple[Candidate, str]]] = {}
+    clean: list[Candidate] = []
+    for c in value:
+        why = held_reason(c, confidence(c, info.get(c.event_id)))
+        if why:
+            held_by_event.setdefault(c.event_id, []).append((c, why))
+        else:
+            clean.append(c)
+    STATE.details[3] = f"{sum(len(v) for v in held_by_event.values())} picks failed a rule"
+    for c, why in [hw for v in held_by_event.values() for hw in v][:6]:
+        _say(f"held {c.home} v {c.away} · {c.outcome_desc} · {why.split(':')[0].lower()}")
+    _check_cancel()
+
+    # 5. choose: best clean pick per match by edge
+    STATE.stage = 4
+    import random
+
+    best = one_per_event(clean, "edge", random.Random(0))
+    published = sorted((pick_row(c, info.get(c.event_id), calib_meta, cfg) for c in best),
+                       key=lambda r: -(r["edge"] or 0))
+    published_events = {r["eventId"] for r in published}
+    held = []
+    for eid, items in held_by_event.items():
+        if eid in published_events:
+            continue
+        c, why = max(items, key=lambda t: t[0].edge)
+        held.append({**pick_to_dict(c), "winProb": c.win_prob, "reason": why, "confidence": confidence(c, info.get(eid))})
+    held.sort(key=lambda r: -(r["edge"] or 0))
+    STATE.details[4] = f"{len(published)} published · {len(held)} held back"
+    _say(f"published {len(published)}, held back {len(held)}")
+
+    if record:
+        from . import history
+
+        try:
+            history.record_feed([{**r, "status": "published"} for r in published]
+                                + [{**r, "status": "held"} for r in held])
+        except Exception as exc:  # noqa: BLE001 - never lose a scan to a logging problem
+            _say(f"couldn't record the feed ({exc!r})")
+
+    snap = {
+        "startedMs": started,
+        "finishedMs": int(time.time() * 1000),
+        "hoursAhead": hours,
+        "listed": len(events),
+        "fixtures": len(fixtures),
+        "leagues": sorted(leagues),
+        "prices": len(cands),
+        "rated": summary["rated"],
+        "unrated": summary["unrated"],
+        "published": published,
+        "held": held,
+        "pool": [{"c": candidate_to_dict(c), "confidence": confidence(c, info.get(c.event_id))}
+                 for c in rated if acca_ok(c)],
+        "calibration": calib_meta,
+    }
+    _save(snap)
+    return snap
+
+
+def start(client_factory: Callable[[], SportyBetClient] | None = None) -> bool:
+    """Run a scan in the background unless one is running. Returns False if one already was."""
+    with _LOCK:
+        if STATE.running:
+            return False
+        STATE.running, STATE.cancelled, STATE.error = True, False, None
+        STATE.started_ms, STATE.finished_ms = int(time.time() * 1000), None
+        STATE.stage, STATE.progress, STATE.log = 0, None, []
+        STATE.details = [""] * len(STAGES)
+        STATE.cancel.clear()
+
+    def work() -> None:
+        try:
+            run_scan(client_factory() if client_factory else None)
+        except Cancelled:
+            STATE.cancelled = True
+            _say("scan cancelled; the previous predictions stay up")
+        except Exception as exc:  # noqa: BLE001 - surfaced to the page
+            STATE.error = f"{type(exc).__name__}: {exc}"
+            _say(f"scan failed: {STATE.error}")
+        finally:
+            STATE.running = False
+            STATE.finished_ms = int(time.time() * 1000)
+
+    threading.Thread(target=work, name="booker-scan", daemon=True).start()
+    return True
+
+
+def cancel() -> bool:
+    if not STATE.running:
+        return False
+    STATE.cancel.set()
+    return True
+
+
+def scheduler(interval_min: int = DEFAULT_INTERVAL_MIN) -> None:
+    """Scan every `interval_min` minutes, starting now if the last scan is older than that. Runs forever."""
+    STATE.interval_min = interval_min
+    every_ms = interval_min * 60_000
+    while True:
+        snap = latest()
+        last = (snap or {}).get("finishedMs") or 0
+        now = int(time.time() * 1000)
+        if now - last >= every_ms and not STATE.running:
+            start()
+            while STATE.running:
+                time.sleep(2)
+            last = int(time.time() * 1000)
+        STATE.next_ms = last + every_ms
+        time.sleep(max(5.0, min(60.0, (STATE.next_ms - int(time.time() * 1000)) / 1000)))

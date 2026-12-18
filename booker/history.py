@@ -69,6 +69,17 @@ CREATE TABLE IF NOT EXISTS predictions (
     PRIMARY KEY (event_id, market_id, outcome_id, specifier)
 );
 CREATE INDEX IF NOT EXISTS predictions_pending ON predictions(result, start_ms);
+-- What the autonomous scan (booker/scanner.py) did with each value pick: published to the feed, or held
+-- back by a caution rule. The first decision stands and is never rewritten, so the public record can't be
+-- cherry-picked; the result comes from the predictions table once the match settles.
+CREATE TABLE IF NOT EXISTS feed (
+    event_id TEXT NOT NULL, market_id TEXT NOT NULL, outcome_id TEXT NOT NULL, specifier TEXT NOT NULL DEFAULT '',
+    at_ms INTEGER NOT NULL, status TEXT NOT NULL, reason TEXT, confidence INTEGER,
+    start_ms INTEGER, league TEXT, fixture TEXT, market TEXT, pick TEXT, odds REAL,
+    book_prob REAL, model_prob REAL, win_prob REAL, edge REAL,
+    PRIMARY KEY (event_id, market_id, outcome_id, specifier)
+);
+CREATE INDEX IF NOT EXISTS feed_start ON feed(start_ms);
 -- AI news research on a pick (booker/ai.py). Informational: stored so the flag can be graded against
 -- results before it is ever allowed to influence a pick. Latest research per pick wins.
 CREATE TABLE IF NOT EXISTS research (
@@ -158,6 +169,31 @@ def log_predictions(cands: list, path: Path | None = None, now_ms: int | None = 
             " sport_id, league, fixture, home_id, away_id, market, pick, odds, book_prob, model_prob, win_prob,"
             " edge, anomaly) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
         return con.total_changes - before
+
+
+def record_feed(rows: list[dict], path: Path | None = None, now_ms: int | None = None) -> int:
+    """Remember published / held-back picks from a scan. A pick already in the feed keeps its first entry."""
+    now_ms = now_ms or int(time.time() * 1000)
+    vals = [(r["eventId"], r["marketId"], r["outcomeId"], r.get("specifier") or "", now_ms, r["status"],
+             r.get("reason"), r.get("confidence"), _iso_to_ms(r.get("startTime")), r.get("league"), r.get("fixture"),
+             r.get("market"), r.get("pick"), r.get("odds"), r.get("bookProb"), r.get("modelProb"), r.get("winProb"),
+             r.get("edge")) for r in rows]
+    if not vals:
+        return 0
+    with _db(path) as con:
+        before = con.total_changes
+        con.executemany("INSERT OR IGNORE INTO feed VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", vals)
+        return con.total_changes - before
+
+
+def list_feed(since_ms: int = 0, path: Path | None = None) -> list[dict]:
+    """Feed entries joined with their settled result (from the prediction log), oldest kick-off first."""
+    with _db(path) as con:
+        return [dict(r) for r in con.execute(
+            "SELECT f.*, COALESCE(p.result, 'pending') AS result, p.score AS score FROM feed f"
+            " LEFT JOIN predictions p ON p.event_id = f.event_id AND p.market_id = f.market_id"
+            " AND p.outcome_id = f.outcome_id AND p.specifier = f.specifier"
+            " WHERE COALESCE(f.start_ms, 0) >= ? ORDER BY f.start_ms, f.at_ms", (since_ms,))]
 
 
 def list_predictions(settled_only: bool = True, path: Path | None = None) -> list[dict]:

@@ -597,6 +597,124 @@ def history_delete(slip_id: int) -> Response:
     return Response(status_code=204)
 
 
+# ------------------------------------------------------------ autonomous predictions (booker/scanner.py)
+
+
+def _feed_payload() -> dict:
+    from . import record, scanner
+
+    snap = scanner.latest() or {}
+    out = {k: v for k, v in snap.items() if k != "pool"}
+    out["poolSize"] = len(snap.get("pool", []))
+    out["scan"] = scanner.STATE.to_dict()
+    try:
+        out["record"] = record.summary()
+    except Exception:  # noqa: BLE001 - an empty or locked history shouldn't hide the predictions
+        out["record"] = None
+    return out
+
+
+@app.get("/api/predictions")
+def predictions() -> dict:
+    return _feed_payload()
+
+
+@app.get("/api/scan")
+def scan_state() -> dict:
+    from . import scanner
+
+    return scanner.STATE.to_dict()
+
+
+@app.post("/api/scan")
+def scan_start() -> dict:
+    from . import scanner
+
+    started = scanner.start()
+    return {"started": started, **scanner.STATE.to_dict()}
+
+
+@app.post("/api/scan/cancel")
+def scan_cancel() -> dict:
+    from . import scanner
+
+    return {"cancelled": scanner.cancel(), **scanner.STATE.to_dict()}
+
+
+@app.get("/api/status")
+def model_status() -> dict:
+    """What the sidebar shows: is the model running, when was it calibrated, when did it last scan."""
+    from . import scanner
+    from .edge import calibration_staleness
+
+    snap = scanner.latest() or {}
+    calib = scanner._calibration_meta(service.CACHE_DIR)
+    return {"scan": scanner.STATE.to_dict(), "lastScanMs": snap.get("finishedMs"),
+            "published": len(snap.get("published", [])), "fixtures": snap.get("fixtures"),
+            "calibration": calib, "calibrationStale": calibration_staleness(service.CACHE_DIR, "football"),
+            "lastSettle": _SETTLER["last"]}
+
+
+@app.get("/api/match/{event_id}")
+def match_view(event_id: str) -> dict:
+    from . import match
+
+    try:
+        return match.detail(event_id)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except SportyBetError as exc:
+        raise HTTPException(502, f"SportyBet didn't answer: {exc}") from exc
+
+
+class AccaRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    target: float = Field(3.0, gt=1.0, le=100.0)
+    count: int = Field(1, ge=1, le=10)
+    minConfidence: int = Field(3, ge=1, le=5)
+    todayOnly: bool = False
+    top5Only: bool = False
+    maxLegs: int = Field(8, ge=1, le=12)
+
+
+@app.post("/api/accumulators")
+def accumulators(req: AccaRequest) -> dict:
+    from . import scanner
+
+    if not scanner.latest():
+        raise HTTPException(409, "No scan yet. Run a scan first; it takes about half a minute.")
+    return scanner.accumulators(req.target, req.count, req.minConfidence, req.todayOnly, req.top5Only, req.maxLegs)
+
+
+Period = Literal["30", "90", "season"]
+
+
+@app.get("/api/record")
+def record_view(period: Period = "30") -> dict:
+    from . import record
+
+    return record.report(period)
+
+
+@app.get("/api/record.csv")
+def record_csv(period: Period = "season") -> Response:
+    from . import record
+
+    return Response(record.to_csv(period), media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="booker-record-{period}.csv"'})
+
+
+def _scan_interval() -> int:
+    import os
+
+    from .scanner import DEFAULT_INTERVAL_MIN
+
+    try:
+        return max(0, int(os.environ.get("BOOKER_SCAN_MINUTES", DEFAULT_INTERVAL_MIN)))
+    except ValueError:
+        return DEFAULT_INTERVAL_MIN
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="booker web", description="Run the booker browser UI locally.")
     ap.add_argument("--host", default="127.0.0.1",
@@ -614,5 +732,11 @@ def main(argv: list[str] | None = None) -> int:
     if not ns.no_browser:
         webbrowser.open(url)
     threading.Thread(target=_settle_loop, name="booker-settle", daemon=True).start()
+    every = _scan_interval()
+    if every > 0:
+        from . import scanner
+
+        threading.Thread(target=scanner.scheduler, args=(every,), name="booker-scan-scheduler", daemon=True).start()
+        print(f"Scanning for predictions every {every} minutes (BOOKER_SCAN_MINUTES=0 turns this off)")
     uvicorn.run(app, host=ns.host, port=ns.port, log_level="warning")
     return 0

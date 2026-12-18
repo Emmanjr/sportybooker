@@ -160,6 +160,15 @@ class RatingsBook:
         r = self._fits[key]
         return r if r.matches else None
 
+    def team_ratings(self, home: TeamStats, away: TeamStats, before_uts: int) -> tuple[TeamRating, TeamRating] | None:
+        """Both sides' fitted ratings for a same-league fixture, or None."""
+        sid = season_for(home, away)
+        r = self.ratings(sid, before_uts) if sid is not None else None
+        if not r:
+            return None
+        h, a = r.teams.get(home.uid), r.teams.get(away.uid)
+        return (h, a) if h and a and h.confident and a.confident else None
+
     def expected_goals(self, home: TeamStats, away: TeamStats, before_uts: int) -> tuple[float, float] | None:
         sid = season_for(home, away)
         if sid is None:

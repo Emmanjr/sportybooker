@@ -10,10 +10,10 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import requests
 
@@ -202,9 +202,9 @@ class StatsClient:
         return TeamStats(uid=uid, recent=recent, h2h=h2h)
 
     def fixtures_stats(
-        self, fixtures: list[tuple[int, int]], n: int = 10
+        self, fixtures: list[tuple[int, int]], n: int = 10, progress: Callable[[int, int], None] | None = None
     ) -> dict[tuple[int, int], tuple[TeamStats, TeamStats]]:
-        """Fetch stats for many (home_uid, away_uid) pairs concurrently."""
+        """Fetch stats for many (home_uid, away_uid) pairs concurrently; `progress(done, total)` after each."""
         uniq = list(dict.fromkeys(fixtures))
 
         def work(pair: tuple[int, int]) -> tuple[tuple[int, int], tuple[TeamStats, TeamStats]]:
@@ -214,8 +214,16 @@ class StatsClient:
             h2h = tuple(self.head_to_head(home, away))
             return pair, (TeamStats(home, tuple(h_rec), h2h, h_ut, h_t), TeamStats(away, tuple(a_rec), h2h, a_ut, a_t))
 
+        if progress is None:
+            with ThreadPoolExecutor(max_workers=self.workers) as pool:
+                return dict(pool.map(work, uniq))
+        out: dict[tuple[int, int], tuple[TeamStats, TeamStats]] = {}
         with ThreadPoolExecutor(max_workers=self.workers) as pool:
-            return dict(pool.map(work, uniq))
+            for fut in as_completed([pool.submit(work, p) for p in uniq]):
+                key, val = fut.result()
+                out[key] = val
+                progress(len(out), len(uniq))
+        return out
 
     # ------------------------------------------------------------ league tables (used by booker.motivated)
     def tournament_season_maps(self) -> tuple[dict[int, int], dict[int, int]]:

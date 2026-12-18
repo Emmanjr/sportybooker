@@ -478,6 +478,64 @@ def live_view() -> dict:
     return out
 
 
+# ------------------------------------------------------------------ AI research (booker/ai.py)
+# Informational only: nothing here changes a pick. Risk flags are stored against the pick so
+# `performance` can test whether they mean anything.
+
+
+class ExplainRequest(BaseModel):
+    fixture: str
+    kickoff: str | None = None
+    sport: str = "football"
+    market: str | None = None
+    selection: str | None = None
+    # The pick's identity, so its risk flag can be graded once it settles. Optional.
+    eventId: str | None = None
+    marketId: str | None = None
+    outcomeId: str | None = None
+    specifier: str = ""
+
+
+class OutcomeRequest(BaseModel):
+    fixture: str
+    kickoff: str | None = None
+    sport: str = "football"
+    market: str
+    selection: str
+    result: Literal["won", "lost"]
+    modelProb: float | None = None
+    score: str | None = None
+
+
+@app.get("/api/ai/status")
+def ai_status() -> dict:
+    from . import ai
+
+    return ai.status()
+
+
+@app.post("/api/ai/explain")
+def ai_explain(req: ExplainRequest) -> dict:
+    from . import ai
+
+    out = ai.explain_pick(req.fixture, req.kickoff, req.sport, req.market, req.selection)
+    if out.get("configured") and req.eventId and req.marketId and req.outcomeId and not out.get("cached"):
+        try:
+            history.record_research(req.eventId, req.marketId, req.outcomeId, req.specifier,
+                                    out.get("foundRecentNews", False), out.get("newsRiskFlag"))
+        except Exception:  # noqa: BLE001 - grading data is a bonus; never fail the research over it
+            pass
+    return out
+
+
+@app.post("/api/ai/outcome")
+def ai_outcome(req: OutcomeRequest) -> dict:
+    from . import ai
+
+    return ai.explain_outcome(req.fixture, req.kickoff, req.market, req.selection, req.result,
+                              req.modelProb, req.score, req.sport)
+
+
 @app.get("/api/performance")
 def performance_view() -> dict:
     from .performance import report

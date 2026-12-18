@@ -97,6 +97,38 @@ returns by edge band (higher bands should return more if the edge is real), and 
 logs several hundred picks, so this fills up in days rather than months. Picks set aside as "too good to
 trust" (edge over 20%, or 25+ points away from the bookmaker) are graded separately, to check that cap.
 
+### AI research (optional): team news, risk flags, "why did it lose?"
+
+Ported from the E Correct project. Press 🔎 on a pick (Build, Rollover) or **Research** on Check code to get:
+
+- **Team news**: Tavily searches the web for injury and lineup news on both sides, then Hugging Face drops pages
+  that aren't team news, such as old match reports and betting-tips filler.
+- **A summary**: Groq writes 2-3 sentences using only what the search found, with sources. Any link the search
+  didn't actually return is removed, so the model can't invent a source.
+- **A news-risk flag**: TypeSafe's Jev answers one yes/no question: does the news name a specific injury,
+  suspension or other disruption?
+
+On History, **Why?** on a settled pick reads the match reports and has Jev label the result as expected,
+disrupted or unclear.
+
+**This is context, not a model input.** Nothing here changes a probability, an edge or which picks qualify,
+because none of it has been measured against results yet (E Correct's rule too). Instead, every risk flag is
+stored against its pick, and Performance → "AI news-risk flag" compares flagged with unflagged picks once they
+settle. If flagged picks clearly fall short of the model, that is the evidence to let the flag into the model.
+
+Setup: copy `.env.example` to `.env` and add the free keys you have (Tavily is the only required one), then
+restart booker. `.env` is git-ignored. Results are cached for 3 hours, and uncached research is limited to
+30 runs a day to stay inside Tavily's free 1,000 searches a month.
+
+### Stake size and stricter edges at long odds
+
+- **Stake size**: under every slip, enter your bankroll and choose a risk profile (Conservative, Balanced or
+  Aggressive: tenth, quarter or half Kelly, capped at 2% / 5% / 5% of bankroll). Booker suggests a stake from the
+  slip's odds and win chance, and suggests nothing when the slip has no positive expected value.
+- **Longer odds need a bigger edge**: each pick needs `min edge + 1 point per point of odds above 2.00` (a 4.00
+  pick at the default 2% needs 4%). Longer odds mean thinner markets where model error looks like value
+  (E Correct's winner's-curse guard).
+
 ### `booker history` - did the picks actually land?
 
 ```bash

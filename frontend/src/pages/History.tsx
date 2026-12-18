@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { OutcomeWhy } from '../components/Research'
 import { AsyncButton, CopyButton, Empty, Msg, Stat, type MsgTone } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { KIND, money, pct, sgn, tone, when } from '../lib/format'
@@ -87,6 +88,7 @@ export default function History({ active }: { active: boolean }) {
                 <td className="num"><b>{l.odds != null ? l.odds.toFixed(2) : '–'}</b></td>
                 <td className="num">{l.score ? <b>{l.score}</b> : <span className="sub">–</span>}</td>
                 <td className="num sub wide">{l.model_prob != null ? 'model ' + pct(l.model_prob, 0) : ''}</td>
+                <td className="num">{(l.result === 'won' || l.result === 'lost') && <OutcomeWhy leg={l} />}</td>
               </tr>
             ))}</tbody></table></div>
           </div>

@@ -7,7 +7,7 @@ import { KIND, money, pct, sgn, signed, tone } from '../lib/format'
 import type { PerfRow } from '../lib/types'
 
 interface KindRow { key: string; n: number; hitRate: number; expected: number | null; avgOdds: number; units: number; staked: number; profit: number }
-interface ModelReport { settled: number; pending: number; overall: PerfRow; byMarket: PerfRow[]; byEdge: PerfRow[]; calibration: PerfRow[]; setAside: PerfRow | null }
+interface ModelReport { settled: number; pending: number; overall: PerfRow; byMarket: PerfRow[]; byEdge: PerfRow[]; calibration: PerfRow[]; setAside: PerfRow | null; newsRisk?: PerfRow[] }
 interface Report {
   overall: PerfRow
   slips: { n: number; won: number; units: number; byKind: KindRow[] }
@@ -43,6 +43,8 @@ function ModelSection({ m }: { m: ModelReport }) {
           <PerfTable title="Model: by edge" rows={m.byEdge} col="Edge" sub="both sides of every market are logged, so only compare bands: higher should return more" />
           <PerfTable title="Model: is it honest?" rows={m.calibration} col="Model said" sub="picks the model gave X% should win about X% of the time" />
           <PerfTable title="Model: by market" rows={m.byMarket} col="Market" />
+          <PerfTable title="AI news-risk flag" rows={m.newsRisk ?? []} col="Jev flag"
+            sub="picks researched before kick-off; if the flag means anything, flagged picks fall short of the model more often" />
         </>
       )}
     </>

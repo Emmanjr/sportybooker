@@ -127,6 +127,24 @@ def drop_anomalies(cands: list[Candidate], log: Callable[[str], None]) -> list[C
     return kept
 
 
+# Winner's-curse guard (from E Correct's edgeDetection.js): the edge a pick must show rises with its odds.
+# Longer odds mean thinner markets where ordinary model error passes for value, and scanning many markets
+# for the biggest edge favours exactly those errors. +1 point of required edge per point of odds above 2.0.
+EDGE_PER_ODDS_POINT = 0.01
+
+
+def min_edge_for_odds(base: float, odds: float) -> float:
+    return base + EDGE_PER_ODDS_POINT * max(0.0, odds - 2.0)
+
+
+def filter_long_odds(cands: list[Candidate], base: float, log: Callable[[str], None]) -> list[Candidate]:
+    kept = [c for c in cands if c.edge is not None and c.edge >= min_edge_for_odds(base, c.odds)]
+    if len(kept) < len(cands):
+        log(f"Dropped {len(cands) - len(kept)} longer-odds pick(s) below their odds-scaled edge "
+            f"(+{EDGE_PER_ODDS_POINT:.0%} per point of odds above 2.00)")
+    return kept
+
+
 def model_group(sport_id: str) -> str:
     return "football" if sport_id in FOOTBALL_SPORTS else "two_way"
 

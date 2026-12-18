@@ -234,7 +234,21 @@ def model_report(path: Path | None = None) -> dict:
         "calibration": _calibration_rows(trusted),
         # Did the edge cap set aside real winners? If these beat the model's own numbers, loosen it.
         "setAside": _row("Set aside as too good to trust", flagged) if flagged else None,
+        "newsRisk": _news_risk_rows(rows, path),
     }
+
+
+def _news_risk_rows(rows: list[dict], path: Path | None) -> list[dict]:
+    """Settled picks that had AI research, split by Jev's news-risk flag. This is the test the flag has to
+    pass before it may touch a pick: flagged picks should fall short of the model's numbers more often."""
+    research = history.list_research(path)
+    def label(r: dict) -> tuple[int, str] | None:
+        x = research.get((r["event_id"], r["market_id"], r["outcome_id"], r["specifier"] or ""))
+        if not x or x["flagged"] is None:
+            return None
+        return (0, "Flagged: news risk") if x["flagged"] else (1, "Not flagged")
+    keyed = [(label(r), r) for r in rows]
+    return _group([r for k, r in keyed if k], lambda r: label(r), by_order=True)
 
 
 def report(path: Path | None = None) -> dict:

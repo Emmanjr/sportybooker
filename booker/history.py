@@ -69,6 +69,14 @@ CREATE TABLE IF NOT EXISTS predictions (
     PRIMARY KEY (event_id, market_id, outcome_id, specifier)
 );
 CREATE INDEX IF NOT EXISTS predictions_pending ON predictions(result, start_ms);
+-- AI news research on a pick (booker/ai.py). Informational: stored so the flag can be graded against
+-- results before it is ever allowed to influence a pick. Latest research per pick wins.
+CREATE TABLE IF NOT EXISTS research (
+    event_id TEXT NOT NULL, market_id TEXT NOT NULL, outcome_id TEXT NOT NULL, specifier TEXT NOT NULL DEFAULT '',
+    at_ms INTEGER NOT NULL,
+    found_news INTEGER, flagged INTEGER, flag_prob REAL,
+    PRIMARY KEY (event_id, market_id, outcome_id, specifier)
+);
 """
 # Settling looks each fixture up once; cap a pass so a big backlog can't stall the web server's settler.
 MAX_PREDICTION_EVENTS_PER_SETTLE = 150
@@ -156,6 +164,23 @@ def list_predictions(settled_only: bool = True, path: Path | None = None) -> lis
     q = "SELECT * FROM predictions" + (" WHERE result NOT IN ('pending', 'unknown')" if settled_only else "")
     with _db(path) as con:
         return [dict(r) for r in con.execute(q + " ORDER BY start_ms")]
+
+
+def record_research(event_id: str, market_id: str, outcome_id: str, specifier: str, found_news: bool,
+                    flag: dict | None, path: Path | None = None, now_ms: int | None = None) -> None:
+    """Remember what AI research said about a pick, so the risk flag can be graded once it settles."""
+    with _db(path) as con:
+        con.execute(
+            "INSERT OR REPLACE INTO research VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (str(event_id), str(market_id), str(outcome_id), specifier or "", now_ms or int(time.time() * 1000),
+             int(bool(found_news)), None if flag is None else int(bool(flag.get("flagged"))),
+             None if flag is None else flag.get("probability")))
+
+
+def list_research(path: Path | None = None) -> dict[tuple, dict]:
+    with _db(path) as con:
+        return {(r["event_id"], r["market_id"], r["outcome_id"], r["specifier"]): dict(r)
+                for r in con.execute("SELECT * FROM research")}
 
 
 def delete(slip_id: int, path: Path | None = None) -> bool:

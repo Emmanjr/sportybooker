@@ -282,3 +282,22 @@ tbody tr:hover { background: var(--panel-2); }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: .01ms !important; transition: none !important; } }
 @media print { .page-title, .toasts { display: none !important; } }
 @media (max-width: 1400px) { .xwide { display: none; } }
+
+/* AI research + staking */
+.research { padding: 12px 14px; border-left: 3px solid var(--info); background: var(--info-soft); border-radius: 8px; font-size: 13px; white-space: normal; }
+.research p { margin: 6px 0; }
+.research-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.research .factors { margin: 6px 0; padding-left: 18px; }
+.research code { font-size: 12px; }
+.sources { margin: 6px 0; padding-left: 18px; font-size: 12px; }
+.sources a { color: var(--info); }
+tr.research-row > td { padding: 0 12px 12px; background: var(--panel); }
+tr.research-row:hover { background: none; }
+.row-actions { white-space: nowrap; }
+.rm.on { color: var(--info); }
+.stakebar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; }
+.stakebar .grow { flex: 1; min-width: 220px; font-size: 13px; }
+.stakebar input { width: 130px; }
+.stakebar select { width: 140px; }
+.why { display: inline-flex; gap: 4px; align-items: center; }
+.leg-row .nums .chip { white-space: nowrap; }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BookingCode } from '../components/BookingCode'
+import { ResearchToggle } from '../components/Research'
 import { AsyncButton, Empty, Field, Msg, Progress, RegionSelect, Spinner, Stat } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { useStoredForm } from '../lib/forms'
@@ -75,6 +76,7 @@ function CheckView({ d }: { d: CheckResult }) {
                 <span className={tone(p.edge)}>{sgn(p.edge)}</span>
                 <span className={`badge ${l.verdict}`}>{VERDICT[l.verdict] ?? l.verdict}</span>
                 {d.weakest === i && <span className="badge weak">Weakest</span>}
+                {!l.started && <ResearchToggle p={p} />}
               </div>
             </div>
             {l.warning && <div style={{ padding: '0 16px 12px' }}><Msg tone="warn">{l.warning}</Msg></div>}

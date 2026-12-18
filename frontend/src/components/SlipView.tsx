@@ -1,11 +1,14 @@
 // Results of a slip build (Build tab) or a rollover leg (Rollover tab): stats, picks table, ladder, book bar.
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorText } from '../lib/api'
 import { money, pct, sgn, tone, when } from '../lib/format'
 import { bookBody, recalc } from '../lib/slip'
 import type { Booking, Slip } from '../lib/types'
 import { BookingCode } from './BookingCode'
+import { ResearchPanel } from './Research'
+import { RISK_PROFILES, suggestStake } from '../lib/staking'
+import { pickWin } from '../lib/slip'
 import { useToast } from '../lib/toast'
 import { AsyncButton, Empty, FormLetters, Msg, ProbBar, Stat } from './ui'
 
@@ -32,6 +35,8 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
   const toast = useToast()
   if (booking) return <BookingCode b={booking} />
   return (
+    <>
+    <StakeAdvisor slip={slip} onUse={(n) => setStake(String(n))} />
     <div className="panel bookbar">
       <div className="grow">
         {status ? <span className={status.tone}>{status.text}</span>
@@ -59,12 +64,49 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
         catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) }
       }}>Book on SportyBet</AsyncButton>
     </div>
+    </>
+  )
+}
+
+const BANKROLL_KEY = 'booker.bankroll.v1'
+
+/** Fractional-Kelly stake suggestion for the whole slip (E Correct's risk profiles). */
+function StakeAdvisor({ slip, onUse }: { slip: Slip; onUse: (stake: number) => void }) {
+  const [saved] = useState(() => { try { return JSON.parse(localStorage.getItem(BANKROLL_KEY) ?? '{}') } catch { return {} } })
+  const [bankroll, setBankroll] = useState<string>(saved.bankroll ?? '')
+  const [profile, setProfile] = useState<string>(saved.profile ?? 'balanced')
+  const remember = (b: string, p: string) => { try { localStorage.setItem(BANKROLL_KEY, JSON.stringify({ bankroll: b, profile: p })) } catch { /* ignore */ } }
+  const odds = slip.totalOdds, p = slip.selections.length ? slip.selections.reduce((a, x) => a * pickWin(x), 1) : null
+  const prof = RISK_PROFILES[profile] ?? RISK_PROFILES.balanced
+  const br = Number(bankroll)
+  const advice = br > 0 && odds && p != null ? suggestStake(br, p, odds, prof) : null
+  return (
+    <div className="panel stakebar">
+      <div className="grow">
+        <b>Stake size</b>{' '}
+        {!advice ? <span className="sub">Enter your bankroll for a suggested stake (fractional Kelly).</span>
+          : advice.stake <= 0 ? <span className="sub">No stake: at these odds the slip has no positive expected value on the model's numbers.</span>
+          : <span>Suggested <b>{money(advice.stake)}</b> <span className="sub">
+              ({prof.label}: {prof.kellyFraction === 0.25 ? 'quarter' : prof.kellyFraction === 0.5 ? 'half' : 'tenth'} Kelly
+              {advice.capped ? `, capped at ${prof.maxStakePct * 100}% of bankroll` : ''})</span></span>}
+      </div>
+      <input type="number" min="1" placeholder="Bankroll" value={bankroll} aria-label="Bankroll"
+        onChange={(e) => { setBankroll(e.target.value); remember(e.target.value, profile) }} />
+      <select value={profile} aria-label="Risk profile" onChange={(e) => { setProfile(e.target.value); remember(bankroll, e.target.value) }}>
+        {Object.entries(RISK_PROFILES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+      </select>
+      {advice && advice.stake > 0 && <button type="button" onClick={() => onUse(advice.stake)}>Use</button>}
+    </div>
   )
 }
 
 export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: Slip) => void; kind: 'slip' | 'rollover' }) {
   const picks = slip.selections
   const [undo, setUndo] = useState<{ slip: Slip; label: string } | null>(null)
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const rowKey = (p: Slip['selections'][number]) => `${p.eventId}-${p.outcomeId}-${p.specifier}`
+  const toggle = (k: string) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
+  const cols = slip.useEdge ? 11 : 7
   const remove = (i: number) => {
     setUndo({ slip, label: `${picks[i].fixture}: ${picks[i].pick}` })
     onChange(recalc(slip, picks.filter((_, j) => j !== i)))
@@ -111,7 +153,8 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
             : <th className="num">Book</th>}
           <th /></tr></thead>
         <tbody>{picks.map((p, i) => (
-          <tr key={`${p.eventId}-${p.outcomeId}-${p.specifier}`}>
+          <Fragment key={rowKey(p)}>
+          <tr>
             <td>{i + 1}</td>
             <td className="ko">{when(p.startTime)}</td>
             <td className="wrap"><div className="fx">{p.fixture}</div><div className="sub">{p.league}</div><div className="sub m-only">{when(p.startTime)}</div></td>
@@ -125,8 +168,14 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
                 <td className={`num ${tone(p.edge)}`}><b>{sgn(p.edge)}</b></td>
               </>
             ) : <td className="num">{pct(p.bookProb)}</td>}
-            <td><button className="rm" title="Remove this pick" aria-label={`Remove ${p.fixture}`} onClick={() => remove(i)}>✕</button></td>
+            <td className="row-actions">
+              <button className={`rm${open.has(rowKey(p)) ? ' on' : ''}`} title="AI research: team news for this match" aria-label={`Research ${p.fixture}`}
+                aria-expanded={open.has(rowKey(p))} onClick={() => toggle(rowKey(p))}>🔎</button>
+              <button className="rm" title="Remove this pick" aria-label={`Remove ${p.fixture}`} onClick={() => remove(i)}>✕</button>
+            </td>
           </tr>
+          {open.has(rowKey(p)) && <tr className="research-row"><td colSpan={cols}><ResearchPanel p={p} /></td></tr>}
+          </Fragment>
         ))}</tbody>
       </table></div>
       <Ladder slip={slip} />

@@ -41,6 +41,12 @@ class WebTests(unittest.TestCase):
 
     def test_index_and_options(self):
         self.assertIn("booker", self.client.get("/").text)
+        self.assertIn('id="f-build"', self.client.get("/classic").text)  # the original page, kept side by side
+        if (web.APP / "index.html").exists():  # React build present: / serves it, and its assets load
+            page = self.client.get("/").text
+            self.assertIn('id="root"', page)
+            asset = page.split('src="', 1)[1].split('"', 1)[0]
+            self.assertEqual(self.client.get(asset).status_code, 200)
         o = self.client.get("/api/options").json()
         self.assertIn("ng", o["regions"])
         self.assertIn("football", [s["name"] for s in o["sports"]])

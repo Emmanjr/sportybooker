@@ -18,6 +18,7 @@ from typing import Any, Callable, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import backtest as backtest_mod
@@ -325,8 +326,21 @@ def _rollover_payload(args: argparse.Namespace, log: Callable[[str], None]) -> d
 # ------------------------------------------------------------------------------------- endpoints
 
 
+# The React app (frontend/, built by `npm run build` into static/app). Until it has been built, `/` falls back
+# to the original single-file page, which also stays reachable at /classic while the two run side by side.
+APP = STATIC / "app"
+if (APP / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=APP / "assets"), name="assets")
+
+
 @app.get("/", include_in_schema=False)
 def index() -> FileResponse:
+    built = APP / "index.html"
+    return FileResponse(built if built.exists() else STATIC / "index.html")
+
+
+@app.get("/classic", include_in_schema=False)
+def classic() -> FileResponse:
     return FileResponse(STATIC / "index.html")
 
 

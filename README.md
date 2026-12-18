@@ -25,6 +25,19 @@ python -m booker web                    # opens http://127.0.0.1:8000
 python -m booker web --host 0.0.0.0     # reachable from your phone on the same Wi-Fi (http://<your-computer-ip>:8000)
 ```
 
+The UI is a React + TypeScript app in `frontend/`. Its built copy is committed in `booker/static/app/`,
+so running it needs only Python. The original single-file page is still served at `/classic`.
+
+To work on the UI (needs Node 20+):
+
+```bash
+cd frontend && npm install
+python -m booker web --no-browser       # API on :8000 (in another terminal)
+npm run dev                             # http://localhost:5173, live reload, /api proxied to :8000
+npm run build                           # typecheck + rebuild booker/static/app (commit the result)
+npm test                                # frontend unit tests (Vitest)
+```
+
 Each tab has the same settings as its CLI command:
 
 - **Build**: build a slip and see each pick's form, bookmaker probability, model probability and edge.
@@ -116,7 +129,9 @@ The CLI and the UI share the same functions: `booker/service.py` (slip pipeline)
 `backtest.run`, `booker/motivated/cli.load_tables` and `booker/history.py`. Motivation mode
 (`booker/motivated/`) adds the league-table engine, its market rules and its model on top of the same
 client, stats, selector and goal model. `booker/web.py` is a thin FastAPI
-layer over them, and `booker/static/index.html` is the whole front end (no build step).
+layer over them. The front end is `frontend/` (React, TypeScript, Vite): `src/pages/` has one file per
+tab, `src/components/` the shared pieces, `src/lib/` the API client and helpers. It builds into
+`booker/static/app/`; `booker/static/index.html` is the original page, kept at `/classic`.
 
 ## Usage
 
@@ -317,6 +332,7 @@ lands on the slip if the model rated it and the price still looks short.
 
 ```bash
 python -m unittest discover -s tests
+cd frontend && npm test
 ```
 
 ## Caveats

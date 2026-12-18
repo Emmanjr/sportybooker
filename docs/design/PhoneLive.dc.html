@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker phone · Live</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 390px; min-height: 844px; display: flex; flex-direction: column; background: var(--bg)">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--bd); background: var(--sf)">
+    <b style="font: 700 18px 'Inter Tight'; display: inline-flex; align-items: center; gap: 8px"><span class="live-dot"></span>Live</b>
+    <span class="t3" style="font-size: 12px">3 in play · 16:41</span>
+  </header>
+  <main style="flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+    <div role="status" class="flash" style="display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--bd); background: var(--sf)">
+      <span class="badge b-pos pop">GOAL 69′</span>
+      <div style="display: flex; flex-direction: column; font-size: 13px"><b>Freiburg 1 – 1 Mainz 05</b><span class="t2" style="font-size: 12px">BTTS won · Ticket B now 1 of 2</span></div>
+    </div>
+    <div class="seg" role="group" aria-label="Show" style="width: 100%"><button type="button" class="on" style="flex: 1; height: 38px">All picks</button><button type="button" style="flex: 1; height: 38px">My accumulators</button></div>
+    <div class="stagger" style="display: flex; flex-direction: column; gap: 10px">
+      <sc-for list="{{games}}" as="g" hint-placeholder-count="5">
+        <article class="card" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px"><span class="t3">{{g.lg}}</span><span class="{{g.clockCls}}">{{g.clock}}</span></div>
+          <div style="display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center">
+            <span style="font-weight: 600">{{g.h}}</span><span class="{{g.hsCls}}" style="font: 700 18px/1 'Inter Tight'; padding: 2px 6px; border-radius: 6px">{{g.hs}}</span>
+            <span style="font-weight: 600">{{g.a}}</span><span class="{{g.asCls}}" style="font: 700 18px/1 'Inter Tight'; padding: 2px 6px; border-radius: 6px">{{g.as}}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: {{g.bg}}"><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 600; font-size: 13px">{{g.pick}}</span><span class="t2" style="font-size: 12px">{{g.why}}</span></div><span class="{{g.badge}}">{{g.status}}</span></div>
+        </article>
+      </sc-for>
+    </div>
+    <h2 style="font-size: 16px; margin-top: 6px">Accumulators in play</h2>
+    <div class="card" style="padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between"><b>Ticket A <span class="mono t2" style="font-weight: 500">3.26×</span></b><span class="num" style="font-weight: 700">64% <span class="t3" style="font-weight: 500; font-size: 12px">live chance</span></span></div>
+      <div style="display: flex; gap: 4px"><span style="flex: 1; height: 6px; border-radius: 99px; background: var(--pos)"></span><span style="flex: 1; height: 6px; border-radius: 99px; background: var(--sf3)"></span><span style="flex: 1; height: 6px; border-radius: 99px; background: var(--sf3)"></span></div>
+      <span class="t2" style="font-size: 12px">1 of 3 won · Bologna 18:00 · Lens Sun</span>
+    </div>
+    <div class="card" style="padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between"><b>Ticket B <span class="mono t2" style="font-weight: 500">3.53×</span></b><span class="num" style="font-weight: 700">71% <span class="t3" style="font-weight: 500; font-size: 12px">live chance</span></span></div>
+      <div style="display: flex; gap: 4px"><span style="flex: 1; height: 6px; border-radius: 99px; background: var(--pos)"></span><span style="flex: 1; height: 6px; border-radius: 99px; background: var(--brs); border: 1px solid var(--br)"></span></div>
+      <span class="t2" style="font-size: 12px">1 of 2 won · Brentford Under 2.5 on track, 41′</span>
+    </div>
+    <p class="t3" style="font-size: 12px; text-align: center; padding: 8px 0">18+ · Results settle automatically at full time</p>
+  </main>
+  <nav aria-label="Main" style="display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--bd); background: var(--sf); padding: 4px 4px 10px">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><a href="{{t.href}}" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; justify-content: center; text-decoration: none; font-size: 11px; font-weight: 600; color: {{t.c}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.d}}"></path></svg>{{t.l}}</a></sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":1480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const S = { win: ['badge b-pos', 'var(--poss)'], lose: ['badge b-neg', 'var(--negs)'], on: ['badge b-pos', 'var(--sf2)'], wait: ['badge b-neu', 'var(--sf2)'] };
+    const g = (lg, clock, live, h, a, hs, as, pick, status, kind, why, flash) => ({ lg, clock, clockCls: live ? 'badge b-neg' : 't3', h, a, hs, as, pick, status, why, badge: S[kind][0], bg: S[kind][1], hsCls: 'num' + (flash === 'h' ? ' flash' : ''), asCls: 'num' + (flash === 'a' ? ' flash' : '') });
+    const tabs = [['Predictions', 'PhonePredictions.dc.html', 'M3 12h4l3-8 4 16 3-8h4'], ['Accas', 'PhoneAccas.dc.html', 'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z'], ['Live', 'PhoneLive.dc.html', 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8'], ['Record', 'Results.dc.html', 'M4 4v16h16M8 15l4-5 3 3 5-7'], ['More', 'CheckCode.dc.html', 'M5 12h.01M12 12h.01M19 12h.01']];
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      tabs: tabs.map(([l, href, d], i) => ({ l, href, d, c: i === 2 ? 'var(--tx)' : 'var(--tx3)' })),
+      games: [
+        g('Bundesliga', '● 69′', true, 'Freiburg', 'Mainz 05', '1', '1', 'Both teams to score @ 1.72', 'Won', 'win', 'Settled early', 'a'),
+        g('Premier League', '● 41′', true, 'Brentford', 'Nottingham Forest', '1', '0', 'Under 2.5 @ 2.05', 'On track', 'on', '1 goal, needs 2 or fewer'),
+        g('Championship', '● 41′', true, 'Hull City', 'Millwall', '1', '0', 'Away win @ 3.60', 'Behind', 'lose', 'Needs 2 Millwall goals'),
+        g('La Liga', 'Full time', false, 'Real Sociedad', 'Getafe', '2', '0', 'Home win @ 1.80', 'Won', 'win', 'Settled 15:56'),
+        g('Serie A', '18:00', false, 'Bologna', 'Torino', '–', '–', 'Double chance 1X @ 1.36', 'Later', 'wait', 'Line-ups at 17:00'),
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

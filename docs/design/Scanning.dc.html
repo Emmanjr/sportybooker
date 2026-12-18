@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Scan in progress</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="predictions" theme="{{theme}}" hint-size="100%,760px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 28px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-direction: column; gap: 6px">
+      <span class="eyebrow">Saturday 19 December</span>
+      <h1 style="font-size: 32px; line-height: 1.1">Value predictions</h1>
+    </header>
+
+    <section class="card" aria-label="Scan progress" aria-live="polite" style="padding: 22px 24px; display: flex; flex-wrap: wrap; gap: 28px">
+      <div style="flex: 999 1 420px; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px">
+          <h2 style="font-size: 18px">The model is working</h2>
+          <span class="mono" style="font-size: 18px; font-weight: 600">00:{{secs}} <span class="t3" style="font-size: 12px; font-family: Inter">of about 0:45</span></span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <div style="display: grid; grid-template-columns: 24px 1fr auto; gap: 12px; align-items: center"><span style="width: 22px; height: 22px; border-radius: 50%; background: var(--pos); color: var(--onbr); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">✓</span><span>Reading fixtures</span><span class="num t3" style="font-size: 13px">412 matches · 9 leagues</span></div>
+          <div style="display: grid; grid-template-columns: 24px 1fr auto; gap: 12px; align-items: center"><span style="width: 22px; height: 22px; border-radius: 50%; background: var(--pos); color: var(--onbr); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">✓</span><span>Fetching bookmaker odds</span><span class="num t3" style="font-size: 13px">3,296 prices</span></div>
+          <div style="display: grid; grid-template-columns: 24px 1fr auto; gap: 12px; align-items: center"><span class="spin" style="width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--sf3); border-top-color: var(--br)"></span><b>Rating every match</b><span class="num" style="font-size: 13px; font-weight: 600">{{rated}} / 412</span></div>
+          <div style="margin-left: 36px" class="trk"><span class="fm" style="width: {{pct}}%"></span></div>
+          <div style="display: grid; grid-template-columns: 24px 1fr auto; gap: 12px; align-items: center" class="t3"><span style="width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bd2)"></span><span>Checking prices against the caution rules</span><span></span></div>
+          <div style="display: grid; grid-template-columns: 24px 1fr auto; gap: 12px; align-items: center" class="t3"><span style="width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--bd2)"></span><span>Choosing predictions</span><span></span></div>
+        </div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="btn sm" type="button" onClick="{{toggle}}" aria-expanded="{{open}}">{{detailsLabel}}</button><button class="btn sm ghost" type="button">Cancel scan</button></div>
+        <sc-if value="{{open}}" hint-placeholder-val="{{true}}">
+          <div class="mono" style="background: var(--sf2); border-radius: 10px; padding: 12px 14px; font-size: 12px; line-height: 1.7; color: var(--tx2)">
+            <div>16:20:04  fixtures   Premier League 10 · La Liga 10 · Serie A 10 …</div>
+            <div>16:20:11  odds       3,296 prices from 1 bookmaker, margin 5.1%</div>
+            <div>16:20:19  ratings    attack/defence refit on 2,118 matches this season</div>
+            <div>16:20:27  rating     Bologna v Torino · 1X 80% vs 74% · edge +9%</div>
+            <div style="color: var(--tx)">16:20:31  rating     Everton v Fulham · home 64% vs 42% · flagged: too good to trust</div>
+          </div>
+        </sc-if>
+      </div>
+      <div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: 12px; background: var(--sf2)">
+        <span class="eyebrow">While you wait</span>
+        <p style="font: 600 16px/1.45 'Inter Tight'">{{tip}}</p>
+        <div style="display: flex; gap: 6px"><sc-for list="{{dots}}" as="d" hint-placeholder-count="4"><span style="width: 6px; height: 6px; border-radius: 50%; background: {{d}}"></span></sc-for></div>
+        <span class="t3" style="font-size: 12px; margin-top: auto">Scans run every 15 minutes on their own. You can leave this page.</span>
+      </div>
+    </section>
+
+    <section class="card" aria-hidden="true" style="overflow: hidden">
+      <div style="padding: 12px 16px; border-bottom: 1px solid var(--bd); background: var(--sf2)"><div class="sk" style="width: 220px; height: 10px"></div></div>
+      <sc-for list="{{skel}}" as="s" hint-placeholder-count="5">
+        <div style="display: grid; grid-template-columns: 84px minmax(240px, 1.6fr) 150px minmax(190px, 1fr) 70px 96px; gap: 16px; padding: 18px 16px; border-bottom: 1px solid var(--bd); align-items: center">
+          <div class="sk" style="height: 26px"></div>
+          <div style="display: flex; flex-direction: column; gap: 8px"><div class="sk" style="height: 10px; width: {{s.a}}%"></div><div class="sk" style="height: 10px; width: {{s.b}}%"></div></div>
+          <div class="sk" style="height: 26px"></div>
+          <div style="display: flex; flex-direction: column; gap: 6px"><div class="sk" style="height: 6px"></div><div class="sk" style="height: 6px; width: 80%"></div></div>
+          <div class="sk" style="height: 18px"></div>
+          <div class="sk" style="height: 18px; width: 60%"></div>
+        </div>
+      </sc-for>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: true, t: 27, tip: 0 }; }
+  componentDidMount() {
+    this.mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const start = () => { if (!this.iv && !this.mq.matches) this.iv = setInterval(() => this.setState((s) => ({ t: s.t >= 44 ? 21 : s.t + 1, tip: s.t % 5 === 0 ? (s.tip + 1) % 4 : s.tip })), 1000); };
+    const stop = () => { clearInterval(this.iv); this.iv = null; };
+    this.onMq = () => (this.mq.matches ? stop() : start());
+    this.mq.addEventListener('change', this.onMq);
+    start();
+  }
+  componentWillUnmount() { clearInterval(this.iv); this.mq && this.mq.removeEventListener('change', this.onMq); }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const tips = [
+      'The model prices every match first, then compares. It never starts from the bookmaker\u2019s number.',
+      'Most days, most prices are fair. A short list is a good sign, not a quiet day.',
+      'Every rating is logged, even the ones never published, so the record can\u2019t be cherry-picked.',
+      'A pick that looks too good is usually missing news. Those are held back.',
+    ];
+    const rated = Math.min(412, Math.round((this.state.t - 18) / 27 * 412));
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      secs: String(this.state.t).padStart(2, '0'), rated, pct: Math.round(rated / 412 * 100),
+      open: this.state.open, detailsLabel: this.state.open ? 'Hide details' : 'Show details',
+      toggle: () => this.setState({ open: !this.state.open }),
+      tip: tips[this.state.tip], dots: tips.map((_, i) => (i === this.state.tip ? 'var(--tx)' : 'var(--bd2)')),
+      skel: [[70, 55], [62, 48], [74, 60], [58, 44], [66, 52]].map(([a, b]) => ({ a, b })),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Model lab</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="lab" theme="{{theme}}" hint-size="100%,760px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 0; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 6px; max-width: 700px">
+        <span class="eyebrow">For power users</span>
+        <h1 style="font-size: 32px; line-height: 1.1">Model lab</h1>
+        <p class="t2">How well the model actually works, measured the same way every week. If a market isn't beating a simple guess, it says so here first.</p>
+      </div>
+      <button class="btn pri" type="button">Replay last 500 matches <span class="kbd">⌘↵</span></button>
+    </header>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 4px"><span class="eyebrow">Version</span><b class="num" style="font: 700 22px/1.3 'Inter Tight'">v4.2</b><span class="t3" style="font-size: 12px">Ratings refit daily at 02:00</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 4px"><span class="eyebrow">Calibration fitted</span><b class="num" style="font: 700 22px/1.3 'Inter Tight'">16 Dec, 02:00</b><span class="t3" style="font-size: 12px">Replayed 1,840 matches · next 23 Dec</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 4px"><span class="eyebrow">Calibration error <button class="q" type="button" aria-label="What is calibration error?">?</button></span><b class="num" style="font: 700 22px/1.3 'Inter Tight'">1.9 pts <span class="t3" style="font-size: 13px; font-weight: 500">was 4.1</span></b><span class="t3" style="font-size: 12px">Average gap between said % and won %</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 4px"><span class="eyebrow">Matches rated</span><b class="num" style="font: 700 22px/1.3 'Inter Tight'">38,412</b><span class="t3" style="font-size: 12px">Since launch, every one logged</span></div>
+    </section>
+
+    <section class="card" aria-label="Backtest" style="overflow: hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; gap: 12px; flex-wrap: wrap"><div><h2 style="font-size: 17px">Backtest · last 500 matches</h2><p class="t3" style="font-size: 12px; margin-top: 2px">Accuracy score: lower is better. Compared with simply guessing each market's average outcome.</p></div><span class="t3" style="font-size: 12px">Run 18 Dec, 03:12 · 41 s</span></div>
+      <div style="overflow-x: auto">
+      <table class="tbl" style="min-width: 760px">
+        <thead><tr><th scope="col" style="width: 22%">Market</th><th scope="col" style="width: 12%; text-align: right">Model score</th><th scope="col" style="width: 14%; text-align: right">Guessing average</th><th scope="col" style="width: 30%">Better than guessing</th><th scope="col" style="width: 22%">Verdict</th></tr></thead>
+        <tbody>
+          <tr><th scope="row" style="text-align: left; font: 600 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Match result (1X2)</th><td class="mono" style="text-align: right">0.592</td><td class="mono t2" style="text-align: right">0.641</td><td><div style="display: flex; align-items: center; gap: 8px"><div class="trk" style="flex: 1"><span class="fm" style="width: 76%"></span></div><b class="num pos" style="width: 40px; text-align: right">7.6%</b></div></td><td><span class="badge b-pos">Useful · published</span></td></tr>
+          <tr><th scope="row" style="text-align: left; font: 600 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Double chance</th><td class="mono" style="text-align: right">0.168</td><td class="mono t2" style="text-align: right">0.181</td><td><div style="display: flex; align-items: center; gap: 8px"><div class="trk" style="flex: 1"><span class="fm" style="width: 72%"></span></div><b class="num pos" style="width: 40px; text-align: right">7.2%</b></div></td><td><span class="badge b-pos">Useful · published</span></td></tr>
+          <tr><th scope="row" style="text-align: left; font: 600 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Over / under 2.5</th><td class="mono" style="text-align: right">0.236</td><td class="mono t2" style="text-align: right">0.249</td><td><div style="display: flex; align-items: center; gap: 8px"><div class="trk" style="flex: 1"><span class="fm" style="width: 52%"></span></div><b class="num pos" style="width: 40px; text-align: right">5.2%</b></div></td><td><span class="badge b-pos">Useful · published</span></td></tr>
+          <tr><th scope="row" style="text-align: left; font: 600 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Over / under 1.5</th><td class="mono" style="text-align: right">0.183</td><td class="mono t2" style="text-align: right">0.188</td><td><div style="display: flex; align-items: center; gap: 8px"><div class="trk" style="flex: 1"><span class="fm" style="width: 27%"></span></div><b class="num" style="width: 40px; text-align: right">2.7%</b></div></td><td><span class="badge b-wrn">Marginal · weak in 3 leagues</span></td></tr>
+          <tr><th scope="row" style="text-align: left; font: 600 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Both teams to score</th><td class="mono" style="text-align: right">0.246</td><td class="mono t2" style="text-align: right">0.250</td><td><div style="display: flex; align-items: center; gap: 8px"><div class="trk" style="flex: 1"><span class="fm" style="width: 16%"></span></div><b class="num" style="width: 40px; text-align: right">1.6%</b></div></td><td><span class="badge b-wrn">Marginal · weak in 5 leagues</span></td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch">
+      <section class="card" style="flex: 1 1 380px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="font-size: 17px">Built-in caution</h2>
+        <p class="t3" style="font-size: 12px">Rules that hold a prediction back. Held picks are still logged and graded.</p>
+        <div style="display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+          <div style="display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 12px; border-radius: 8px; background: var(--sf2)"><b>Too good to trust</b><span class="num t2">gap &gt; 15 pts</span><span class="t2" style="grid-column: 1 / -1">Usually means the model is missing news. 31 held this month; they hit 44%.</span></div>
+          <div style="display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 12px; border-radius: 8px; background: var(--sf2)"><b>Long odds need a bigger edge</b><span class="num t2">3.00+ → 10% · 4.00+ → 15%</span><span class="t2" style="grid-column: 1 / -1">Long prices swing more, so the bar rises with the odds.</span></div>
+          <div style="display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 12px; border-radius: 8px; background: var(--sf2)"><b>Weak markets need proof</b><span class="num t2">200 graded picks</span><span class="t2" style="grid-column: 1 / -1">A league-and-market pair that hasn't beaten guessing (Eredivisie BTTS, say) publishes only after 200 graded picks do.</span></div>
+        </div>
+      </section>
+
+      <section class="card" style="flex: 1 1 380px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px"><h2 style="font-size: 17px">Grading the AI news flag</h2><span class="badge b-neu">Display only</span></div>
+        <p class="t3" style="font-size: 12px">Does the risk flag spot trouble? Hit rate of published picks by flag, against what the model expected.</p>
+        <sc-for list="{{flags}}" as="f" hint-placeholder-count="4">
+          <div style="display: grid; grid-template-columns: 120px 1fr 92px; gap: 12px; align-items: center; font-size: 13px">
+            <div style="display: flex; flex-direction: column; gap: 2px"><span class="{{f.badge}}" style="align-self: flex-start">{{f.k}}</span><span class="t3" style="font-size: 11px">{{f.n}} picks</span></div>
+            <div style="display: flex; flex-direction: column; gap: 3px"><div class="trk" style="height: 7px"><span style="width: {{f.a}}%; background: var(--ink)"></span></div><div class="trk" style="height: 7px"><span class="fm" style="width: {{f.e}}%"></span></div></div>
+            <span class="num" style="text-align: right"><b>{{f.a}}%</b> <span class="t3">/ {{f.e}}%</span></span>
+          </div>
+        </sc-for>
+        <div style="padding: 10px 12px; border-radius: 8px; background: var(--infs); font-size: 13px"><b>Reading:</b> high-risk flags underperform by 16 points on 21 picks. Promising, but not yet enough evidence to let the flag change the numbers.</div>
+      </section>
+    </div>
+
+    <section class="card" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="font-size: 17px">Recalibration log</h2>
+      <div style="display: flex; flex-direction: column; font-size: 13px">
+        <div style="display: grid; grid-template-columns: 110px 1fr 140px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--bd)"><span class="num t2">16 Dec</span><span>Weekly refit. Was slightly overconfident above 75%; pulled those estimates down.</span><span class="num" style="text-align: right">error 4.1 → 1.9</span></div>
+        <div style="display: grid; grid-template-columns: 110px 1fr 140px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--bd)"><span class="num t2">9 Dec</span><span>Weekly refit. No meaningful change.</span><span class="num" style="text-align: right">error 2.2 → 2.0</span></div>
+        <div style="display: grid; grid-template-columns: 110px 1fr 140px; gap: 12px; padding: 8px 0"><span class="num t2">2 Dec</span><span>Eredivisie BTTS marked Weak after a poor month; now needs extra proof.</span><span class="num" style="text-align: right">market change</span></div>
+      </div>
+    </section>
+
+    <footer class="t3" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 20px 0 28px; border-top: 1px solid var(--bd); font-size: 12px"><span>18+ · Predictions are not guarantees · Gamble responsibly</span><span>Methodology notes updated with every model version</span></footer>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      flags: [['Low risk', 'badge b-pos', 612, 58, 56], ['Medium risk', 'badge b-wrn', 98, 50, 55], ['High risk', 'badge b-neg', 21, 38, 54], ['Unclear', 'badge b-neu', 11, 55, 57]].map(([k, badge, n, a, e]) => ({ k, badge, n, a, e })),
+    };
+  }
+}
+</script>
+</body>
+</html>

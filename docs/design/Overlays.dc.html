@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Sharing and booking</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 1440px; box-sizing: border-box; padding: 48px 56px; display: flex; flex-direction: column; gap: 24px; background: var(--bg)">
+  <div style="display: flex; justify-content: space-between; align-items: baseline"><h1 style="font-size: 32px">Sharing &amp; booking</h1><span class="t3" style="font-size: 13px">Image cards · Post on X · booking-code success · help</span></div>
+  <div style="display: grid; grid-template-columns: 1.15fr 1fr 0.95fr; gap: 24px; align-items: start">
+
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <span class="eyebrow">Image card · prediction · 1200×675</span>
+      <div class="bk dark" style="aspect-ratio: 16 / 9; border-radius: 14px; padding: 24px 26px; display: flex; flex-direction: column; justify-content: space-between; background: #0A0D0C; color: #EAEEEB; overflow: hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <span style="display: flex; align-items: center; gap: 8px"><svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#EAEEEB"></rect><path d="M9 6v16" stroke="#0A0D0C" stroke-width="2.6" stroke-linecap="round"></path><circle cx="15" cy="16" r="6" fill="none" stroke="#0A0D0C" stroke-width="2.6"></circle><circle cx="21.4" cy="8.6" r="2.3" fill="#3DD68C"></circle></svg><b style="font: 700 17px 'Inter Tight'">booker</b></span>
+          <span style="font-size: 12px; color: #B0B8B3">Premier League · Sat 19 Dec · 16:00</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font: 700 24px/1.15 'Inter Tight'">Brentford v Nottingham Forest</span>
+          <span style="font-size: 15px; color: #B0B8B3">Under 2.5 goals <span class="mono" style="color: #EAEEEB">@ 2.05</span></span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 18px; align-items: end">
+          <div><span style="font-size: 11px; color: #8A938E; letter-spacing: .06em">MODEL</span><div class="num" style="font: 700 30px/1 'Inter Tight'; color: #3DD68C">54%</div><div style="height: 5px; border-radius: 9px; background: #1F2521; margin-top: 8px"><div style="width: 54%; height: 100%; border-radius: 9px; background: #3DD68C"></div></div></div>
+          <div><span style="font-size: 11px; color: #8A938E; letter-spacing: .06em">BOOKMAKER</span><div class="num" style="font: 700 30px/1 'Inter Tight'">49%</div><div style="height: 5px; border-radius: 9px; background: #1F2521; margin-top: 8px"><div style="width: 49%; height: 100%; border-radius: 9px; background: #6F7873"></div></div></div>
+          <div style="text-align: right"><span style="font-size: 11px; color: #8A938E; letter-spacing: .06em">EDGE</span><div class="num" style="font: 700 30px/1 'Inter Tight'; color: #3DD68C">+11%</div></div>
+        </div>
+        <span style="font-size: 11px; color: #8A938E">A model estimate, not a guarantee · every pick graded in public · 18+</span>
+      </div>
+      <div style="display: flex; gap: 8px"><button class="btn sm" type="button">Download PNG</button><button class="btn sm" type="button">Copy image</button><button class="btn sm ghost" type="button">Light version</button></div>
+
+      <span class="eyebrow" style="margin-top: 8px">Image card · accumulator · 1080×1080</span>
+      <div style="width: 340px; aspect-ratio: 1; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 14px; background: #F4F5F3; color: #0F1412; border: 1px solid #E0E3DF">
+        <div style="display: flex; justify-content: space-between; align-items: center"><b style="font: 700 16px 'Inter Tight'">booker · Ticket A</b><span class="mono" style="font-weight: 600">3.26×</span></div>
+        <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px">
+          <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #E0E3DF; padding-bottom: 6px"><span>Bologna v Torino · 1X</span><span class="mono">1.36</span></div>
+          <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #E0E3DF; padding-bottom: 6px"><span>Real Sociedad v Getafe · Home</span><span class="mono">1.80</span></div>
+          <div style="display: flex; justify-content: space-between"><span>Lens v Nantes · Over 1.5</span><span class="mono">1.33</span></div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-top: auto">
+          <svg width="84" height="84" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#E4E7E3" stroke-width="10"></circle><circle cx="60" cy="60" r="52" fill="none" stroke="#0A7B44" stroke-width="10" stroke-linecap="round" stroke-dasharray="127 327" transform="rotate(-90 60 60)"></circle><circle cx="60" cy="60" r="38" fill="none" stroke="#E4E7E3" stroke-width="7"></circle><circle cx="60" cy="60" r="38" fill="none" stroke="#878F8A" stroke-width="7" stroke-linecap="round" stroke-dasharray="74 239" transform="rotate(-90 60 60)"></circle></svg>
+          <div style="font-size: 13px; display: flex; flex-direction: column; gap: 2px"><span>Win chance <b class="num">39%</b> model</span><span style="color: #454D48"><span class="num">31%</span> bookmaker</span><span style="color: #0A7B44; font-weight: 700">Avg edge +8%</span></div>
+        </div>
+        <span style="font-size: 10px; color: #5F6762">Model estimate, not a guarantee · 18+</span>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <span class="eyebrow">Post on X</span>
+      <div role="dialog" aria-label="Post on X" class="card" style="box-shadow: var(--sh); border-radius: 16px; overflow: hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--bd)"><b style="font-size: 16px">Post on X</b><button class="btn ghost sm" type="button" aria-label="Close" style="width: 32px; padding: 0">✕</button></div>
+        <div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+          <label class="field">Post text
+            <textarea value="{{text}}" onChange="{{onText}}" rows="6" style="width: 100%; box-sizing: border-box; border: 1px solid var(--bd2); border-radius: 10px; padding: 10px 12px; font: 400 14px/1.5 Inter; color: var(--tx); background: var(--sf); resize: vertical"></textarea>
+          </label>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 13px"><input type="checkbox" checked="{{sign}}" onChange="{{toggleSign}}" style="width: 16px; height: 16px; accent-color: var(--br)"> Add my sign-off <span class="mono t2">#bookerpicks</span></label>
+            <span class="{{countCls}}" style="font-size: 13px; font-weight: 700">{{left}}</span>
+          </div>
+          <div class="trk" style="height: 4px"><span style="width: {{usedPct}}%; background: {{barColor}}"></span></div>
+          <div style="display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 10px; background: var(--sf2)"><div style="width: 72px; height: 40px; border-radius: 6px; background: #0A0D0C; display: flex; align-items: center; justify-content: center; color: #3DD68C; font: 700 12px 'Inter Tight'">+11%</div><span class="t2" style="font-size: 12px">Image card attached · 1200×675</span></div>
+          <p class="t3" style="font-size: 12px">Your sign-off is remembered for next time. Nothing posts until you press Post and confirm on X.</p>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--bd); background: var(--sf2)"><button class="btn sm" type="button">Cancel</button><button class="btn sm ink" type="button" disabled="{{over}}">Post <span class="kbd">⌘↵</span></button></div>
+      </div>
+
+      <span class="eyebrow" style="margin-top: 8px">Help popover</span>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <span style="display: flex; align-items: center; gap: 6px; font-weight: 600">Expected return <button class="q" type="button" aria-label="What is expected return?" aria-expanded="true" style="border-color: var(--tx); color: var(--tx)">?</button></span>
+        <div role="tooltip" style="background: var(--ink); color: var(--oninv); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.5; box-shadow: var(--sh); max-width: 380px"><b>Expected return</b> is what a ticket like this would pay back on average if you placed it many times, using the model's chances. +27% means 1.27 back per 1 staked over the long run. Any single ticket either wins or loses everything. <a href="ModelLab.dc.html" style="color: inherit; font-weight: 600">How it's worked out</a></div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <span class="eyebrow">Booking code ready</span>
+      <div role="dialog" aria-label="Booking code ready" class="card" style="box-shadow: var(--sh); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; position: relative; overflow: hidden">
+        <span class="pop" style="position: absolute; left: 16%; top: 30px; width: 8px; height: 8px; border-radius: 2px; background: var(--br); transform: rotate(20deg)"></span>
+        <span class="pop" style="position: absolute; right: 18%; top: 22px; width: 6px; height: 10px; border-radius: 2px; background: var(--inf); animation-delay: .08s"></span>
+        <span class="pop" style="position: absolute; left: 28%; top: 76px; width: 6px; height: 6px; border-radius: 50%; background: var(--wrn); animation-delay: .14s"></span>
+        <span class="pop" style="position: absolute; right: 26%; top: 82px; width: 8px; height: 5px; border-radius: 2px; background: var(--br); animation-delay: .2s"></span>
+        <span class="pop" style="width: 52px; height: 52px; border-radius: 50%; background: var(--brs); color: var(--br); display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span>
+        <div><h2 style="font-size: 20px">Ticket B is booked</h2><p class="t2" style="font-size: 13px; margin-top: 4px">2 legs · 3.53× · suggested stake ₦980</p></div>
+        <div style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 12px; border: 1px solid var(--bd2)"><span class="mono" style="flex: 1; text-align: left; font-size: 22px; font-weight: 600; letter-spacing: .08em">BK7Q4M2X</span><button class="btn sm pri" type="button" onClick="{{copy}}">{{copyLabel}}</button></div>
+        <svg width="148" height="148" viewBox="-2 -2 25 25" role="img" aria-label="QR code for BK7Q4M2X" style="background: #fff; border-radius: 10px; padding: 8px; border: 1px solid var(--bd)"><path d="{{qr}}" fill="#0F1412" fill-rule="evenodd"></path></svg>
+        <span class="t3" style="font-size: 12px">Scan with your phone, or open it directly</span>
+        <div style="display: flex; flex-direction: column; gap: 8px; width: 100%"><button class="btn pri lg" type="button" style="width: 100%">Open on SportyBet ↗</button><div style="display: flex; gap: 8px"><button class="btn sm" type="button" style="flex: 1">Image card</button><button class="btn sm" type="button" style="flex: 1">Post on X</button></div></div>
+        <p class="t3" style="font-size: 12px">Code works until the first match kicks off (15:30). booker never places bets for you.</p>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { sign: true, copied: false, text: 'Brentford v Nottingham Forest, Sat 16:00\nUnder 2.5 goals @ 2.05\nModel 54% · Bookmaker 49% · Edge +11%\nA model estimate, not a guarantee. Every pick is graded in public.' };
+  }
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const len = this.state.text.length + (this.state.sign ? 14 : 0);
+    const left = 280 - len;
+    let qr = '';
+    const finder = (x, y) => `M${x} ${y}h7v7h-7zM${x + 1} ${y + 1}v5h5v-5zM${x + 2} ${y + 2}h3v3h-3z`;
+    qr += finder(0, 0) + finder(14, 0) + finder(0, 14);
+    let seed = 7;
+    for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+      if ((x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12)) continue;
+      seed = (seed * 9301 + 49297) % 233280;
+      if (seed / 233280 > 0.52) qr += `M${x} ${y}h1v1h-1z`;
+    }
+    return {
+      rootCls: dark ? 'bk dark' : 'bk',
+      text: this.state.text, sign: this.state.sign,
+      onText: (e) => this.setState({ text: e.target.value }),
+      toggleSign: () => this.setState({ sign: !this.state.sign }),
+      left: left + ' left', over: left < 0,
+      countCls: left < 0 ? 'num neg' : left < 20 ? 'num wrn' : 'num t2',
+      usedPct: Math.min(100, Math.round(len / 280 * 100)), barColor: left < 0 ? 'var(--neg)' : left < 20 ? 'var(--wrn)' : 'var(--br)',
+      copy: () => this.setState({ copied: true }), copyLabel: this.state.copied ? '✓ Copied' : 'Copy',
+      qr,
+    };
+  }
+}
+</script>
+</body>
+</html>

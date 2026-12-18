@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Live</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="live" theme="{{theme}}" hint-size="100%,760px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 0; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span class="eyebrow" style="display: inline-flex; align-items: center; gap: 8px"><span class="live-dot"></span>Saturday 19 December · 16:41</span>
+        <h1 style="font-size: 32px; line-height: 1.1">Live</h1>
+        <p class="t2">3 in play · 1 finished · 2 still to come. Picks turn green or red as goals go in.</p>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: center"><span class="t3" style="font-size: 12px">Scores every 15 s</span><div class="seg" role="group" aria-label="Show"><button type="button" class="on">All picks</button><button type="button">My accumulators</button></div></div>
+    </header>
+
+    <div role="status" class="flash" style="display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--bd); background: var(--sf)">
+      <span class="badge b-pos pop">GOAL 69′</span>
+      <span style="font-weight: 600">Freiburg 1 – 1 Mainz 05</span>
+      <span class="t2" style="font-size: 13px">Both teams have scored: <b class="pos">BTTS won</b>. Ticket B moves to 1 of 2 settled.</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section aria-label="Matches" style="flex: 999 1 520px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px" class="stagger">
+        <sc-for list="{{games}}" as="g" hint-placeholder-count="6">
+          <article class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px"><span class="t3">{{g.lg}}</span><span class="{{g.clockCls}}">{{g.clock}}</span></div>
+            <div style="display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center">
+              <span style="font-weight: 600">{{g.h}}</span><span class="{{g.hsCls}}" style="font: 700 20px/1 'Inter Tight'; padding: 2px 8px; border-radius: 6px; text-align: right">{{g.hs}}</span>
+              <span style="font-weight: 600">{{g.a}}</span><span class="{{g.asCls}}" style="font: 700 20px/1 'Inter Tight'; padding: 2px 8px; border-radius: 6px; text-align: right">{{g.as}}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; background: {{g.bg}}">
+              <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-weight: 600; font-size: 13px">{{g.pick}} <span class="mono t2">@ {{g.odds}}</span></span><span class="t2" style="font-size: 12px">{{g.why}}</span></div>
+              <span class="{{g.badge}}">{{g.status}}</span>
+            </div>
+          </article>
+        </sc-for>
+      </section>
+
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="font-size: 17px">Accumulators in play</h2>
+        <sc-for list="{{tickets}}" as="t" hint-placeholder-count="2">
+          <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+            <div style="display: flex; justify-content: space-between; align-items: center"><b>{{t.name}} <span class="mono t2" style="font-weight: 500">{{t.odds}}×</span></b><span class="t2" style="font-size: 12px">{{t.progress}}</span></div>
+            <div style="display: flex; gap: 4px"><sc-for list="{{t.legs}}" as="l" hint-placeholder-count="3"><span style="flex: 1; height: 6px; border-radius: 99px; background: {{l.c}}"></span></sc-for></div>
+            <sc-for list="{{t.legs}}" as="l" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span>{{l.n}}</span><span class="{{l.cls}}" style="font-weight: 600; white-space: nowrap">{{l.s}}</span></div></sc-for>
+            <div style="display: flex; justify-content: space-between; align-items: baseline; padding-top: 10px; border-top: 1px solid var(--bd)"><span class="t3" style="font-size: 12px">Live win chance <button class="q" type="button" aria-label="How live win chance is worked out">?</button></span><span class="num" style="font: 700 20px/1 'Inter Tight'">{{t.live}}% <span class="t3" style="font-size: 12px; font-weight: 500">was {{t.was}}%</span></span></div>
+          </div>
+        </sc-for>
+        <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 8px">
+          <h3 style="font-size: 14px">Event feed</h3>
+          <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+            <div style="display: flex; gap: 10px"><span class="num t3" style="width: 40px">16:39</span><span>Goal · Freiburg 1–1 Mainz 05 <b class="pos">BTTS won</b></span></div>
+            <div style="display: flex; gap: 10px"><span class="num t3" style="width: 40px">16:33</span><span>Goal · Hull 1–0 Millwall <b class="neg">Away win behind</b></span></div>
+            <div style="display: flex; gap: 10px"><span class="num t3" style="width: 40px">16:24</span><span>Goal · Brentford 1–0 Forest <span class="t2">Under 2.5 still on</span></span></div>
+            <div style="display: flex; gap: 10px"><span class="num t3" style="width: 40px">15:56</span><span>Full time · Real Sociedad 2–0 Getafe <b class="pos">Home win won</b></span></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="t3" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 20px 0 28px; border-top: 1px solid var(--bd); font-size: 12px"><span>18+ · Predictions are not guarantees · Gamble responsibly</span><span>Results settle automatically at full time</span></footer>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const S = { win: ['badge b-pos', 'var(--poss)'], lose: ['badge b-neg', 'var(--negs)'], on: ['badge b-pos', 'var(--sf2)'], wait: ['badge b-neu', 'var(--sf2)'] };
+    const g = (lg, clock, live, h, a, hs, as, pick, odds, status, kind, why, flash) => ({
+      lg, clock, clockCls: live ? 'badge b-neg' : 't3', h, a, hs, as, pick, odds, status, why, badge: S[kind][0], bg: S[kind][1],
+      hsCls: 'num' + (flash === 'h' ? ' flash' : ''), asCls: 'num' + (flash === 'a' ? ' flash' : ''),
+    });
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      games: [
+        g('Bundesliga', '● 69′', true, 'Freiburg', 'Mainz 05', '1', '1', 'Both teams to score', '1.72', 'Won', 'win', 'Settled early: both sides scored', 'a'),
+        g('Premier League', '● 41′', true, 'Brentford', 'Nottingham Forest', '1', '0', 'Under 2.5 goals', '2.05', 'On track', 'on', '1 goal so far, needs 2 or fewer'),
+        g('Championship', '● 41′', true, 'Hull City', 'Millwall', '1', '0', 'Away win', '3.60', 'Behind', 'lose', 'Needs 2 Millwall goals'),
+        g('La Liga', 'Full time', false, 'Real Sociedad', 'Getafe', '2', '0', 'Home win', '1.80', 'Won', 'win', 'Settled at 15:56'),
+        g('Serie A', 'Today 18:00', false, 'Bologna', 'Torino', '–', '–', 'Double chance 1X', '1.36', 'Not started', 'wait', 'Line-ups due 17:00'),
+        g('Ligue 1', 'Sun 15:00', false, 'Lens', 'Nantes', '–', '–', 'Over 1.5 goals', '1.33', 'Not started', 'wait', 'Tomorrow'),
+      ],
+      tickets: [
+        { name: 'Ticket A', odds: '3.26', progress: '1 of 3 won', live: 64, was: 39, legs: [
+          { n: 'Real Sociedad · Home win', s: '✓ Won', cls: 'pos', c: 'var(--pos)' }, { n: 'Bologna · 1X', s: '18:00', cls: 't3', c: 'var(--sf3)' }, { n: 'Lens · Over 1.5', s: 'Sun', cls: 't3', c: 'var(--sf3)' } ] },
+        { name: 'Ticket B', odds: '3.53', progress: '1 of 2 won', live: 71, was: 34, legs: [
+          { n: 'Freiburg · BTTS', s: '✓ Won', cls: 'pos', c: 'var(--pos)' }, { n: 'Brentford · Under 2.5', s: 'On track 41′', cls: 'pos', c: 'var(--brs)' } ] },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -126,4 +126,42 @@ def track(
                     "legsLive": sum(1 for l in legs if l["live"]["phase"] == "live")})
     order = {"live": 0, "in progress": 1, "upcoming": 2, "won": 3, "lost": 4}
     out.sort(key=lambda s: (order.get(s["liveStatus"], 5), min((l["start_ms"] or 0) for l in s["legs"]) if s["legs"] else 0))
-    return {"slips": out, "updated": now_ms, "liveGames": len([e for e in events.values() if e and e.get("status") == 1])}
+    preds = track_predictions(path, now_ms, clients.get("ng") or client_factory("ng"))
+    live_games = len([e for e in events.values() if e and e.get("status") == 1])
+    return {"slips": out, "predictions": preds, "updated": now_ms,
+            "liveGames": live_games, "livePredictions": sum(1 for p in preds if p["live"]["phase"] == "live")}
+
+
+IN_PLAY_WINDOW_MS = 3 * 3600 * 1000
+UPCOMING_WINDOW_MS = 3 * 3600 * 1000
+
+
+def track_predictions(path: Path | None, now_ms: int, client: SportyBetClient) -> list[dict]:
+    """Published predictions kicking off within 3 hours either side of now, with their live state."""
+    rows = [r for r in history.list_feed(now_ms - IN_PLAY_WINDOW_MS, path)
+            if r["status"] == "published" and (r["start_ms"] or 0) <= now_ms + UPCOMING_WINDOW_MS]
+
+    def fetch(r: dict) -> dict | None:
+        if not r["start_ms"] or r["start_ms"] > now_ms or r["result"] != PENDING:
+            return None
+        for product in (1, 3):
+            try:
+                ev = client.event_detail(r["event_id"], product)
+            except SportyBetError:
+                continue
+            if ev:
+                return ev
+        return None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        evs = list(pool.map(fetch, rows))
+    out = []
+    for r, ev in zip(rows, evs):
+        leg = {"result": r["result"], "start_ms": r["start_ms"], "market_id": r["market_id"],
+               "specifier": r["specifier"], "pick": r["pick"], "score": r["score"]}
+        out.append({"eventId": r["event_id"], "fixture": r["fixture"], "league": r["league"], "market": r["market"],
+                    "pick": r["pick"], "odds": r["odds"], "winProb": r["win_prob"], "edge": r["edge"],
+                    "startMs": r["start_ms"], "live": leg_state(leg, ev, now_ms)})
+    order = {"live": 0, "starting": 1, "awaiting": 2, "ended": 3, "upcoming": 4, "settled": 5}
+    out.sort(key=lambda p: (order.get(p["live"]["phase"], 6), p["startMs"] or 0))
+    return out

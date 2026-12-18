@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Predictions</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; align-items: stretch; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="predictions" theme="{{theme}}" hint-size="100%,760px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 0; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 6px; max-width: 640px">
+        <span class="eyebrow">Saturday 19 December · 412 fixtures scanned</span>
+        <h1 style="font-size: 32px; line-height: 1.1">Value predictions</h1>
+        <p class="t2" style="font-size: 14px">Every pick comes from the model, and every pick is graded in public, including the ones we held back.</p>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+        <span class="t3" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 50%; background: var(--pos)"></span>Updated 4 min ago</span>
+        <button class="btn" type="button">Share</button>
+        <button class="btn pri" type="button">Run a scan <span class="kbd">⌘↵</span></button>
+      </div>
+    </header>
+
+    <section aria-label="Summary" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px">
+        <span class="eyebrow">Published today</span>
+        <span class="num" style="font: 700 28px/1 'Inter Tight'">6 <span class="t3" style="font-size: 14px; font-weight: 500">of 412 scanned</span></span>
+        <span class="t3" style="font-size: 12px">3 held back as too risky to publish</span>
+      </div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px">
+        <span class="eyebrow">Average edge <button class="q" type="button" aria-label="What is edge?">?</button></span>
+        <span class="num pos" style="font: 700 28px/1 'Inter Tight'">+9%</span>
+        <span class="t3" style="font-size: 12px">Model price vs bookmaker price</span>
+      </div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px">
+        <span class="eyebrow">Hit rate · last 30 days</span>
+        <span class="num" style="font: 700 28px/1 'Inter Tight'">58% <span class="t3" style="font-size: 14px; font-weight: 500">vs 56% expected</span></span>
+        <span class="t3" style="font-size: 12px">41 won · 30 lost · all settled picks</span>
+      </div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px">
+        <span class="eyebrow">Profit · last 30 days <button class="q" type="button" aria-label="How profit is measured">?</button></span>
+        <span class="num pos" style="font: 700 28px/1 'Inter Tight'">+7.4 <span class="t3" style="font-size: 14px; font-weight: 500">units</span></span>
+        <span class="t3" style="font-size: 12px">1 unit per pick · worst week −5.1</span>
+      </div>
+    </section>
+
+    <section aria-label="Filters" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+      <div class="seg" role="group" aria-label="Day"><button type="button" class="on">Today</button><button type="button">Tomorrow</button><button type="button">Weekend</button></div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap">
+        <sc-for list="{{leagues}}" as="lg" hint-placeholder-count="8"><button type="button" class="{{lg.cls}}" onClick="{{lg.pick}}">{{lg.name}}</button></sc-for>
+      </div>
+      <button class="chip" type="button">Market: All <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+      <button class="chip" type="button">Confidence: Medium+ <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+      <div style="flex: 1"></div>
+      <span class="t3" style="font-size: 12px">Rank by</span>
+      <div class="seg" role="group" aria-label="Rank by"><button type="button" class="{{sortEdgeCls}}" onClick="{{sortEdge}}">Edge</button><button type="button" class="{{sortConfCls}}" onClick="{{sortConf}}">Confidence</button></div>
+    </section>
+
+    <section class="card" aria-label="Predictions" style="overflow-x: auto">
+      <div style="min-width: 1000px">
+        <div class="eyebrow" style="display: grid; grid-template-columns: 84px minmax(240px, 1.6fr) 150px minmax(190px, 1fr) 70px 96px 44px; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--bd); background: var(--sf2); border-radius: 12px 12px 0 0">
+          <span>Kick-off</span><span>Fixture · form (last 5)</span><span>Pick · odds</span>
+          <span style="display: flex; gap: 10px; align-items: center"><span style="display: inline-flex; align-items: center; gap: 4px"><span style="width: 8px; height: 8px; border-radius: 2px; background: var(--mdl)"></span>Model</span><span style="display: inline-flex; align-items: center; gap: 4px"><span style="width: 8px; height: 8px; border-radius: 2px; background: var(--bkm)"></span>Bookmaker</span></span>
+          <span>Edge</span><span>Confidence</span><span></span>
+        </div>
+        <sc-if value="{{hasRows}}" hint-placeholder-val="{{true}}">
+        <div class="stagger">
+          <sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+            <div style="border-bottom: 1px solid var(--bd)">
+              <div style="display: grid; grid-template-columns: 84px minmax(240px, 1.6fr) 150px minmax(190px, 1fr) 70px 96px 44px; gap: 16px; padding: 14px 16px; align-items: center">
+                <div style="display: flex; flex-direction: column; gap: 3px"><span class="num" style="font-weight: 700; font-size: 15px">{{r.ko}}</span><span class="t3" style="font-size: 12px">{{r.lg}}</span></div>
+                <a href="Match.dc.html" style="display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--tx)">
+                  <span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-weight: 600">{{r.home}}</span><span class="form"><sc-for list="{{r.hf}}" as="f" hint-placeholder-count="5"><i class="{{f.c}}">{{f.t}}</i></sc-for></span></span>
+                  <span style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><span style="font-weight: 600">{{r.away}}</span><span class="form"><sc-for list="{{r.af}}" as="f" hint-placeholder-count="5"><i class="{{f.c}}">{{f.t}}</i></sc-for></span></span>
+                </a>
+                <div style="display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600">{{r.pick}}</span><span class="mono t2" style="font-size: 13px">@ {{r.odds}}</span></div>
+                <div style="display: flex; flex-direction: column; gap: 5px; font-size: 12px">
+                  <div style="display: grid; grid-template-columns: 1fr 34px; gap: 8px; align-items: center"><div class="trk"><span class="fm" style="width: {{r.model}}%"></span></div><span class="num" style="font-weight: 700; text-align: right">{{r.model}}%</span></div>
+                  <div style="display: grid; grid-template-columns: 1fr 34px; gap: 8px; align-items: center"><div class="trk"><span class="fb" style="width: {{r.book}}%"></span></div><span class="num t2" style="text-align: right">{{r.book}}%</span></div>
+                  <span class="t3">Blended win chance <b class="num" style="color: var(--tx)">{{r.blend}}%</b></span>
+                </div>
+                <span class="num pos" style="font: 700 17px/1 'Inter Tight'">+{{r.edge}}%</span>
+                <div style="display: flex; flex-direction: column; gap: 5px"><span class="conf" aria-hidden="true"><sc-for list="{{r.bars}}" as="b" hint-placeholder-count="5"><i class="{{b.cls}}" style="height: {{b.h}}px"></i></sc-for></span><span class="t2" style="font-size: 12px">{{r.confL}}</span></div>
+                <button class="btn ghost sm" type="button" aria-label="Show why" aria-expanded="{{r.open}}" onClick="{{r.toggle}}" style="width: 36px; padding: 0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="{{r.chev}}"><path d="m6 9 6 6 6-6"></path></svg></button>
+              </div>
+              <sc-if value="{{r.open}}" hint-placeholder-val="{{false}}">
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 4px 16px 18px 116px">
+                  <div style="background: var(--sf2); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+                    <span class="eyebrow">Why the model priced it here</span>
+                    <sc-for list="{{r.factors}}" as="fa" hint-placeholder-count="4"><div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px"><span class="t2">{{fa.k}}</span><span style="font-weight: 600; text-align: right">{{fa.v}}</span></div></sc-for>
+                    <span class="t3" style="font-size: 12px">{{r.guard}}</span>
+                  </div>
+                  <div style="background: var(--sf2); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span class="eyebrow">AI news briefing</span><span class="{{r.riskCls}}">{{r.risk}}</span></div>
+                    <p style="font-size: 13px; line-height: 1.55">{{r.news}}</p>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{r.src}}" as="s" hint-placeholder-count="2"><span class="badge b-neu">{{s}}</span></sc-for></div>
+                    <span class="t3" style="font-size: 12px">The risk flag is shown and graded, but never changes the numbers.</span>
+                  </div>
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1">
+                    <a class="btn sm" href="Match.dc.html">Open match page</a><button class="btn sm" type="button">Add to accumulator</button><button class="btn sm ghost" type="button">Share card</button>
+                  </div>
+                </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+        </sc-if>
+        <sc-if value="{{empty}}" hint-placeholder-val="{{false}}">
+          <div style="padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke-width="1.5" aria-hidden="true" style="stroke: var(--tx3)"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5M8 11h6"></path></svg>
+            <h2 style="font-size: 18px">No value in {{league}} today</h2>
+            <p class="t2" style="max-width: 440px">The model rated all 9 matches but none cleared the bar. That's normal: most days, most prices are fair.</p>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center"><button class="btn sm" type="button" onClick="{{clear}}">Show all leagues</button><button class="btn sm" type="button">Try tomorrow</button><button class="btn sm ghost" type="button">Include low confidence</button></div>
+          </div>
+        </sc-if>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Held back" style="padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+        <div style="display: flex; align-items: center; gap: 10px"><h2 style="font-size: 16px">Held back today</h2><span class="badge b-wrn">3 not published</span></div>
+        <span class="t3" style="font-size: 12px">Still logged and graded, so the record can't be cherry-picked.</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; font-size: 13px">
+        <div style="border: 1px dashed var(--bd2); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px"><b>Everton v Fulham · Home win @ 2.40</b><span class="num t2">Model 64% · Book 42% · edge +54%</span><span class="wrn" style="font-weight: 600">Too good to trust: the gap suggests missing information</span></div>
+        <div style="border: 1px dashed var(--bd2); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px"><b>Cagliari v Lecce · Draw @ 4.20</b><span class="num t2">Model 26% · Book 24% · edge +9%</span><span class="wrn" style="font-weight: 600">Long odds need +15% edge or more</span></div>
+        <div style="border: 1px dashed var(--bd2); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px"><b>Almere City v Heracles · BTTS @ 1.66</b><span class="num t2">Model 65% · Book 60% · edge +8%</span><span class="wrn" style="font-weight: 600">Weak market: 84 graded picks, needs 200</span></div>
+      </div>
+    </section>
+
+    <footer style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 20px 0 28px; border-top: 1px solid var(--bd); font-size: 12px" class="t3">
+      <span>18+ · Predictions are not guarantees · Gamble responsibly</span>
+      <span>Results settle automatically · <a href="ModelLab.dc.html" style="color: var(--tx2)">How the model works</a></span>
+    </footer>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1640}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: { 2: true }, league: 'All', sort: 'edge' }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const F = (s) => s.split('').map((t) => ({ t, c: t.toLowerCase() }));
+    const confName = ['', 'Very low', 'Low', 'Medium', 'High', 'Very high'];
+    const data = [
+      { id: 1, ko: '16:00', lg: 'Championship', home: 'Hull City', away: 'Millwall', hf: 'LWDLW', af: 'WWDWL', pick: 'Away win', odds: '3.60', model: 31, book: 28, blend: 29, edge: 12, conf: 2,
+        factors: [['Form, last 10', 'Millwall 6W, Hull 3W'], ['Team ratings', 'Millwall defence 1.12 vs Hull 0.94'], ['Head-to-head', '2 away wins in last 4'], ['Calibration', 'Fitted 16 Dec · 1,840 matches']],
+        guard: 'Long odds: needs +10% edge, has +12%. Passed.', risk: 'Low risk', riskCls: 'badge b-pos', news: 'No new absences for either side. Hull have rotated heavily after midweek cup action; Millwall are rested.', src: ['bbc.co.uk · 18 Dec', 'hullcitytigers.com · 17 Dec'] },
+      { id: 2, ko: '16:00', lg: 'Premier League', home: 'Brentford', away: 'Nottingham Forest', hf: 'WDLWW', af: 'LDDWL', pick: 'Under 2.5 goals', odds: '2.05', model: 54, book: 49, blend: 52, edge: 11, conf: 4,
+        factors: [['Form, last 10', 'Under 2.5 in 7 of 10 for both'], ['Head-to-head', '4 of last 5 meetings under 2.5'], ['Team ratings', 'Forest attack 0.86 · Brentford defence 1.08'], ['Low-score correction', '+3 pts on 0–0 and 1–0'], ['Calibration', 'Fitted 16 Dec · 1,840 matches']],
+        guard: 'Price check passed: model and bookmaker are 5 points apart, within the trusted range.', risk: 'Medium risk', riskCls: 'badge b-wrn', news: "Forest's first-choice striker is a doubt with a hamstring problem. Brentford expect an unchanged back four. Both managers have set up cautiously away from home this month.", src: ['bbc.co.uk · 17 Dec', 'skysports.com · 18 Dec', 'nottinghamforest.co.uk · 18 Dec'] },
+      { id: 3, ko: '14:00', lg: 'La Liga', home: 'Real Sociedad', away: 'Getafe', hf: 'WWDWL', af: 'LLDLW', pick: 'Home win', odds: '1.80', model: 61, book: 56, blend: 59, edge: 10, conf: 4,
+        factors: [['Form, last 10', 'Sociedad 6W at home'], ['Team ratings', 'Sociedad attack 1.21 · Getafe 0.78'], ['Head-to-head', '3 home wins in last 4'], ['Calibration', 'Fitted 16 Dec · 1,840 matches']],
+        guard: 'Price check passed.', risk: 'Low risk', riskCls: 'badge b-pos', news: 'Sociedad have a full squad apart from a long-term absentee. Getafe travel without their suspended captain.', src: ['marca.com · 18 Dec', 'as.com · 18 Dec'] },
+      { id: 4, ko: '18:00', lg: 'Serie A', home: 'Bologna', away: 'Torino', hf: 'WDWWD', af: 'DLLDW', pick: 'Double chance 1X', odds: '1.36', model: 80, book: 74, blend: 78, edge: 9, conf: 5,
+        factors: [['Form, last 10', 'Bologna unbeaten in 8 at home'], ['Team ratings', 'Bologna 1.14 · Torino 0.91'], ['League motivation', 'Bologna chasing Europe'], ['Calibration', 'Fitted 16 Dec · 1,840 matches']],
+        guard: 'Price check passed.', risk: 'Low risk', riskCls: 'badge b-pos', news: 'Both clubs report no new injuries. Torino played 120 minutes in midweek.', src: ['gazzetta.it · 18 Dec'] },
+      { id: 5, ko: '15:30', lg: 'Bundesliga', home: 'Freiburg', away: 'Mainz 05', hf: 'DWLWW', af: 'WDWLL', pick: 'Both teams to score', odds: '1.72', model: 63, book: 58, blend: 61, edge: 8, conf: 3,
+        factors: [['Form, last 10', 'BTTS in 7 of 10 for Mainz'], ['Team ratings', 'Both attacks above 1.05'], ['Head-to-head', 'BTTS in 3 of last 5'], ['Calibration', 'Fitted 16 Dec · 1,840 matches']],
+        guard: 'Price check passed.', risk: 'Unclear', riskCls: 'badge b-neu', news: 'Few recent reports found. Freiburg goalkeeper status not confirmed before deadline.', src: ['kicker.de · 17 Dec'] },
+      { id: 6, ko: 'Sun 15:00', lg: 'Ligue 1', home: 'Lens', away: 'Nantes', hf: 'WWLDW', af: 'LDLLD', pick: 'Over 1.5 goals', odds: '1.33', model: 80, book: 75, blend: 78, edge: 6, conf: 3,
+        factors: [['Form, last 10', 'Over 1.5 in 8 of 10 for Lens'], ['Team ratings', 'Lens attack 1.18'], ['Low-score correction', '−2 pts on 0–0'], ['Calibration', 'Fitted 16 Dec · 1,840 matches']],
+        guard: 'Price check passed.', risk: 'Low risk', riskCls: 'badge b-pos', news: 'No significant team news. Heavy rain forecast in Lens on Sunday.', src: ['lequipe.fr · 18 Dec'] },
+    ];
+    const lgs = ['All', 'Premier League', 'La Liga', 'Serie A', 'Bundesliga', 'Ligue 1', 'Championship', 'Eredivisie'];
+    let rows = data.filter((d) => this.state.league === 'All' || d.lg === this.state.league);
+    rows = rows.slice().sort((a, b) => this.state.sort === 'edge' ? b.edge - a.edge : b.conf - a.conf || b.edge - a.edge);
+    return {
+      theme,
+      rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      league: this.state.league,
+      leagues: lgs.map((name) => ({ name, cls: name === this.state.league ? 'chip on' : 'chip', pick: () => this.setState({ league: name }) })),
+      sortEdgeCls: this.state.sort === 'edge' ? 'on' : '',
+      sortConfCls: this.state.sort === 'conf' ? 'on' : '',
+      sortEdge: () => this.setState({ sort: 'edge' }),
+      sortConf: () => this.setState({ sort: 'conf' }),
+      clear: () => this.setState({ league: 'All' }),
+      hasRows: rows.length > 0,
+      empty: rows.length === 0,
+      rows: rows.map((d) => {
+        const open = !!this.state.open[d.id];
+        return { ...d, hf: F(d.hf), af: F(d.af), confL: confName[d.conf], open,
+          chev: open ? 'transform: rotate(180deg)' : '',
+          bars: [6, 9, 12, 15, 18].map((h, i) => ({ h, cls: i < d.conf ? 'f' : '' })),
+          factors: d.factors.map(([k, v]) => ({ k, v })),
+          toggle: () => this.setState({ open: { ...this.state.open, [d.id]: !open } }) };
+      }),
+    };
+  }
+}
+</script>
+</body>
+</html>

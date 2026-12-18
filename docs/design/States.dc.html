@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Empty, error and freshness states</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 1440px; box-sizing: border-box; padding: 48px 56px; display: flex; flex-direction: column; gap: 24px; background: var(--bg)">
+  <div style="display: flex; justify-content: space-between; align-items: baseline"><h1 style="font-size: 32px">Empty, error &amp; freshness states</h1><span class="t3" style="font-size: 13px">Always say what happened, what it means, and what to do next</span></div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch">
+
+    <section class="card" style="padding: 32px 28px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px">
+      <span class="eyebrow" style="align-self: flex-start">No value today</span>
+      <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true" style="margin-top: 8px"><circle cx="28" cy="28" r="22" fill="none" stroke-width="3" style="stroke: var(--sf3)"></circle><path d="M28 6a22 22 0 0 1 22 22" fill="none" stroke-width="3" stroke-linecap="round" style="stroke: var(--bkm)"></path><circle cx="28" cy="28" r="3" style="fill: var(--tx3)"></circle></svg>
+      <h2 style="font-size: 20px">Nothing worth publishing yet</h2>
+      <p class="t2" style="font-size: 14px; max-width: 340px">We rated all 412 matches. None cleared the bar, which is normal: the model would rather say nothing than force a pick.</p>
+      <div style="display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 300px; margin-top: 6px"><button class="btn pri" type="button">See tomorrow · 7 found</button><button class="btn" type="button">See what was held back (4)</button><button class="btn ghost" type="button">Tell me when a scan finds value</button></div>
+      <span class="t3" style="font-size: 12px; margin-top: auto">Next scan in 11 min</span>
+    </section>
+
+    <section class="card" style="padding: 28px; display: flex; flex-direction: column; gap: 14px">
+      <span class="eyebrow">Filters too tight</span>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap"><button class="chip on" type="button" aria-label="Remove Serie A filter">Serie A ✕</button><button class="chip on" type="button" aria-label="Remove BTTS filter">Both teams to score ✕</button><button class="chip on" type="button" aria-label="Remove Very high filter">Very high confidence ✕</button></div>
+      <h2 style="font-size: 20px; margin-top: 6px">No predictions match all three</h2>
+      <p class="t2" style="font-size: 14px">Try loosening one. Here's what each change would show:</p>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <button class="btn" type="button" style="justify-content: space-between; height: 48px"><span>Allow High confidence too</span><span class="badge b-pos num">2 picks</span></button>
+        <button class="btn" type="button" style="justify-content: space-between; height: 48px"><span>Any market in Serie A</span><span class="badge b-pos num">1 pick</span></button>
+        <button class="btn" type="button" style="justify-content: space-between; height: 48px"><span>BTTS in any league</span><span class="badge b-pos num">1 pick</span></button>
+      </div>
+      <button class="btn ghost sm" type="button" style="align-self: flex-start">Clear all filters</button>
+    </section>
+
+    <section class="card" style="padding: 32px 28px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px">
+      <span class="eyebrow" style="align-self: flex-start">Data source unreachable</span>
+      <span style="width: 56px; height: 56px; border-radius: 50%; background: var(--negs); display: flex; align-items: center; justify-content: center; margin-top: 8px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="stroke: var(--neg)"><path d="M2 8.8a15 15 0 0 1 20 0M5 12.6a10 10 0 0 1 9.5-2.4M8.5 16.4a5 5 0 0 1 5-1.2M12 20h.01M3 3l18 18"></path></svg></span>
+      <h2 style="font-size: 20px">Can't reach the odds feed</h2>
+      <p class="t2" style="font-size: 14px; max-width: 340px">The last good prices are from 16:05, 38 minutes ago. Edges are hidden until prices refresh, so nothing stale gets published.</p>
+      <div style="display: flex; gap: 8px; margin-top: 6px"><button class="btn pri" type="button">Try again <span class="kbd">⌘↵</span></button><button class="btn" type="button">Show last good data</button></div>
+      <span class="t3 mono" style="font-size: 11px; margin-top: auto">ODDS_FEED_TIMEOUT · retrying in 60 s</span>
+    </section>
+
+    <section class="card" style="padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <span class="eyebrow">Inline warning · stale prices</span>
+      <div role="alert" style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--wrns); font-size: 13px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex: none; color: var(--wrn)"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"></path></svg>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 4px"><b>Prices are 38 min old</b><span class="t2">Edges may have moved. Re-check before booking.</span></div>
+        <button class="btn sm" type="button">Refresh</button>
+      </div>
+      <div style="display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--bd); border-radius: 10px; font-size: 13px; opacity: .7">
+        <div><b>Brentford v Forest</b><div class="t3" style="font-size: 12px">Under 2.5 @ 2.05 · price from 16:05</div></div><span class="num t3">54% vs 49%</span><span class="badge b-neu">Edge hidden</span>
+      </div>
+      <span class="eyebrow" style="margin-top: 6px">Partial failure</span>
+      <div style="display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 10px; border: 1px dashed var(--bd2); font-size: 13px"><span class="badge b-neu">AI briefing</span><span class="t2" style="flex: 1">News search didn't respond. Numbers are unaffected.</span><button class="btn ghost sm" type="button">Retry</button></div>
+    </section>
+
+    <section class="card" style="padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <span class="eyebrow">Freshness labels</span>
+      <div style="display: flex; flex-direction: column; gap: 12px; font-size: 13px">
+        <span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 6px; height: 6px; border-radius: 50%; background: var(--pos)"></span>Updated 4 min ago</span>
+        <span style="display: inline-flex; align-items: center; gap: 8px"><span class="spin" style="width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--sf3); border-top-color: var(--br)"></span>Updating prices…</span>
+        <span style="display: inline-flex; align-items: center; gap: 8px" class="wrn"><span style="width: 6px; height: 6px; border-radius: 50%; background: var(--wrn)"></span>Prices 38 min old</span>
+        <span style="display: inline-flex; align-items: center; gap: 8px"><span class="live-dot"></span>Live · scores every 15 s</span>
+        <span style="display: inline-flex; align-items: center; gap: 8px" class="t2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Results settle automatically</span>
+        <span style="display: inline-flex; align-items: center; gap: 8px" class="t2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Full time 2 min ago · settling</span>
+        <span style="display: inline-flex; align-items: center; gap: 8px" class="t2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"></path></svg>Calibrated 2 days ago</span>
+      </div>
+      <p class="t3" style="font-size: 12px; margin-top: auto">Relative time under an hour; clock time after that. Amber once data is older than 30 min.</p>
+    </section>
+
+    <section class="card" style="padding: 24px; display: flex; flex-direction: column; gap: 10px">
+      <span class="eyebrow">Toasts · bottom right, 4 s</span>
+      <div role="status" style="display: flex; align-items: center; gap: 10px; background: var(--ink); color: var(--oninv); border-radius: 10px; padding: 10px 12px 10px 14px; font-size: 13px; box-shadow: var(--sh)"><span style="color: var(--br)">✓</span><span style="flex: 1">Added to Ticket A · now 3.26×</span><button type="button" class="btn sm" style="height: 28px; background: transparent; color: var(--oninv); border-color: rgba(127,127,127,.5)">Undo</button></div>
+      <div role="status" style="display: flex; align-items: center; gap: 10px; background: var(--ink); color: var(--oninv); border-radius: 10px; padding: 12px 14px; font-size: 13px; box-shadow: var(--sh)"><span style="color: var(--br)">✓</span><span>Booking code copied</span></div>
+      <div role="status" style="display: flex; align-items: center; gap: 10px; background: var(--ink); color: var(--oninv); border-radius: 10px; padding: 10px 12px 10px 14px; font-size: 13px; box-shadow: var(--sh)"><span style="color: var(--br)">●</span><span style="flex: 1">Scan finished · 6 value predictions</span><a class="btn sm" href="Main.dc.html" style="height: 28px; background: transparent; color: var(--oninv); border-color: rgba(127,127,127,.5)">View</a></div>
+      <div role="alert" style="display: flex; align-items: center; gap: 10px; background: var(--negs); color: var(--tx); border: 1px solid var(--neg); border-radius: 10px; padding: 10px 12px 10px 14px; font-size: 13px"><span class="neg" style="font-weight: 700">!</span><span style="flex: 1">Couldn't create the code. SportyBet didn't answer.</span><button type="button" class="btn sm" style="height: 28px">Retry</button></div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    return { rootCls: dark ? 'bk dark' : 'bk' };
+  }
+}
+</script>
+</body>
+</html>

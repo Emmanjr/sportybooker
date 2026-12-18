@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · League tables</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="leagues" theme="{{theme}}" hint-size="100%,760px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 0; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 6px; max-width: 680px">
+        <span class="eyebrow" style="display: inline-flex; gap: 8px; align-items: center"><span class="live-dot"></span>Live · 2 matches in play</span>
+        <h1 style="font-size: 32px; line-height: 1.1">League tables</h1>
+        <p class="t2">Standings update as goals go in. Motivation shows what each team is playing for; the model uses it as a small nudge, never the main reason.</p>
+      </div>
+      <div class="seg" role="group" aria-label="Sort"><button type="button" class="{{posCls}}" onClick="{{byPos}}">Table order</button><button type="button" class="{{motCls}}" onClick="{{byMot}}">Most motivated</button></div>
+    </header>
+
+    <div style="display: flex; gap: 6px; flex-wrap: wrap"><button class="chip on" type="button">Premier League</button><button class="chip" type="button">La Liga</button><button class="chip" type="button">Serie A</button><button class="chip" type="button">Bundesliga</button><button class="chip" type="button">Ligue 1</button><button class="chip" type="button">Championship</button><button class="chip" type="button">Eredivisie</button></div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section class="card" aria-label="Premier League table" style="flex: 999 1 640px; min-width: 0; overflow: hidden">
+        <div style="overflow-x: auto">
+        <table class="tbl" style="min-width: 760px">
+          <thead><tr><th scope="col" style="width: 5%">#</th><th scope="col" style="width: 24%">Team</th><th scope="col" style="width: 5%; text-align: right">P</th><th scope="col" style="width: 5%; text-align: right">W</th><th scope="col" style="width: 5%; text-align: right">D</th><th scope="col" style="width: 5%; text-align: right">L</th><th scope="col" style="width: 6%; text-align: right">GD</th><th scope="col" style="width: 6%; text-align: right">Pts</th><th scope="col" style="width: 13%">Form</th><th scope="col" style="width: 26%">Motivation</th></tr></thead>
+          <tbody>
+            <sc-for list="{{rows}}" as="r" hint-placeholder-count="20">
+              <tr>
+                <td><div style="display: flex; align-items: center; gap: 8px"><span style="width: 3px; height: 18px; border-radius: 2px; background: {{r.zone}}"></span><span class="num" style="font-weight: 600">{{r.pos}}</span></div></td>
+                <th scope="row" style="text-align: left; font: 600 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)"><div style="display: flex; align-items: center; gap: 8px"><span>{{r.team}}</span><sc-if value="{{r.live}}" hint-placeholder-val="{{false}}"><span class="badge b-neg" style="height: 20px; font-size: 11px">{{r.live}}</span></sc-if></div></th>
+                <td class="num t2" style="text-align: right">17</td><td class="num" style="text-align: right">{{r.w}}</td><td class="num" style="text-align: right">{{r.d}}</td><td class="num" style="text-align: right">{{r.l}}</td><td class="num t2" style="text-align: right">{{r.gd}}</td><td class="num" style="text-align: right; font-weight: 700">{{r.pts}}</td>
+                <td><span class="form"><sc-for list="{{r.f}}" as="f" hint-placeholder-count="5"><i class="{{f.c}}">{{f.t}}</i></sc-for></span></td>
+                <td><div style="display: flex; align-items: center; gap: 8px"><span class="{{r.badge}}" style="min-width: 112px; justify-content: center">{{r.label}}</span><div class="trk" style="flex: 1"><span style="width: {{r.m}}%; background: {{r.mc}}"></span></div><span class="num" style="width: 34px; text-align: right; font-weight: 600">{{r.m}}%</span></div></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+        </div>
+      </section>
+      <aside style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="font-size: 15px">Zones</h2>
+          <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 3px; height: 16px; border-radius: 2px; background: var(--inf)"></span>Champions League · 1–4</span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 3px; height: 16px; border-radius: 2px; background: var(--pos)"></span>Europa &amp; Conference · 5–7</span>
+            <span style="display: flex; align-items: center; gap: 8px"><span style="width: 3px; height: 16px; border-radius: 2px; background: var(--neg)"></span>Relegation · 18–20</span>
+          </div>
+        </div>
+        <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 8px">
+          <h2 style="font-size: 15px">How motivation is scored <button class="q" type="button" aria-label="More about motivation">?</button></h2>
+          <p class="t2" style="font-size: 13px; line-height: 1.55">Points to the nearest target, games left and how many teams are in the race, scaled 0–100%. A side 2 points from safety with 21 games left scores high; one 15 points clear in mid-table scores low.</p>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="t3" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 20px 0 28px; border-top: 1px solid var(--bd); font-size: 12px"><span>18+ · Predictions are not guarantees · Gamble responsibly</span><span>Updated 30 s ago · live positions are provisional</span></footer>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1380}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sort: 'pos' }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const B = { T: ['badge b-inf', 'Title race', 'var(--inf)'], C: ['badge b-pos', 'Top four', 'var(--pos)'], E: ['badge b-pos', 'Europe', 'var(--pos)'], M: ['badge b-neu', 'Mid-table', 'var(--bkm)'], R: ['badge b-neg', 'Relegation', 'var(--neg)'] };
+    const t = [
+      ['Arsenal', 12, 3, 2, 20, 'WWDWW', 92, 'T'], ['Liverpool', 11, 4, 2, 15, 'WDWWL', 88, 'T'], ['Manchester City', 11, 3, 3, 16, 'WWLWD', 85, 'T'],
+      ['Chelsea', 10, 4, 3, 10, 'DWWLW', 78, 'C'], ['Aston Villa', 9, 4, 4, 5, 'WLWDW', 74, 'C'], ['Newcastle', 8, 6, 3, 6, 'DDWWD', 66, 'E'],
+      ['Tottenham', 8, 4, 5, 6, 'LWWDL', 64, 'E'], ['Manchester United', 7, 6, 4, 2, 'DWDLW', 60, 'E'], ['Brentford', 7, 5, 5, 2, 'WDLWW', 62, 'E', 'Live 1–0'],
+      ['Brighton', 7, 4, 6, 3, 'LWDWL', 48, 'M'], ['Bournemouth', 6, 6, 5, 2, 'DDLWD', 41, 'M'], ['Crystal Palace', 6, 5, 6, -1, 'WLDDL', 38, 'M'],
+      ['Fulham', 6, 4, 7, -3, 'LWLDW', 35, 'M'], ['Everton', 5, 6, 6, -4, 'DLDWD', 40, 'M'], ['West Ham', 5, 5, 7, -7, 'LLWDL', 52, 'M'],
+      ['Leeds United', 4, 6, 7, -9, 'DLLDW', 70, 'R'], ['Nottingham Forest', 4, 4, 9, -10, 'LDDWL', 81, 'R', 'Live 0–1'], ['Sunderland', 3, 5, 9, -13, 'LLDLD', 86, 'R'],
+      ['Burnley', 2, 6, 9, -16, 'DLLDL', 90, 'R'], ['Wolves', 2, 4, 11, -24, 'LLLDL', 93, 'R'],
+    ];
+    let rows = t.map(([team, w, d, l, gd, f, m, z, live], i) => ({
+      pos: i + 1, team, w, d, l, gd: gd > 0 ? '+' + gd : gd < 0 ? '−' + Math.abs(gd) : '0', pts: w * 3 + d, m, live: live || false,
+      f: f.split('').map((x) => ({ t: x, c: x.toLowerCase() })),
+      badge: B[z][0], label: B[z][1], mc: B[z][2],
+      zone: i < 4 ? 'var(--inf)' : i < 7 ? 'var(--pos)' : i >= 17 ? 'var(--neg)' : 'transparent',
+    }));
+    if (this.state.sort === 'mot') rows = rows.slice().sort((a, b) => b.m - a.m);
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk', rows,
+      posCls: this.state.sort === 'pos' ? 'on' : '', motCls: this.state.sort === 'mot' ? 'on' : '',
+      byPos: () => this.setState({ sort: 'pos' }), byMot: () => this.setState({ sort: 'mot' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,424 @@
+{
+  "artboards": [
+    {
+      "file": "MainDark.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1640,
+      "title": "1 · Predictions · dark",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1640,
+      "title": "1 · Predictions (home)",
+      "expand": "fill",
+      "page": "light",
+      "is_interactive": true
+    },
+    {
+      "file": "Sidebar.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 248,
+      "h": 760,
+      "title": "Component · Sidebar",
+      "page": "system"
+    },
+    {
+      "file": "Tokens.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1760,
+      "title": "Foundations · colour, type, spacing, motion",
+      "page": "system"
+    },
+    {
+      "file": "Components.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1560,
+      "title": "Components · light",
+      "page": "system"
+    },
+    {
+      "file": "Accumulators.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1280,
+      "title": "2 · Accumulators",
+      "expand": "fill",
+      "page": "light",
+      "is_interactive": true
+    },
+    {
+      "file": "Match.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1720,
+      "title": "3 · Match page",
+      "expand": "fill",
+      "page": "light",
+      "is_interactive": true
+    },
+    {
+      "file": "Live.dc.html",
+      "x": 0,
+      "y": 1880,
+      "w": 1440,
+      "h": 1180,
+      "title": "4 · Live",
+      "expand": "fill",
+      "page": "light"
+    },
+    {
+      "file": "Results.dc.html",
+      "x": 1520,
+      "y": 1880,
+      "w": 1440,
+      "h": 1880,
+      "title": "5 · Results & track record",
+      "expand": "fill",
+      "page": "light",
+      "is_interactive": true
+    },
+    {
+      "file": "CheckCode.dc.html",
+      "x": 3040,
+      "y": 1880,
+      "w": 1440,
+      "h": 1400,
+      "title": "6 · Check a code",
+      "expand": "fill",
+      "page": "light",
+      "is_interactive": true
+    },
+    {
+      "file": "Rollover.dc.html",
+      "x": 0,
+      "y": 3920,
+      "w": 1440,
+      "h": 1100,
+      "title": "7 · Rollover challenge",
+      "expand": "fill",
+      "page": "light"
+    },
+    {
+      "file": "Leagues.dc.html",
+      "x": 1520,
+      "y": 3920,
+      "w": 1440,
+      "h": 1380,
+      "title": "8 · League tables",
+      "expand": "fill",
+      "page": "light",
+      "is_interactive": true
+    },
+    {
+      "file": "ModelLab.dc.html",
+      "x": 3040,
+      "y": 3920,
+      "w": 1440,
+      "h": 1560,
+      "title": "9 · Model lab",
+      "expand": "fill",
+      "page": "light"
+    },
+    {
+      "file": "Scanning.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1120,
+      "title": "State · The system at work",
+      "expand": "fill",
+      "page": "states",
+      "is_interactive": true
+    },
+    {
+      "file": "States.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1180,
+      "title": "State · Empty, error, freshness, toasts",
+      "page": "states"
+    },
+    {
+      "file": "Overlays.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1060,
+      "title": "State · Sharing, Post on X, booking code",
+      "page": "states",
+      "is_interactive": true
+    },
+    {
+      "file": "PhonePredictions.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 1720,
+      "title": "Phone · Predictions",
+      "page": "phone",
+      "is_interactive": true,
+      "radius": 28
+    },
+    {
+      "file": "PhoneAccas.dc.html",
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 1260,
+      "title": "Phone · Accumulators",
+      "page": "phone",
+      "is_interactive": true,
+      "radius": 28
+    },
+    {
+      "file": "PhoneMatch.dc.html",
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 1480,
+      "title": "Phone · Match page",
+      "page": "phone",
+      "is_interactive": true,
+      "radius": 28
+    },
+    {
+      "file": "PhoneLive.dc.html",
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 1480,
+      "title": "Phone · Live",
+      "page": "phone",
+      "radius": 28
+    },
+    {
+      "file": "AccumulatorsDark.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1280,
+      "title": "2 · Accumulators · dark",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "MatchDark.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1720,
+      "title": "3 · Match page · dark",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "LiveDark.dc.html",
+      "x": 0,
+      "y": 1880,
+      "w": 1440,
+      "h": 1180,
+      "title": "4 · Live · dark",
+      "expand": "fill",
+      "page": "dark"
+    },
+    {
+      "file": "ResultsDark.dc.html",
+      "x": 1520,
+      "y": 1880,
+      "w": 1440,
+      "h": 1880,
+      "title": "5 · Results & track record · dark",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "CheckCodeDark.dc.html",
+      "x": 3040,
+      "y": 1880,
+      "w": 1440,
+      "h": 1400,
+      "title": "6 · Check a code · dark",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "RolloverDark.dc.html",
+      "x": 0,
+      "y": 3920,
+      "w": 1440,
+      "h": 1100,
+      "title": "7 · Rollover challenge · dark",
+      "expand": "fill",
+      "page": "dark"
+    },
+    {
+      "file": "LeaguesDark.dc.html",
+      "x": 1520,
+      "y": 3920,
+      "w": 1440,
+      "h": 1380,
+      "title": "8 · League tables · dark",
+      "expand": "fill",
+      "page": "dark",
+      "is_interactive": true
+    },
+    {
+      "file": "ModelLabDark.dc.html",
+      "x": 3040,
+      "y": 3920,
+      "w": 1440,
+      "h": 1560,
+      "title": "9 · Model lab · dark",
+      "expand": "fill",
+      "page": "dark"
+    },
+    {
+      "file": "ComponentsDark.dc.html",
+      "x": 1520,
+      "y": 1680,
+      "w": 1440,
+      "h": 1560,
+      "title": "Components · dark",
+      "page": "system"
+    },
+    {
+      "file": "PhonePredictionsDark.dc.html",
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 1720,
+      "title": "Phone · Predictions · dark",
+      "page": "phone",
+      "is_interactive": true,
+      "radius": 28
+    },
+    {
+      "file": "PhoneLiveDark.dc.html",
+      "x": 2350,
+      "y": 0,
+      "w": 390,
+      "h": 1480,
+      "title": "Phone · Live · dark",
+      "page": "phone",
+      "radius": 28
+    }
+  ],
+  "annotations": [
+    {
+      "id": "tlight",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Desktop · light",
+      "kind": "title1",
+      "page": "light"
+    },
+    {
+      "id": "tdark",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Desktop · dark",
+      "kind": "title1",
+      "page": "dark"
+    },
+    {
+      "id": "tsys",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 3288,
+      "text": "booker design system",
+      "kind": "title1",
+      "page": "system"
+    },
+    {
+      "id": "tstates",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Key states",
+      "kind": "title1",
+      "page": "states"
+    },
+    {
+      "id": "tphone",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 2740,
+      "text": "Phone layouts",
+      "kind": "title1",
+      "page": "phone"
+    },
+    {
+      "id": "nphone",
+      "x": 2820,
+      "y": 0,
+      "w": 320,
+      "text": "Phone uses a bottom tab bar (Predictions, Accas, Live, Record, More). Check a code, Rollover, League tables and Model lab live under More and reuse the desktop pages, which reflow to one column.",
+      "size": 24,
+      "fill": "gray",
+      "page": "phone"
+    },
+    {
+      "id": "nsys",
+      "x": 3040,
+      "y": 840,
+      "w": 320,
+      "text": "All screens share one stylesheet of tokens (light .bk, dark .bk.dark). Every screen has a Theme tweak; the dark artboards are the same screens with theme set to dark.",
+      "size": 24,
+      "fill": "gray",
+      "page": "system"
+    }
+  ],
+  "launch": {
+    "view": "canvas",
+    "page": "light"
+  },
+  "pages": [
+    {
+      "id": "system",
+      "name": "Design system"
+    },
+    {
+      "id": "light",
+      "name": "Desktop · light"
+    },
+    {
+      "id": "dark",
+      "name": "Desktop · dark"
+    },
+    {
+      "id": "states",
+      "name": "Key states"
+    },
+    {
+      "id": "phone",
+      "name": "Phone"
+    }
+  ]
+}

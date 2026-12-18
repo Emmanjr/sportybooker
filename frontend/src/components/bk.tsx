@@ -1,0 +1,198 @@
+// Small building blocks from the booker design system (docs/design).
+import { useState, type ReactNode } from 'react'
+
+export const ICONS = {
+  predictions: 'M3 12h4l3-8 4 16 3-8h4',
+  accumulators: 'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z',
+  live: 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8',
+  record: 'M4 4v16h16M8 15l4-5 3 3 5-7',
+  check: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z',
+  rollover: 'M4 19h4v-4h4v-4h4V7h4',
+  leagues: 'M3 5h18v14H3zM3 10h18M9 5v14',
+  lab: 'M9 3h6M10 3v6l-5 10a1 1 0 0 0 .9 1.5h12.2A1 1 0 0 0 19 19l-5-10V3',
+  chevron: 'm6 9 6 6 6-6',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v14',
+  refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
+  download: 'M12 3v12M7 10l5 5 5-5M4 21h16',
+  plus: 'M12 5v14M5 12h14',
+  check2: 'M5 12l5 5 9-10',
+  x: 'M6 6l12 12M18 6 6 18',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  spark: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
+  arrowRight: 'M5 12h14M13 6l6 6-6 6',
+} as const
+
+export function Icon({ d, size = 18, className, style }: { d: string; size?: number; className?: string; style?: React.CSSProperties }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className} style={style}>
+      <path d={d} />
+    </svg>
+  )
+}
+
+export function Logo({ size = 28 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
+      <rect width="28" height="28" rx="8" style={{ fill: 'var(--ink)' }} />
+      <path d="M9 6v16" style={{ stroke: 'var(--oninv)' }} strokeWidth="2.6" strokeLinecap="round" />
+      <circle cx="15" cy="16" r="6" fill="none" style={{ stroke: 'var(--oninv)' }} strokeWidth="2.6" />
+      <circle cx="21.4" cy="8.6" r="2.3" style={{ fill: 'var(--br)' }} />
+    </svg>
+  )
+}
+
+/** Last results as coloured squares (W green, D grey, L red), most recent first. */
+export function FormSquares({ form, n = 5 }: { form?: string | null; n?: number }) {
+  const s = (form ?? '').toUpperCase().replace(/[^WDL]/g, '').slice(0, n)
+  if (!s) return <span className="t3" style={{ fontSize: 12 }}>no form</span>
+  return (
+    <span className="fsq" aria-label={`Form: ${s.split('').join(' ')}`}>
+      {s.split('').map((c, i) => <i key={i} className={c.toLowerCase()}>{c}</i>)}
+    </span>
+  )
+}
+
+export const CONF_LABELS = ['', 'Very low', 'Low', 'Medium', 'High', 'Very high']
+
+export function ConfBars({ level }: { level: number }) {
+  return (
+    <span className="conf" aria-label={`Confidence ${CONF_LABELS[level] ?? ''}`}>
+      {[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= level ? 'f' : ''} style={{ height: 4 + i * 2 }} />)}
+    </span>
+  )
+}
+
+const p0 = (x: number | null | undefined) => (x == null ? '–' : `${Math.round(x * 100)}%`)
+
+/** Model then bookmaker, as two bars (the design's core comparison). */
+export function ModelBook({ model, book, blended }: { model: number | null; book: number | null; blended?: number | null }) {
+  return (
+    <div className="pbars">
+      <div className="r"><div className="trk"><span className="fm" style={{ width: `${(model ?? 0) * 100}%` }} /></div><b className="tnum">{p0(model)}</b></div>
+      <div className="r"><div className="trk"><span className="fb" style={{ width: `${(book ?? 0) * 100}%` }} /></div><span className="tnum t2">{p0(book)}</span></div>
+      {blended != null && <span className="t3">Blended win chance <b className="tnum" style={{ color: 'var(--tx)' }}>{p0(blended)}</b></span>}
+    </div>
+  )
+}
+
+export function Legend() {
+  return (
+    <span style={{ display: 'inline-flex', gap: 10, alignItems: 'center' }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="legend-sq fm" />Model</span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="legend-sq fb" />Bookmaker</span>
+    </span>
+  )
+}
+
+export function StatCard({ k, v, s, help, tone }: { k: ReactNode; v: ReactNode; s?: ReactNode; help?: ReactNode; tone?: string }) {
+  return (
+    <div className="card statc">
+      <span className="eyebrow">{k}{help && <Q>{help}</Q>}</span>
+      <span className={`big-num tnum ${tone ?? ''}`}>{v}</span>
+      {s && <span className="s">{s}</span>}
+    </div>
+  )
+}
+
+/** The design's "?" button: a small popover with a plain explanation. */
+export function Q({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex' }} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button type="button" className="q" aria-label="What does this mean?" aria-expanded={open}
+        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o) }} onBlur={() => setOpen(false)}>?</button>
+      {open && (
+        <span role="tooltip" className="card pop" style={{
+          position: 'absolute', top: 24, left: -8, zIndex: 20, width: 260, padding: '10px 12px', boxShadow: 'var(--sh-lg)',
+          font: '400 12.5px/1.5 var(--f-ui)', color: 'var(--tx2)', textTransform: 'none', letterSpacing: 0, whiteSpace: 'normal',
+        }}>{children}</span>
+      )}
+    </span>
+  )
+}
+
+export function Seg<T extends string>({ value, options, onChange, label }: {
+  value: T; options: [T, ReactNode][]; onChange: (v: T) => void; label: string
+}) {
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      {options.map(([v, l]) => (
+        <button key={v} type="button" className={v === value ? 'on' : ''} aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>
+      ))}
+    </div>
+  )
+}
+
+export function PageHead({ eyebrow, title, sub, children, crumb }: {
+  eyebrow?: ReactNode; title: ReactNode; sub?: ReactNode; children?: ReactNode; crumb?: ReactNode
+}) {
+  return (
+    <header className="ph">
+      <div className="ttl">
+        {crumb && <nav className="crumb" aria-label="Breadcrumb">{crumb}</nav>}
+        {eyebrow && <span className="eyebrow">{eyebrow}</span>}
+        <h1>{title}</h1>
+        {sub && <p className="t2" style={{ fontSize: 14 }}>{sub}</p>}
+      </div>
+      {children && <div className="acts">{children}</div>}
+    </header>
+  )
+}
+
+export function EmptyState({ title, children, icon = ICONS.predictions }: { title: string; children?: ReactNode; icon?: string }) {
+  return (
+    <div className="empty-state">
+      <span style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--sf2)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx3)' }}>
+        <Icon d={icon} size={22} />
+      </span>
+      <h3>{title}</h3>
+      {children}
+    </div>
+  )
+}
+
+export const signedPct = (x: number | null | undefined, d = 0) =>
+  x == null ? '–' : `${x >= 0 ? '+' : '−'}${Math.abs(x * 100).toFixed(d)}%`
+export const pct0 = p0
+export const units = (x: number | null | undefined, d = 1) => (x == null ? '–' : `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}`)
+
+export function ago(ms: number | null | undefined, now = Date.now()): string {
+  if (!ms) return 'never'
+  const m = Math.round((now - ms) / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h} h ago`
+  const d = Math.round(h / 24)
+  return `${d} day${d === 1 ? '' : 's'} ago`
+}
+
+export function until(ms: number | null | undefined, now = Date.now()): string | null {
+  if (!ms) return null
+  const m = Math.round((ms - now) / 60000)
+  if (m <= 0) return 'now'
+  if (m < 60) return `${m} min`
+  return `${Math.floor(m / 60)} h ${m % 60} min`
+}
+
+export const kickoff = (iso: string | number | null | undefined) => {
+  if (!iso) return { time: '–', day: '' }
+  const d = new Date(iso)
+  const today = new Date()
+  const tmr = new Date(); tmr.setDate(today.getDate() + 1)
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString()
+  return {
+    time: d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    day: same(d, today) ? 'Today' : same(d, tmr) ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }),
+  }
+}
+
+export const initials = (name: string) =>
+  name.split(/\s+/).filter((w) => !/^(FC|SC|CF|AC|AS|SV|CD|UD|AFC|1\.)$/i.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || name.slice(0, 2).toUpperCase()
+
+export const splitFixture = (f: string): [string, string] => {
+  const i = f.indexOf(' vs ')
+  return i < 0 ? [f, ''] : [f.slice(0, i), f.slice(i + 4)]
+}

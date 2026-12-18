@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Components</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Inter+Tight:wght@600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 1440px; box-sizing: border-box; padding: 48px 56px; display: flex; flex-direction: column; gap: 24px; background: var(--bg)">
+  <div style="display: flex; justify-content: space-between; align-items: baseline"><h1 style="font-size: 32px">Components</h1><span class="t3" style="font-size: 13px">{{themeLabel}} theme · same markup, tokens swap</span></div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start">
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <span class="eyebrow">Buttons</span>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px"><button class="btn pri" type="button">Build accumulator <span class="kbd">⌘↵</span></button><button class="btn" type="button">Secondary</button><button class="btn ink" type="button">Ink</button><button class="btn ghost" type="button">Ghost</button></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><button class="btn sm" type="button">Small</button><button class="btn lg pri" type="button">Large · phone</button><button class="btn" type="button" disabled="">Disabled</button></div>
+      <span class="eyebrow" style="margin-top: 6px">Filters &amp; chips</span>
+      <div class="seg" role="group" aria-label="Day"><button type="button" class="on">Today</button><button type="button">Tomorrow</button><button type="button">Weekend</button></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px"><button class="chip on" type="button">All</button><button class="chip" type="button">Premier League</button><button class="chip" type="button">Serie A</button><button class="chip" type="button">Market: All <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button></div>
+      <div class="tabs"><button type="button" class="on">Overview</button><button type="button">By market</button><button type="button">By league</button></div>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <span class="eyebrow">Inputs</span>
+      <label class="field">Target total odds<span class="input"><input value="3.00" aria-label="Target total odds"><span class="t3">×</span></span></label>
+      <label class="field">Risk per ticket <button class="q" type="button" aria-label="What is risk per ticket?" style="align-self: flex-start">?</button><span class="input" style="padding-right: 4px"><input value="2" aria-label="Risk per ticket"><span class="t3">%</span><button class="btn ghost sm" type="button" aria-label="Decrease" style="width: 32px; padding: 0">−</button><button class="btn ghost sm" type="button" aria-label="Increase" style="width: 32px; padding: 0">+</button></span></label>
+      <label class="field">Bankroll<span class="input"><span class="t3">₦</span><input value="50,000" aria-label="Bankroll"></span></label>
+      <div style="display: flex; gap: 6px"><button class="chip" type="button">1.5×</button><button class="chip" type="button">2×</button><button class="chip on" type="button">3×</button><button class="chip" type="button">5×</button><button class="chip" type="button">10×</button></div>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+      <span class="eyebrow">Badges</span>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="badge b-pos">Value</span><span class="badge b-neu">Fair</span><span class="badge b-wrn">Too good to trust</span><span class="badge b-neu" style="border: 1px dashed var(--bd2)">Not rated</span><span class="badge b-inf">Already started</span></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="badge b-pos">✓ Won</span><span class="badge b-neg">✕ Lost</span><span class="badge b-neu">Void</span><span class="badge b-neg"><span class="live-dot" style="width: 6px; height: 6px"></span>Live 67′</span></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="badge b-pos">Low risk</span><span class="badge b-wrn">Medium risk</span><span class="badge b-neg">High risk</span><span class="badge b-neu">Unclear</span></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px"><span class="badge b-inf">Title race</span><span class="badge b-pos">Europe</span><span class="badge b-neg">Relegation</span><span class="badge b-neu">Mid-table</span></div>
+      <span class="eyebrow" style="margin-top: 6px">Form &amp; confidence</span>
+      <div style="display: flex; align-items: center; gap: 20px"><span class="form"><i class="w">W</i><i class="d">D</i><i class="l">L</i><i class="l">L</i><i class="w">W</i></span><span style="display: inline-flex; align-items: center; gap: 8px"><span class="conf" aria-hidden="true"><i class="f" style="height: 6px"></i><i class="f" style="height: 9px"></i><i class="f" style="height: 12px"></i><i class="f" style="height: 15px"></i><i style="height: 18px"></i></span><span class="t2" style="font-size: 12px">High</span></span></div>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <span class="eyebrow">Probability comparison bar · the core visual</span>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: grid; grid-template-columns: 84px 1fr 40px; gap: 10px; align-items: center; font-size: 13px"><span style="font-weight: 600">Model</span><div class="trk" style="height: 10px"><span class="fm" style="width: 54%"></span></div><b class="num" style="text-align: right">54%</b></div>
+        <div style="display: grid; grid-template-columns: 84px 1fr 40px; gap: 10px; align-items: center; font-size: 13px"><span class="t2">Bookmaker</span><div class="trk" style="height: 10px"><span class="fb" style="width: 49%"></span></div><span class="num t2" style="text-align: right">49%</span></div>
+        <div style="display: flex; justify-content: space-between; font-size: 12px" class="t3"><span>Blended win chance <b class="num" style="color: var(--tx)">52%</b></span><span>Edge <b class="num pos">+11%</b> at 2.05</span></div>
+      </div>
+      <span class="eyebrow">Compact · in rows</span>
+      <div style="display: flex; align-items: center; gap: 10px; font-size: 13px"><span class="num" style="font-weight: 700">54%</span><div style="flex: 1; display: flex; flex-direction: column; gap: 3px"><div class="trk" style="height: 4px"><span class="fm" style="width: 54%"></span></div><div class="trk" style="height: 4px"><span class="fb" style="width: 49%"></span></div></div><span class="num t2">49%</span><span class="badge b-pos num">+11%</span></div>
+      <div style="display: flex; align-items: center; gap: 10px; font-size: 13px"><span class="num" style="font-weight: 700">41%</span><div style="flex: 1; display: flex; flex-direction: column; gap: 3px"><div class="trk" style="height: 4px"><span class="fm" style="width: 41%"></span></div><div class="trk" style="height: 4px"><span class="fb" style="width: 45%"></span></div></div><span class="num t2">45%</span><span class="badge b-neg num">−9%</span></div>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <span class="eyebrow">Ring gauge · combined win chance</span>
+      <div style="display: flex; align-items: center; gap: 20px">
+        <div style="position: relative; width: 120px; height: 120px">
+          <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Model 34%, bookmaker 29%"><circle cx="60" cy="60" r="52" fill="none" stroke-width="9" style="stroke: var(--sf3)"></circle><circle cx="60" cy="60" r="52" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="111 327" transform="rotate(-90 60 60)" style="stroke: var(--mdl)"></circle><circle cx="60" cy="60" r="39" fill="none" stroke-width="7" style="stroke: var(--sf3)"></circle><circle cx="60" cy="60" r="39" fill="none" stroke-width="7" stroke-linecap="round" stroke-dasharray="71 245" transform="rotate(-90 60 60)" style="stroke: var(--bkm)"></circle></svg>
+          <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center"><span class="num" style="font: 700 24px/1 'Inter Tight'">34%</span><span class="t3" style="font-size: 11px">model</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+          <span style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 50%; background: var(--mdl)"></span>Model <b class="num">34%</b></span>
+          <span style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 50%; background: var(--bkm)"></span>Bookmaker <b class="num">29%</b></span>
+          <span class="t3" style="font-size: 12px">Outer ring is always the model.</span>
+        </div>
+      </div>
+      <span class="eyebrow">Stat card</span>
+      <div style="border: 1px solid var(--bd); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Expected return <button class="q" type="button" aria-label="What is expected return?">?</button></span><span class="num pos" style="font: 700 26px/1 'Inter Tight'">+8%</span><span class="t3" style="font-size: 12px">Average over many tickets like this, not a promise</span></div>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+      <span class="eyebrow">Step loader · the system at work</span>
+      <div style="display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+        <div style="display: flex; gap: 10px; align-items: center"><span style="width: 20px; height: 20px; border-radius: 50%; background: var(--pos); color: var(--onbr); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700">✓</span><span>Reading fixtures</span><span class="num t3" style="margin-left: auto">412 matches</span></div>
+        <div style="display: flex; gap: 10px; align-items: center"><span class="spin" style="width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--sf3); border-top-color: var(--br)"></span><b>Rating every match</b><span class="num t3" style="margin-left: auto">188 / 412</span></div>
+        <div style="display: flex; gap: 10px; align-items: center" class="t3"><span style="width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--bd2)"></span><span>Choosing predictions</span></div>
+        <div class="trk"><span class="fm" style="width: 46%"></span></div>
+      </div>
+      <span class="eyebrow" style="margin-top: 6px">Skeleton row</span>
+      <div style="display: flex; gap: 12px; align-items: center"><div class="sk" style="width: 44px; height: 32px"></div><div style="flex: 1; display: flex; flex-direction: column; gap: 6px"><div class="sk" style="width: 70%; height: 10px"></div><div class="sk" style="width: 45%; height: 10px"></div></div><div class="sk" style="width: 56px; height: 22px"></div></div>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+      <span class="eyebrow">Prediction card · phone &amp; share</span>
+      <div style="border: 1px solid var(--bd); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; font-size: 12px" class="t3"><span>Premier League · Sat 16:00</span><span class="badge b-pos num">+11% edge</span></div>
+        <div style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 15px">Brentford v Nottingham Forest</b><span class="t2">Under 2.5 goals <span class="mono">@ 2.05</span></span></div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 12px"><div><span class="t3">Model</span><div class="num" style="font: 700 20px/1.1 'Inter Tight'">54%</div></div><div><span class="t3">Bookmaker</span><div class="num t2" style="font: 700 20px/1.1 'Inter Tight'">49%</div></div></div>
+        <div class="trk"><span class="fm" style="width: 54%"></span></div>
+      </div>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+      <span class="eyebrow">Accumulator ticket card</span>
+      <div style="border: 1px solid var(--bd); border-radius: 12px; overflow: hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; background: var(--sf2)"><b>Ticket A · 3 legs</b><span class="mono" style="font-weight: 600">3.26×</span></div>
+        <div style="padding: 6px 14px; display: flex; flex-direction: column; font-size: 13px">
+          <div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--bd)"><span>Bologna v Torino · 1X</span><span class="mono t2">1.36</span></div>
+          <div style="display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--bd)"><span>Real Sociedad v Getafe · Home</span><span class="mono t2">1.80</span></div>
+          <div style="display: flex; justify-content: space-between; padding: 6px 0"><span>Lens v Nantes · Over 1.5</span><span class="mono t2">1.33</span></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--bd); font-size: 12px"><span class="t3">Win chance <b class="num" style="color: var(--tx)">39%</b> vs 31%</span><span class="t3">Avg edge <b class="num pos">+8%</b></span></div>
+      </div>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+      <span class="eyebrow">Charts</span>
+      <svg viewBox="0 0 360 120" width="100%" height="120" role="img" aria-label="Profit line chart, up 7.4 units over 30 days"><path d="M0 90H360M0 60H360M0 30H360" style="stroke: var(--bd)" stroke-width="1"></path><path d="M0 80 L30 76 L60 84 L90 70 L120 72 L150 58 L180 64 L210 50 L240 56 L270 40 L300 46 L330 34 L360 30" fill="none" stroke-width="2.2" style="stroke: var(--br)"></path><circle cx="360" cy="30" r="3.5" style="fill: var(--br)"></circle></svg>
+      <div style="display: flex; gap: 6px; align-items: flex-end; height: 70px">
+        <div style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; height: 100%"><div style="height: 70%; background: var(--mdl); border-radius: 3px 3px 0 0"></div></div>
+        <div style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%"><div style="height: 64%; background: var(--bkm); border-radius: 3px 3px 0 0"></div></div>
+        <div style="width: 10px"></div>
+        <div style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%"><div style="height: 52%; background: var(--mdl); border-radius: 3px 3px 0 0"></div></div>
+        <div style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%"><div style="height: 58%; background: var(--bkm); border-radius: 3px 3px 0 0"></div></div>
+      </div>
+      <span class="t3" style="font-size: 12px">Line for money over time; paired bars for actual vs expected.</span>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px; position: relative">
+      <span class="eyebrow">Help popover</span>
+      <div style="display: flex; align-items: center; gap: 6px; font-weight: 600">Edge <button class="q" type="button" aria-label="What is edge?" aria-expanded="true" style="border-color: var(--tx); color: var(--tx)">?</button></div>
+      <div role="tooltip" style="background: var(--ink); color: var(--oninv); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.5; box-shadow: var(--sh)"><b>Edge</b> is how much better the price is than it should be. At odds 2.05 with a model chance of 54%, you'd get back 1.11 for every 1 staked on average: +11%. It is an average over many bets, never a promise for one.</div>
+      <span class="eyebrow" style="margin-top: 6px">Toast</span>
+      <div role="status" style="display: flex; align-items: center; gap: 10px; background: var(--ink); color: var(--oninv); border-radius: 10px; padding: 10px 12px 10px 14px; font-size: 13px; box-shadow: var(--sh)"><span style="color: var(--br)">✓</span><span style="flex: 1">Booking code copied</span><button type="button" class="btn sm" style="height: 28px; background: transparent; color: var(--oninv); border-color: rgba(127,127,127,.5)">Undo</button></div>
+    </div>
+
+    <div class="card" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+      <span class="eyebrow">Dialog</span>
+      <div role="dialog" aria-label="Remove leg" style="border: 1px solid var(--bd); border-radius: 14px; background: var(--sf); box-shadow: var(--sh); padding: 18px; display: flex; flex-direction: column; gap: 10px">
+        <b style="font-size: 16px">Remove Lens v Nantes?</b>
+        <p class="t2" style="font-size: 13px">The ticket drops to 2.30× and win chance rises to 44%. You can add it back from Predictions.</p>
+        <div style="display: flex; justify-content: flex-end; gap: 8px"><button class="btn sm" type="button">Cancel</button><button class="btn sm ink" type="button">Remove leg</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    return { rootCls: dark ? 'bk dark' : 'bk', themeLabel: dark ? 'Dark' : 'Light' };
+  }
+}
+</script>
+</body>
+</html>

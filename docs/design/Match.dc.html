@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Brentford v Nottingham Forest</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="predictions" theme="{{theme}}" hint-size="100%,760px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 0; display: flex; flex-direction: column; gap: 20px">
+    <nav aria-label="Breadcrumb" class="t3" style="font-size: 13px; display: flex; gap: 8px; align-items: center"><a href="Main.dc.html" style="color: var(--tx2)">Predictions</a><span>/</span><span>Premier League</span><span>/</span><span style="color: var(--tx)">Brentford v Nottingham Forest</span></nav>
+
+    <section class="card" style="padding: 24px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+        <span class="t2" style="font-size: 13px">Premier League · Matchday 17 · Sat 19 Dec, 16:00 · Gtech Community Stadium</span>
+        <div class="seg" role="group" aria-label="Match state"><button type="button" class="{{preCls}}" onClick="{{setPre}}">Before kick-off</button><button type="button" class="{{liveCls}}" onClick="{{setLive}}">Live</button></div>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 24px; align-items: center">
+        <div style="display: flex; align-items: center; gap: 14px">
+          <span style="width: 52px; height: 52px; border-radius: 50%; background: var(--sf2); border: 1px solid var(--bd); display: flex; align-items: center; justify-content: center; font: 700 15px 'Inter Tight'" aria-hidden="true">BRE</span>
+          <div style="display: flex; flex-direction: column; gap: 6px"><h1 style="font-size: 24px">Brentford</h1><span class="form"><i class="w">W</i><i class="d">D</i><i class="l">L</i><i class="w">W</i><i class="w">W</i></span></div>
+        </div>
+        <div style="text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; min-width: 160px">
+          <sc-if value="{{pre}}" hint-placeholder-val="{{true}}"><span class="num" style="font: 700 34px/1 'Inter Tight'">16:00</span><span class="t3" style="font-size: 12px">Kicks off in 17 h 52 min</span></sc-if>
+          <sc-if value="{{live}}" hint-placeholder-val="{{false}}"><span class="badge b-neg"><span class="live-dot" style="width: 6px; height: 6px"></span>Live 67′</span><span class="num flash" style="font: 700 40px/1.1 'Inter Tight'; padding: 0 12px; border-radius: 8px">1 – 0</span><span class="t3" style="font-size: 12px">Goal: Brentford, 58′</span></sc-if>
+        </div>
+        <div style="display: flex; align-items: center; gap: 14px; justify-content: flex-end; text-align: right">
+          <div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end"><h1 style="font-size: 24px">Nottingham Forest</h1><span class="form"><i class="l">L</i><i class="d">D</i><i class="d">D</i><i class="w">W</i><i class="l">L</i></span></div>
+          <span style="width: 52px; height: 52px; border-radius: 50%; background: var(--sf2); border: 1px solid var(--bd); display: flex; align-items: center; justify-content: center; font: 700 15px 'Inter Tight'" aria-hidden="true">NFO</span>
+        </div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px; border-radius: 10px; background: var(--brs)">
+        <div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: center">
+          <span class="eyebrow" style="color: var(--br)">booker's pick</span>
+          <b style="font-size: 16px">Under 2.5 goals <span class="mono">@ 2.05</span></b>
+          <span class="num" style="font-size: 13px">Model <b>54%</b> · Book 49% · Blended 52%</span>
+          <span class="badge b-pos num">Edge +11%</span><span class="t2" style="font-size: 13px">High confidence</span>
+        </div>
+        <sc-if value="{{live}}" hint-placeholder-val="{{false}}"><span class="badge b-pos">On track · 1 goal, needs 2 or fewer</span></sc-if>
+        <sc-if value="{{pre}}" hint-placeholder-val="{{true}}"><div style="display: flex; gap: 8px"><a class="btn sm" href="Accumulators.dc.html">Add to accumulator</a><a class="btn sm" href="Overlays.dc.html">Share</a></div></sc-if>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <section class="card" aria-label="Every market" style="overflow: hidden">
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 18px"><h2 style="font-size: 17px">Every market</h2><span class="t3" style="font-size: 12px">Model % vs bookmaker % · odds 2 min ago</span></div>
+          <div style="overflow-x: auto">
+          <table class="tbl" style="min-width: 640px">
+            <thead><tr><th scope="col" style="width: 22%">Market</th><th scope="col" style="width: 18%">Selection</th><th scope="col" style="width: 12%; text-align: right">Model</th><th scope="col" style="width: 12%; text-align: right">Bookmaker</th><th scope="col" style="width: 10%; text-align: right">Odds</th><th scope="col" style="width: 11%; text-align: right">Edge</th><th scope="col" style="width: 15%">Verdict</th></tr></thead>
+            <tbody>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Match result</th><td>Brentford</td><td class="num" style="text-align: right; font-weight: 700">44%</td><td class="num t2" style="text-align: right">43%</td><td class="mono" style="text-align: right">2.30</td><td class="num pos" style="text-align: right">+1%</td><td><span class="badge b-neu">Fair</span></td></tr>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Match result</th><td>Draw</td><td class="num" style="text-align: right; font-weight: 700">29%</td><td class="num t2" style="text-align: right">29%</td><td class="mono" style="text-align: right">3.50</td><td class="num pos" style="text-align: right">+2%</td><td><span class="badge b-neu">Fair</span></td></tr>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Match result</th><td>Nottingham Forest</td><td class="num" style="text-align: right; font-weight: 700">27%</td><td class="num t2" style="text-align: right">30%</td><td class="mono" style="text-align: right">3.30</td><td class="num neg" style="text-align: right">−11%</td><td><span class="badge b-neu">No value</span></td></tr>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Double chance</th><td>1X</td><td class="num" style="text-align: right; font-weight: 700">73%</td><td class="num t2" style="text-align: right">75%</td><td class="mono" style="text-align: right">1.33</td><td class="num neg" style="text-align: right">−3%</td><td><span class="badge b-neu">Fair</span></td></tr>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Double chance</th><td>X2</td><td class="num" style="text-align: right; font-weight: 700">56%</td><td class="num t2" style="text-align: right">58%</td><td class="mono" style="text-align: right">1.72</td><td class="num neg" style="text-align: right">−4%</td><td><span class="badge b-neu">Fair</span></td></tr>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Goals 1.5</th><td>Over 1.5</td><td class="num" style="text-align: right; font-weight: 700">68%</td><td class="num t2" style="text-align: right">74%</td><td class="mono" style="text-align: right">1.36</td><td class="num neg" style="text-align: right">−8%</td><td><span class="badge b-neu">No value</span></td></tr>
+              <tr style="background: var(--brs)"><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: var(--brs); padding: 11px 12px; border-bottom: 1px solid var(--bd)">Goals 2.5</th><td style="background: var(--brs); font-weight: 700">Under 2.5</td><td class="num" style="text-align: right; font-weight: 700; background: var(--brs)">54%</td><td class="num t2" style="text-align: right; background: var(--brs)">49%</td><td class="mono" style="text-align: right; background: var(--brs)">2.05</td><td class="num pos" style="text-align: right; font-weight: 700; background: var(--brs)">+11%</td><td style="background: var(--brs)"><span class="badge b-pos">Value · published</span></td></tr>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Goals 2.5</th><td>Over 2.5</td><td class="num" style="text-align: right; font-weight: 700">46%</td><td class="num t2" style="text-align: right">54%</td><td class="mono" style="text-align: right">1.85</td><td class="num neg" style="text-align: right">−15%</td><td><span class="badge b-neu">No value</span></td></tr>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Goals 3.5</th><td>Over 3.5</td><td class="num" style="text-align: right; font-weight: 700">25%</td><td class="num t2" style="text-align: right">29%</td><td class="mono" style="text-align: right">3.40</td><td class="num neg" style="text-align: right">−15%</td><td><span class="badge b-neu">No value</span></td></tr>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Both teams to score</th><td>Yes</td><td class="num" style="text-align: right; font-weight: 700">49%</td><td class="num t2" style="text-align: right">56%</td><td class="mono" style="text-align: right">1.80</td><td class="num neg" style="text-align: right">−12%</td><td><span class="badge b-neu">No value</span></td></tr>
+              <tr><th scope="row" style="text-align: left; font: 500 13px/1.3 Inter; text-transform: none; letter-spacing: 0; color: var(--tx2); background: transparent; padding: 11px 12px; border-bottom: 1px solid var(--bd)">Both teams to score</th><td>No</td><td class="num" style="text-align: right; font-weight: 700">51%</td><td class="num t2" style="text-align: right">51%</td><td class="mono" style="text-align: right">1.95</td><td class="num neg" style="text-align: right">−1%</td><td><span class="badge b-neu">Fair</span></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </section>
+
+        <section class="card" aria-label="Ratings and form" style="padding: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px">
+          <div style="display: flex; flex-direction: column; gap: 12px">
+            <h2 style="font-size: 17px">Team ratings <button class="q" type="button" aria-label="How ratings work">?</button></h2>
+            <span class="t3" style="font-size: 12px">Fitted to the whole season, adjusted for opponents. 1.00 is league average; higher is better.</span>
+            <sc-for list="{{ratings}}" as="r" hint-placeholder-count="4">
+              <div style="display: grid; grid-template-columns: 150px 1fr 40px; gap: 10px; align-items: center; font-size: 13px"><span class="t2">{{r.k}}</span><div style="position: relative; height: 8px; border-radius: 99px; background: var(--sf3)"><span style="position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--bd2)"></span><span style="position: absolute; top: 0; bottom: 0; border-radius: 99px; background: {{r.c}}; left: {{r.l}}%; width: {{r.w}}%"></span></div><b class="num" style="text-align: right">{{r.v}}</b></div>
+            </sc-for>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 12px">
+            <h2 style="font-size: 17px">Most likely scores</h2>
+            <span class="t3" style="font-size: 12px">After the low-scoring correction. The top six cover 60% of outcomes.</span>
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+              <sc-for list="{{scores}}" as="s" hint-placeholder-count="6"><div style="border: 1px solid var(--bd); border-radius: 8px; padding: 8px 10px; display: flex; justify-content: space-between; font-size: 13px"><b class="num">{{s.s}}</b><span class="num t2">{{s.p}}%</span></div></sc-for>
+            </div>
+            <span class="t3" style="font-size: 12px">Last 10 · Brentford scored 13, conceded 11 · Forest scored 9, conceded 14</span>
+          </div>
+        </section>
+      </div>
+
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <section class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: center"><h2 style="font-size: 17px">AI news briefing</h2><span class="badge b-wrn">Medium risk</span></div>
+          <p style="font-size: 13px; line-height: 1.55">Forest's first-choice striker is a doubt with a hamstring problem and trained alone on Thursday. Brentford expect to name an unchanged back four. Both managers have set up cautiously away from home this month.</p>
+          <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12px"><span class="t2">bbc.co.uk · 17 Dec</span><span class="t2">skysports.com · 18 Dec</span><span class="t2">nottinghamforest.co.uk · 18 Dec</span></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span class="t3" style="font-size: 12px">Searched 41 min ago. Flag is graded, never changes the numbers.</span><button class="btn sm" type="button">Refresh</button></div>
+        </section>
+        <section class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 14px">
+          <h2 style="font-size: 17px">What's at stake</h2>
+          <div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; font-size: 13px"><span><b>Brentford</b> · 9th</span><span class="badge b-pos">Europe</span></div><div class="trk"><span style="width: 62%; background: var(--pos)"></span></div><span class="t3" style="font-size: 12px">Motivation 62% · 2 points off 7th</span></div>
+          <div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; font-size: 13px"><span><b>Nottingham Forest</b> · 17th</span><span class="badge b-neg">Relegation</span></div><div class="trk"><span style="width: 81%; background: var(--neg)"></span></div><span class="t3" style="font-size: 12px">Motivation 81% · 2 points above 18th</span></div>
+        </section>
+        <section class="card" style="padding: 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="font-size: 17px">Head-to-head · last 5</h2>
+          <sc-for list="{{h2h}}" as="h" hint-placeholder-count="5"><div style="display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--bd)"><span class="t3 num" style="width: 72px">{{h.d}}</span><span style="flex: 1">{{h.m}}</span><b class="num">{{h.s}}</b></div></sc-for>
+          <span class="t3" style="font-size: 12px">Under 2.5 in 4 of 5 · avg 1.8 goals</span>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="t3" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 20px 0 28px; border-top: 1px solid var(--bd); font-size: 12px"><span>18+ · Predictions are not guarantees · Gamble responsibly</span><span>Result settles automatically at full time</span></footer>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1720}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { live: false }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const R = (k, v, c) => { const d = (v - 1) * 100; return { k, v: v.toFixed(2), c, l: d >= 0 ? 50 : 50 + d, w: Math.abs(d) }; };
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      pre: !this.state.live, live: this.state.live,
+      preCls: this.state.live ? '' : 'on', liveCls: this.state.live ? 'on' : '',
+      setPre: () => this.setState({ live: false }), setLive: () => this.setState({ live: true }),
+      ratings: [R('Brentford attack', 1.04, 'var(--pos)'), R('Brentford defence', 1.08, 'var(--pos)'), R('Forest attack', 0.86, 'var(--neg)'), R('Forest defence', 0.97, 'var(--neg)')],
+      scores: [['1–0', 13], ['1–1', 12], ['0–0', 10], ['0–1', 9], ['2–1', 8], ['2–0', 8]].map(([s, p]) => ({ s, p })),
+      h2h: [['Apr 2026', 'Forest v Brentford', '0–2'], ['Nov 2025', 'Brentford v Forest', '1–1'], ['Mar 2025', 'Brentford v Forest', '0–0'], ['Oct 2024', 'Forest v Brentford', '1–0'], ['Feb 2024', 'Brentford v Forest', '3–2']].map(([d, m, s]) => ({ d, m, s })),
+    };
+  }
+}
+</script>
+</body>
+</html>

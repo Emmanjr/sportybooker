@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker phone · Predictions</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 390px; min-height: 844px; display: flex; flex-direction: column; background: var(--bg)">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--bd); background: var(--sf)">
+    <span style="display: flex; align-items: center; gap: 8px"><svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" style="fill: var(--ink)"></rect><path d="M9 6v16" style="stroke: var(--oninv)" stroke-width="2.6" stroke-linecap="round"></path><circle cx="15" cy="16" r="6" fill="none" style="stroke: var(--oninv)" stroke-width="2.6"></circle><circle cx="21.4" cy="8.6" r="2.3" style="fill: var(--br)"></circle></svg><b style="font: 700 19px 'Inter Tight'; letter-spacing: -0.03em">booker</b></span>
+    <div style="display: flex; align-items: center; gap: 4px"><span class="t3" style="font-size: 12px; display: inline-flex; align-items: center; gap: 5px"><span style="width: 6px; height: 6px; border-radius: 50%; background: var(--pos)"></span>4 min ago</span><button class="btn ghost" type="button" aria-label="Run a scan" style="width: 44px; height: 44px; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"></path></svg></button></div>
+  </header>
+  <main style="flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; flex-direction: column; gap: 4px"><h1 style="font-size: 26px">Value predictions</h1><span class="t2" style="font-size: 13px">6 published from 412 scanned · 3 held back</span></div>
+    <div style="display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px; padding: 0 16px"><button class="chip on" type="button" style="height: 36px">Today</button><button class="chip" type="button" style="height: 36px">Tomorrow</button><button class="chip" type="button" style="height: 36px">All leagues ▾</button><button class="chip" type="button" style="height: 36px">Market ▾</button><button class="chip" type="button" style="height: 36px">Confidence ▾</button></div>
+    <div style="display: flex; justify-content: space-between; align-items: center"><span class="t3" style="font-size: 12px">Ranked by edge</span><div class="seg" role="group" aria-label="Rank by"><button type="button" class="on">Edge</button><button type="button">Confidence</button></div></div>
+    <div class="stagger" style="display: flex; flex-direction: column; gap: 12px">
+      <sc-for list="{{cards}}" as="c" hint-placeholder-count="4">
+        <article class="card" style="padding: 14px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px"><span class="t3">{{c.lg}} · {{c.ko}}</span><span class="badge b-pos num">{{c.edgeL}}</span></div>
+          <a href="PhoneMatch.dc.html" style="display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--tx)">
+            <span style="display: flex; justify-content: space-between; align-items: center"><b>{{c.home}}</b><span class="form"><sc-for list="{{c.hf}}" as="f" hint-placeholder-count="5"><i class="{{f.c}}">{{f.t}}</i></sc-for></span></span>
+            <span style="display: flex; justify-content: space-between; align-items: center"><b>{{c.away}}</b><span class="form"><sc-for list="{{c.af}}" as="f" hint-placeholder-count="5"><i class="{{f.c}}">{{f.t}}</i></sc-for></span></span>
+          </a>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; padding-top: 10px; border-top: 1px solid var(--bd)"><span style="font-weight: 600">{{c.pick}}</span><span class="mono" style="font-weight: 600">@ {{c.odds}}</span></div>
+          <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12px">
+            <div style="display: grid; grid-template-columns: 70px 1fr 34px; gap: 8px; align-items: center"><span>Model</span><div class="trk"><span class="fm" style="width: {{c.model}}%"></span></div><b class="num" style="text-align: right">{{c.model}}%</b></div>
+            <div style="display: grid; grid-template-columns: 70px 1fr 34px; gap: 8px; align-items: center"><span class="t2">Bookmaker</span><div class="trk"><span class="fb" style="width: {{c.book}}%"></span></div><span class="num t2" style="text-align: right">{{c.book}}%</span></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <span style="display: inline-flex; align-items: center; gap: 8px; font-size: 12px"><span class="conf" aria-hidden="true"><sc-for list="{{c.bars}}" as="b" hint-placeholder-count="5"><i class="{{b.cls}}" style="height: {{b.h}}px"></i></sc-for></span><span class="t2">{{c.confL}} · blended {{c.blend}}%</span></span>
+            <button class="btn ghost sm" type="button" onClick="{{c.toggle}}" aria-expanded="{{c.open}}" style="height: 40px">{{c.whyLabel}}</button>
+          </div>
+          <sc-if value="{{c.open}}" hint-placeholder-val="{{false}}">
+            <div style="background: var(--sf2); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px">
+              <div style="display: flex; justify-content: space-between; align-items: center"><span class="eyebrow">AI news briefing</span><span class="{{c.riskCls}}">{{c.risk}}</span></div>
+              <p style="line-height: 1.5">{{c.news}}</p>
+              <span class="t3" style="font-size: 12px">{{c.src}} · flag never changes the numbers</span>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px"><a class="btn" href="PhoneAccas.dc.html" style="height: 44px">Add to acca</a><a class="btn" href="Overlays.dc.html" style="height: 44px">Share</a></div>
+          </sc-if>
+        </article>
+      </sc-for>
+    </div>
+    <p class="t3" style="font-size: 12px; text-align: center; padding: 8px 0">18+ · Predictions are not guarantees · Gamble responsibly</p>
+  </main>
+  <nav aria-label="Main" style="display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--bd); background: var(--sf); padding: 4px 4px 10px">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><a href="{{t.href}}" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; justify-content: center; text-decoration: none; font-size: 11px; font-weight: 600; color: {{t.c}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.d}}"></path></svg>{{t.l}}</a></sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":1720}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: { 2: true } }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const F = (s) => s.split('').map((t) => ({ t, c: t.toLowerCase() }));
+    const confName = ['', 'Very low', 'Low', 'Medium', 'High', 'Very high'];
+    const data = [
+      { id: 1, lg: 'Championship', ko: '16:00', home: 'Hull City', away: 'Millwall', hf: 'LWDLW', af: 'WWDWL', pick: 'Away win', odds: '3.60', model: 31, book: 28, blend: 29, edge: 12, conf: 2, risk: 'Low risk', riskCls: 'badge b-pos', news: 'No new absences. Hull rotated after midweek cup action.', src: 'bbc.co.uk' },
+      { id: 2, lg: 'Premier League', ko: '16:00', home: 'Brentford', away: 'Nottingham Forest', hf: 'WDLWW', af: 'LDDWL', pick: 'Under 2.5 goals', odds: '2.05', model: 54, book: 49, blend: 52, edge: 11, conf: 4, risk: 'Medium risk', riskCls: 'badge b-wrn', news: "Forest's first-choice striker is a doubt with a hamstring problem. Brentford expect an unchanged back four.", src: '3 sources' },
+      { id: 3, lg: 'La Liga', ko: '14:00', home: 'Real Sociedad', away: 'Getafe', hf: 'WWDWL', af: 'LLDLW', pick: 'Home win', odds: '1.80', model: 61, book: 56, blend: 59, edge: 10, conf: 4, risk: 'Low risk', riskCls: 'badge b-pos', news: 'Getafe travel without their suspended captain.', src: 'marca.com' },
+      { id: 4, lg: 'Serie A', ko: '18:00', home: 'Bologna', away: 'Torino', hf: 'WDWWD', af: 'DLLDW', pick: 'Double chance 1X', odds: '1.36', model: 80, book: 74, blend: 78, edge: 9, conf: 5, risk: 'Low risk', riskCls: 'badge b-pos', news: 'No new injuries. Torino played 120 minutes midweek.', src: 'gazzetta.it' },
+    ];
+    const tabs = [['Predictions', 'PhonePredictions.dc.html', 'M3 12h4l3-8 4 16 3-8h4'], ['Accas', 'PhoneAccas.dc.html', 'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z'], ['Live', 'PhoneLive.dc.html', 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8'], ['Record', 'Results.dc.html', 'M4 4v16h16M8 15l4-5 3 3 5-7'], ['More', 'CheckCode.dc.html', 'M5 12h.01M12 12h.01M19 12h.01']];
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      tabs: tabs.map(([l, href, d], i) => ({ l, href, d, c: i === 0 ? 'var(--tx)' : 'var(--tx3)' })),
+      cards: data.map((d) => {
+        const open = !!this.state.open[d.id];
+        return { ...d, hf: F(d.hf), af: F(d.af), confL: confName[d.conf], edgeL: '+' + d.edge + '% edge', open, whyLabel: open ? 'Hide why' : 'Why?',
+          bars: [6, 9, 12, 15, 18].map((h, i) => ({ h, cls: i < d.conf ? 'f' : '' })),
+          toggle: () => this.setState({ open: { ...this.state.open, [d.id]: !open } }) };
+      }),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,7 +1,8 @@
 # booker
 
-Pick SportyBet selections that match the **sport** and **odds** you want, then generate a
-SportyBet **booking code** you can load on any device.
+An autonomous sports prediction site: booker scans upcoming matches, prices every market with a
+stats model, publishes the picks with clear value (and grades every one in public), and turns any
+selection into a SportyBet **booking code** you can load on any device.
 
 It uses SportyBet's public web endpoints (the same ones the site itself calls). No login, no
 stake, no money moves: a booking code only reserves a betslip. Placing the bet is still a manual
@@ -38,122 +39,43 @@ npm run build                           # typecheck + rebuild booker/static/app 
 npm test                                # frontend unit tests (Vitest)
 ```
 
-Each tab has the same settings as its CLI command:
+booker runs as an **autonomous prediction site**. While the server is up it scans every upcoming
+top-league football match every 15 minutes (set `BOOKER_SCAN_MINUTES`, `0` turns it off), prices each
+market with the model, and publishes only clear value. The design it follows is in `docs/design/`.
 
-- **Build**: build a slip and see each pick's form, bookmaker probability, model probability and edge.
-  Remove picks you don't like, then **Book on SportyBet** for a booking code (or **Track only** to log it
-  without booking). "Show leagues" lists every league with games in the window; add any with one click.
-- **Tickets**: generate several different tickets in one go (e.g. 5 tickets of ~3 odds), each with its own
-  booking code. By default no match appears on two tickets, so one bad result only sinks one ticket. Every
-  ticket can be booked, copied, downloaded as an image with a QR code (or all tickets as one image), shared
-  from your phone, or printed (Print → Save as PDF).
-- **Check code**: paste any SportyBet booking code (yours, a friend's, a tipster's). Every pick is rated,
-  weak picks are flagged, and better picks from the same matches are suggested (with how much riskier or
-  safer they are). Swap them in and book a new code, or track the original.
-- **Live**: every open ticket in History with live scores, the minute, and whether each pick is winning,
-  losing or already through (e.g. Over 2.5 once three goals are in). Refreshes every 30 seconds.
-- **Performance**: how your settled picks actually did vs what the model expected, by market, league,
-  odds and edge, with profit at 1 unit per pick and a profit-over-time chart. Flags markets or leagues
-  that are losing, but only once there are enough results to tell it apart from luck.
-- **Rollover**: today's (or tomorrow's) ladder leg, plus a day-by-day table of bankroll and survival chance.
-- **Tables**: live league standings with each team's table motivation (title race, Europe/promotion,
-  relegation fight, or nothing to play for), from the `motivated` package.
-- **Backtest**: replay recent finished matches, see which markets the model beats the base rate on, and a
-  calibration chart. Tick "Save" to have picks apply the correction.
-- **History**: every slip you booked or tracked. **Check results** settles finished games against real
-  final scores and shows your actual hit rate (vs what the model expected) and profit, if you entered stakes.
+The sections (sidebar on desktop, bottom tabs on a phone, light and dark):
 
-While the server runs it settles finished games every 5 minutes, so History, Live and Performance stay
-current without pressing anything. Slow work (rating fixtures, backtests) runs in the background and the
-page shows its progress. Your last
-settings are remembered in the browser. API docs are at `/api/docs`.
+- **Predictions** (home): the published picks, best value per match, each with kick-off, form, the
+  model's chance next to the bookmaker's, edge and a confidence level (Very low to Very high). Open a row
+  for *why the model priced it here* (form, goals, head-to-head, team ratings, expected goals, the
+  low-score correction, calibration), the caution check it passed, the AI news briefing, and Add to
+  accumulator / Post on X. Below them, **Held back today**: value the caution rules refused, with the
+  reason. Filter by day, league, market and confidence; rank by edge or confidence.
+- **Match page** (click any fixture): booker's pick, every market with the model's verdict (Value ·
+  published, Value, Held back, Too good to trust, Fair, No value), team ratings, most likely scores,
+  last-10 goals, what's at stake in the table, head-to-head and the AI briefing.
+- **Accumulators**: one ticket or several that share no match, cut from the scan's value picks at your
+  target odds (1.5× to 10×), with Medium+ confidence / Today only / Top 5 leagues filters, a stake
+  suggestion from your bankroll and risk setting, Get booking code, Image and Post on X. Picks you added
+  yourself show as **Your picks**. The older fully custom builders are under **Custom slip** and
+  **Custom tickets**.
+- **Live**: published predictions in play (On track / Behind / Won / Not started) and your open tickets,
+  with live scores, refreshing every 30 seconds.
+- **Results & record**: every published prediction, settled from the official final score: hit rate
+  vs expected, profit at 1 unit per pick, the worst stretch, held-back picks graded alongside, breakdowns
+  by market, league and edge band, calibration, a full table with "Why?" and **Export CSV**. Your own
+  tickets and their performance are on the other two tabs.
+- **Check a code**, **Rollover**, **League tables**: as before.
+- **Model lab**: calibration status, the built-in caution rules, the AI news-flag grading and the backtest.
 
-### `booker tickets` - several tickets at once
+The caution rules decide what gets published: edge of +5% or more (plus 3 points per point of odds
+above 2.00), nothing *too good to trust* (edge over 20% or 25 points from the bookmaker), no
+both-teams-to-score, extra edge on outer goal lines, and Medium confidence or better. Each publish
+decision is written once to the `feed` table in `.booker/history.db` and never changed, so the record
+can't be cherry-picked. The last scan is kept in `.booker/scan.json`.
 
-```bash
-python -m booker tickets --count 5 --total-odds 3           # 5 different tickets, no shared matches (dry run)
-python -m booker tickets --count 5 --total-odds 3 --book    # ...and a booking code for each
-python -m booker tickets --count 8 --total-odds 3 --max-uses 2   # let a match appear on up to 2 tickets
-```
-
-Takes every normal slip flag (leagues, day, odds range, strategy...). It scans once, then cuts tickets from
-the pool one after another. It stops early, and says why, when the matches left can't reach the target
-odds; widen the window or leagues, or raise `--max-uses`. Booked tickets are saved to History.
-
-### `booker check` and `booker performance`
-
-```bash
-python -m booker check NPTWUK          # rate every pick on a booking code and suggest better ones
-python -m booker performance --settle  # settle finished games, then show how your picks did
-```
-
-### The prediction log - grading the model on every pick, not just yours
-
-Every pick the model rates while building a slip, tickets or a rollover is written once to the
-`predictions` table in `.booker/history.db`, booked or not, and settled with your slips. The first rating
-of a pick is kept, so a later re-scan can't make the record look better calibrated than it was.
-`booker performance` and the Performance tab grade the model on it: hit rate vs what the model said,
-returns by edge band (higher bands should return more if the edge is real), and calibration. One scan
-logs several hundred picks, so this fills up in days rather than months. Picks set aside as "too good to
-trust" (edge over 20%, or 25+ points away from the bookmaker) are graded separately, to check that cap.
-
-### AI research (optional): team news, risk flags, "why did it lose?"
-
-Ported from the E Correct project. Press 🔎 on a pick (Build, Rollover) or **Research** on Check code to get:
-
-- **Team news**: Tavily searches the web for injury and lineup news on both sides, then Hugging Face drops pages
-  that aren't team news, such as old match reports and betting-tips filler.
-- **A summary**: Groq writes 2-3 sentences using only what the search found, with sources. Any link the search
-  didn't actually return is removed, so the model can't invent a source.
-- **A news-risk flag**: TypeSafe's Jev answers one yes/no question: does the news name a specific injury,
-  suspension or other disruption?
-
-On History, **Why?** on a settled pick reads the match reports and has Jev label the result as expected,
-disrupted or unclear.
-
-**This is context, not a model input.** Nothing here changes a probability, an edge or which picks qualify,
-because none of it has been measured against results yet (E Correct's rule too). Instead, every risk flag is
-stored against its pick, and Performance → "AI news-risk flag" compares flagged with unflagged picks once they
-settle. If flagged picks clearly fall short of the model, that is the evidence to let the flag into the model.
-
-Setup: copy `.env.example` to `.env` and add the free keys you have (Tavily is the only required one), then
-restart booker. `.env` is git-ignored. Results are cached for 3 hours, and uncached research is limited to
-30 runs a day to stay inside Tavily's free 1,000 searches a month.
-
-### Stake size and stricter edges at long odds
-
-- **Stake size**: under every slip, enter your bankroll and choose a risk profile (Conservative, Balanced or
-  Aggressive: tenth, quarter or half Kelly, capped at 2% / 5% / 5% of bankroll). Booker suggests a stake from the
-  slip's odds and win chance, and suggests nothing when the slip has no positive expected value.
-- **Longer odds need a bigger edge**: each pick needs `min edge + 1 point per point of odds above 2.00` (a 4.00
-  pick at the default 2% needs 4%). Longer odds mean thinner markets where model error looks like value
-  (E Correct's winner's-curse guard).
-
-### `booker history` - did the picks actually land?
-
-```bash
-python -m booker history            # booked slips and their results
-python -m booker history --settle   # look up final scores for finished games first
-```
-
-Every slip booked with `--book` (CLI) or from the web UI is saved to `.booker/history.db` (set
-`BOOKER_HOME` to keep it elsewhere). Settling uses Sportradar's final score for the fixture, which covers
-1X2, Double Chance, Draw No Bet, Over/Under (including whole and quarter lines), BTTS, Asian handicap and
-two-way winner markets; anything else is marked `unknown`. Cup ties that go to extra time are settled on
-the score Sportradar reports, which may include extra time, so double-check those.
-
-### `booker motivated` - league-table motivation mode
-
-```bash
-python -m booker motivated --parlay 3                 # Win/Draw + handicap slip backed by table motivation
-python -m booker motivated --focus relegation --hours 72
-python -m booker motivated tables -L "epl,laliga"     # standings with each team's motivation score
-python -m booker motivated rollover --stake 5000
-```
-
-Only Double Chance (1X / X2), Asian handicap and European handicap picks, gated on what each team is
-playing for (title race, Europe/promotion, relegation fight). `python -m motivated ...` still works as
-an alias. See [motivated/README.md](motivated/README.md) for its flags.
+While the server runs it also settles finished games every 5 minutes. Old addresses (`#/build`,
+`#/tickets`, `#/history`...) redirect to their new places. API docs are at `/api/docs`.
 
 ### Code layout
 
@@ -161,8 +83,9 @@ The CLI and the UI share the same functions: `booker/service.py` (slip pipeline)
 `backtest.run`, `booker/motivated/cli.load_tables` and `booker/history.py`. Motivation mode
 (`booker/motivated/`) adds the league-table engine, its market rules and its model on top of the same
 client, stats, selector and goal model. `booker/web.py` is a thin FastAPI
-layer over them. The front end is `frontend/` (React, TypeScript, Vite): `src/pages/` has one file per
-tab, `src/components/` the shared pieces, `src/lib/` the API client and helpers. It builds into
+layer over them; `booker/scanner.py` (the autonomous scan), `booker/record.py` (the public record) and
+`booker/match.py` (the match page) sit beside it. The front end is `frontend/` (React, TypeScript, Vite):
+`src/pages/` has one file per section, `src/components/` the shared pieces, `src/lib/` the API client and helpers. It builds into
 `booker/static/app/`; `booker/static/index.html` is the original page, kept at `/classic`.
 
 ## Usage

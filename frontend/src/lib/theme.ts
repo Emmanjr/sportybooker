@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 export type Theme = 'system' | 'light' | 'dark'
 const KEY = 'booker.theme'
 
-export function useTheme(): [Theme, () => void] {
+export function useTheme(): [Theme, () => void, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>(() => {
     try { return (localStorage.getItem(KEY) as Theme) || 'system' } catch { return 'system' }
   })
@@ -15,5 +15,5 @@ export function useTheme(): [Theme, () => void] {
     try { localStorage.setItem(KEY, theme) } catch { /* ignore */ }
   }, [theme])
   const cycle = () => setTheme((t) => (t === 'system' ? 'light' : t === 'light' ? 'dark' : 'system'))
-  return [theme, cycle]
+  return [theme, cycle, setTheme]
 }

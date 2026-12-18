@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Results and track record</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="results" theme="{{theme}}" hint-size="100%,760px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 0; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 6px; max-width: 680px">
+        <span class="eyebrow">Since 1 September 2026 · nothing removed</span>
+        <h1 style="font-size: 32px; line-height: 1.1">Results &amp; track record</h1>
+        <p class="t2">Every settled prediction, won or lost. Picks we held back are graded too, so the record can't be cherry-picked.</p>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: center"><div class="seg" role="group" aria-label="Period"><button type="button">30 days</button><button type="button">90 days</button><button type="button" class="on">Season</button></div><button class="btn sm" type="button">Export CSV</button></div>
+    </header>
+
+    <section style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px">
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Published &amp; settled</span><span class="num" style="font: 700 26px/1 'Inter Tight'">742</span><span class="t3" style="font-size: 12px">423 won · <span class="neg">319 lost</span></span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Hit rate</span><span class="num" style="font: 700 26px/1 'Inter Tight'">57% <span class="t3" style="font-size: 13px; font-weight: 500">vs 55% expected</span></span><span class="t3" style="font-size: 12px">Model expected 408 wins; got 423</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Profit <button class="q" type="button" aria-label="How profit is measured">?</button></span><span class="num pos" style="font: 700 26px/1 'Inter Tight'">+38.6 u</span><span class="t3" style="font-size: 12px">Return on stake +5.2% · 1 unit per pick</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Worst stretch</span><span class="num neg" style="font: 700 26px/1 'Inter Tight'">−14.2 u</span><span class="t3" style="font-size: 12px">8 Oct – 24 Oct · 9 losses in a row</span></div>
+      <div class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 6px"><span class="eyebrow">Logged, not published</span><span class="num" style="font: 700 26px/1 'Inter Tight'">542</span><span class="t3" style="font-size: 12px">Held-back hit rate 49%</span></div>
+    </section>
+
+    <section class="card" aria-label="Profit over time" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px"><h2 style="font-size: 17px">Profit over time</h2><span class="t3" style="font-size: 12px">Units, 1 per published pick · shaded: worst stretch</span></div>
+      <div style="display: grid; grid-template-columns: 40px 1fr; gap: 8px">
+        <div class="num t3" style="display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; text-align: right; height: 240px"><span>+40</span><span>+30</span><span>+20</span><span>+10</span><span>0</span><span>−10</span></div>
+        <div style="position: relative; height: 240px">
+          <svg width="100%" height="240" viewBox="0 0 1000 220" preserveAspectRatio="none" role="img" aria-label="Profit rose from 0 to +38.6 units, with a drop to −8 units in October"><rect x="200" y="0" width="200" height="220" style="fill: var(--negs)" opacity=".6"></rect><path d="M0 0H1000M0 44H1000M0 88H1000M0 132H1000M0 220H1000" style="stroke: var(--bd)" stroke-width="1" vector-effect="non-scaling-stroke"></path><path d="M0 176H1000" style="stroke: var(--bd2)" stroke-width="1.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"></path><path d="M0 176L67 162.8L133 149.6L200 167.2L267 193.6L333 211.2L400 202.4L467 176L533 140.8L600 123.2L667 96.8L733 110L800 79.2L867 52.8L933 30.8L1000 6.2" fill="none" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" style="stroke: var(--br)"></path></svg>
+          <div style="position: absolute; right: 0; top: 0; transform: translateY(-4px)" class="badge b-pos num">+38.6</div>
+          <div style="position: absolute; left: 31%; top: 196px" class="badge b-neg num">−8.0 low</div>
+        </div>
+        <span></span>
+        <div class="t3" style="display: flex; justify-content: space-between; font-size: 11px"><span>1 Sep</span><span>1 Oct</span><span>1 Nov</span><span>1 Dec</span><span>18 Dec</span></div>
+      </div>
+    </section>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch">
+      <section class="card" style="flex: 999 1 460px; min-width: 0; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+          <h2 style="font-size: 17px">Hit rate vs what the model expected</h2>
+          <div style="display: flex; gap: 14px; font-size: 12px" class="t2"><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 10px; height: 10px; border-radius: 2px; background: var(--ink)"></span>Actual</span><span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 10px; height: 10px; border-radius: 2px; background: var(--mdl)"></span>Expected</span></div>
+        </div>
+        <div class="tabs" role="tablist"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="3"><button type="button" role="tab" class="{{t.cls}}" onClick="{{t.pick}}">{{t.label}}</button></sc-for></div>
+        <sc-for list="{{bars}}" as="b" hint-placeholder-count="5">
+          <div style="display: grid; grid-template-columns: 150px 1fr 110px; gap: 14px; align-items: center; font-size: 13px">
+            <div style="display: flex; flex-direction: column"><span style="font-weight: 600">{{b.k}}</span><span class="t3" style="font-size: 11px">{{b.n}} picks</span></div>
+            <div style="display: flex; flex-direction: column; gap: 4px"><div class="trk" style="height: 8px"><span style="width: {{b.a}}%; background: var(--ink)"></span></div><div class="trk" style="height: 8px"><span class="fm" style="width: {{b.e}}%"></span></div></div>
+            <span class="num" style="text-align: right"><b>{{b.a}}%</b> <span class="t3">/ {{b.e}}%</span> <span class="{{b.dCls}}" style="font-weight: 700">{{b.d}}</span></span>
+          </div>
+        </sc-for>
+      </section>
+
+      <section class="card" style="flex: 1 1 340px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="font-size: 17px">Calibration <button class="q" type="button" aria-label="What is calibration?">?</button></h2>
+        <p class="t2" style="font-size: 13px">When the model says 80%, does it win 80%? Dots on the line mean yes.</p>
+        <div style="display: grid; grid-template-columns: 26px 1fr; gap: 6px">
+          <div class="num t3" style="display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; text-align: right; height: 240px"><span>100</span><span>50</span><span>0</span></div>
+          <svg width="100%" height="240" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Calibration: predicted versus actual win rates sit close to the diagonal"><path d="M0 50H100M50 0V100" style="stroke: var(--bd)" stroke-width="1" vector-effect="non-scaling-stroke"></path><path d="M0 100L100 0" style="stroke: var(--bd2)" stroke-width="1.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"></path><path d="M30 72L40 58L50 53L60 39L70 32L80 21L90 14" fill="none" style="stroke: var(--br)" stroke-width="2" vector-effect="non-scaling-stroke"></path></svg>
+          <span></span>
+          <div class="num t3" style="display: flex; justify-content: space-between; font-size: 10px"><span>0</span><span>Model says 50%</span><span>100</span></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; padding: 10px 12px; border-radius: 8px; background: var(--sf2); font-size: 13px"><span>Model said 80%</span><b class="num">won 79% · 186 picks</b></div>
+      </section>
+    </div>
+
+    <section class="card" aria-label="Settled predictions" style="overflow: hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; gap: 12px; flex-wrap: wrap"><h2 style="font-size: 17px">Settled predictions</h2><div style="display: flex; gap: 6px"><button class="chip on" type="button">All</button><button class="chip" type="button">Won</button><button class="chip" type="button">Lost</button><button class="chip" type="button">Held back</button></div></div>
+      <div style="overflow-x: auto">
+      <table class="tbl" style="min-width: 900px">
+        <thead><tr><th scope="col" style="width: 8%">Date</th><th scope="col" style="width: 22%">Fixture</th><th scope="col" style="width: 15%">Pick</th><th scope="col" style="width: 7%; text-align: right">Odds</th><th scope="col" style="width: 7%; text-align: right">Model</th><th scope="col" style="width: 7%; text-align: right">Score</th><th scope="col" style="width: 9%">Result</th><th scope="col" style="width: 7%; text-align: right">P/L</th><th scope="col" style="width: 18%">Why did it lose?</th></tr></thead>
+        <tbody>
+          <tr><td class="num t2">17 Dec</td><td>Villarreal v Celta Vigo</td><td>Home win</td><td class="mono" style="text-align: right">1.95</td><td class="num" style="text-align: right">56%</td><td class="num" style="text-align: right">2–1</td><td><span class="badge b-pos">✓ Won</span></td><td class="num pos" style="text-align: right; font-weight: 700">+0.95</td><td class="t3">—</td></tr>
+          <tr><td class="num t2">17 Dec</td><td>Leeds v Wolves</td><td>Under 2.5 goals</td><td class="mono" style="text-align: right">2.10</td><td class="num" style="text-align: right">52%</td><td class="num" style="text-align: right">3–1</td><td><span class="badge b-neg">✕ Lost</span></td><td class="num neg" style="text-align: right; font-weight: 700">−1.00</td><td><div style="display: flex; flex-direction: column; gap: 3px"><span class="badge b-wrn" style="align-self: flex-start">Disrupted</span><span class="t2" style="font-size: 12px">Red card and penalty before half-time opened the game.</span></div></td></tr>
+          <tr><td class="num t2">16 Dec</td><td>Napoli v Genoa</td><td>Double chance 1X</td><td class="mono" style="text-align: right">1.22</td><td class="num" style="text-align: right">86%</td><td class="num" style="text-align: right">0–1</td><td><span class="badge b-neg">✕ Lost</span></td><td class="num neg" style="text-align: right; font-weight: 700">−1.00</td><td><div style="display: flex; flex-direction: column; gap: 3px"><span class="badge b-neu" style="align-self: flex-start">Expected</span><span class="t2" style="font-size: 12px">An 86% pick still loses about 1 time in 7.</span></div></td></tr>
+          <tr><td class="num t2">16 Dec</td><td>PSV v Twente</td><td>Over 2.5 goals</td><td class="mono" style="text-align: right">1.62</td><td class="num" style="text-align: right">66%</td><td class="num" style="text-align: right">3–0</td><td><span class="badge b-pos">✓ Won</span></td><td class="num pos" style="text-align: right; font-weight: 700">+0.62</td><td class="t3">—</td></tr>
+          <tr><td class="num t2">15 Dec</td><td>Rennes v Lyon</td><td>Both teams to score</td><td class="mono" style="text-align: right">1.70</td><td class="num" style="text-align: right">62%</td><td class="num" style="text-align: right">1–0</td><td><span class="badge b-neg">✕ Lost</span></td><td class="num neg" style="text-align: right; font-weight: 700">−1.00</td><td><div style="display: flex; flex-direction: column; gap: 3px"><span class="badge b-inf" style="align-self: flex-start">Unclear</span><span class="t2" style="font-size: 12px">Both sides had chances; no single cause found.</span></div></td></tr>
+          <tr><td class="num t2">15 Dec</td><td>Stoke v Derby</td><td>Away win</td><td class="mono" style="text-align: right">3.40</td><td class="num" style="text-align: right">33%</td><td class="num" style="text-align: right">1–2</td><td><span class="badge b-pos">✓ Won</span></td><td class="num pos" style="text-align: right; font-weight: 700">+2.40</td><td class="t3">—</td></tr>
+          <tr style="opacity: .85"><td class="num t2">14 Dec</td><td>Atalanta v Lazio <span class="badge b-wrn" style="margin-left: 4px">Held back</span></td><td>Home win</td><td class="mono" style="text-align: right">1.90</td><td class="num" style="text-align: right">71%</td><td class="num" style="text-align: right">1–1</td><td><span class="badge b-neg">✕ Lost</span></td><td class="t3" style="text-align: right">not staked</td><td><div style="display: flex; flex-direction: column; gap: 3px"><span class="badge b-neu" style="align-self: flex-start">Hold was right</span><span class="t2" style="font-size: 12px">Held as too good to trust; graded anyway.</span></div></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <div class="t3" style="display: flex; justify-content: space-between; padding: 12px 18px; border-top: 1px solid var(--bd); font-size: 12px"><span>Showing 7 of 1,284 graded predictions</span><span>Settled automatically from official results</span></div>
+    </section>
+
+    <footer class="t3" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 20px 0 28px; border-top: 1px solid var(--bd); font-size: 12px"><span>18+ · Predictions are not guarantees · Gamble responsibly</span><span>Past results don't predict future ones</span></footer>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":2080}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'market' }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const sets = {
+      market: [['Match result', 168, 52, 50], ['Double chance', 141, 74, 75], ['Over / under', 262, 58, 56], ['Both teams to score', 171, 55, 57]],
+      league: [['Premier League', 154, 58, 55], ['La Liga', 132, 59, 56], ['Serie A', 121, 56, 57], ['Bundesliga', 118, 55, 54], ['Championship', 97, 52, 53]],
+      edge: [['Edge 3–6%', 284, 61, 60], ['Edge 6–10%', 251, 55, 54], ['Edge 10–15%', 149, 49, 47], ['Edge 15%+', 58, 38, 41]],
+    };
+    const tabs = [['market', 'By market'], ['league', 'By league'], ['edge', 'By edge band']];
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      tabs: tabs.map(([id, label]) => ({ label, cls: id === this.state.tab ? 'on' : '', pick: () => this.setState({ tab: id }) })),
+      bars: sets[this.state.tab].map(([k, n, a, e]) => ({ k, n, a, e, d: (a - e >= 0 ? '+' : '−') + Math.abs(a - e), dCls: a - e >= 0 ? 'pos' : 'neg' })),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -195,3 +195,28 @@ class EndpointTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LivePredictionsTests(unittest.TestCase):
+    def test_in_play_prediction_shows_live_state(self):
+        from booker import live
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "h.db"
+            now = int(time.time() * 1000)
+            row = {"eventId": "sr:match:1", "marketId": "18", "outcomeId": "12", "specifier": "total=2.5",
+                   "status": "published", "startTime": None, "odds": 1.8, "winProb": 0.6, "edge": 0.08,
+                   "fixture": "A vs B", "league": "L", "market": "Over/Under (2.5)", "pick": "Over 2.5",
+                   "bookProb": 0.5, "modelProb": 0.65}
+            history.record_feed([row, {**row, "eventId": "sr:match:2"}], db)
+            with history._db(db) as con:
+                con.execute("UPDATE feed SET start_ms = ? WHERE event_id = 'sr:match:1'", (now - 3600_000,))
+                con.execute("UPDATE feed SET start_ms = ? WHERE event_id = 'sr:match:2'", (now + 3600_000,))
+            client = mock.Mock()
+            client.event_detail.return_value = {"setScore": "2:1", "status": 1, "matchStatus": "H2", "playedSeconds": "63:10"}
+            out = live.track_predictions(db, now, client)
+        self.assertEqual([p["eventId"] for p in out], ["sr:match:1", "sr:match:2"])
+        self.assertEqual(out[0]["live"]["phase"], "live")
+        self.assertEqual(out[0]["live"]["state"], "won")  # three goals: Over 2.5 can't lose now
+        self.assertEqual(out[0]["live"]["minute"], "63'")
+        self.assertEqual(out[1]["live"]["phase"], "upcoming")

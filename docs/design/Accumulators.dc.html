@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Accumulators</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="accumulators" theme="{{theme}}" hint-size="100%,760px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 0; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 6px; max-width: 680px">
+        <span class="eyebrow">Built from today's 6 value predictions</span>
+        <h1 style="font-size: 32px; line-height: 1.1">Accumulators</h1>
+        <p class="t2">The system combines value picks to reach your target odds. Every extra leg lowers the chance of winning, and the ring shows by how much.</p>
+      </div>
+      <span class="t3" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 50%; background: var(--pos)"></span>Odds checked 2 min ago</span>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section class="card" aria-label="Settings" style="flex: 1 1 300px; max-width: 360px; padding: 20px; display: flex; flex-direction: column; gap: 18px">
+        <div class="field">Build
+          <div class="seg" role="group" aria-label="Build mode" style="width: 100%"><button type="button" class="{{oneCls}}" onClick="{{setOne}}" style="flex: 1">One ticket</button><button type="button" class="{{manyCls}}" onClick="{{setMany}}" style="flex: 1">Separate tickets</button></div>
+          <span class="t3" style="font-weight: 400">{{modeHelp}}</span>
+        </div>
+        <div class="field">Target total odds
+          <div style="display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{targets}}" as="t" hint-placeholder-count="5"><button type="button" class="{{t.cls}}" onClick="{{t.pick}}">{{t.label}}</button></sc-for></div>
+        </div>
+        <label class="field">Bankroll<span class="input"><span class="t3">₦</span><input value="50,000" aria-label="Bankroll" class="num"></span></label>
+        <div class="field">Risk profile <span class="t3" style="font-weight: 400">Sets the suggested stake, not the picks</span>
+          <div class="seg" role="group" aria-label="Risk profile" style="width: 100%"><sc-for list="{{risks}}" as="r" hint-placeholder-count="3"><button type="button" class="{{r.cls}}" onClick="{{r.pick}}" style="flex: 1">{{r.label}}</button></sc-for></div>
+          <span class="t3" style="font-weight: 400">{{riskHelp}}</span>
+        </div>
+        <div class="field">Only use
+          <div style="display: flex; gap: 6px; flex-wrap: wrap"><button class="chip on" type="button">Medium+ confidence</button><button class="chip" type="button">Today only</button><button class="chip" type="button">Top 5 leagues</button></div>
+        </div>
+        <button class="btn pri lg" type="button" style="width: 100%">Rebuild accumulators <span class="kbd">⌘↵</span></button>
+      </section>
+
+      <section aria-label="Tickets" style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <sc-for list="{{tickets}}" as="tk" hint-placeholder-count="2">
+          <article class="card" style="overflow: hidden">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; background: var(--sf2); border-bottom: 1px solid var(--bd); flex-wrap: wrap">
+              <div style="display: flex; align-items: center; gap: 10px"><h2 style="font-size: 17px">{{tk.name}}</h2><span class="badge b-neu">{{tk.legsN}} legs</span><span class="t3" style="font-size: 12px">target {{target}}</span></div>
+              <span class="mono" style="font-size: 20px; font-weight: 600">{{tk.odds}}×</span>
+            </div>
+            <div style="display: flex; flex-wrap: wrap">
+              <div style="flex: 999 1 380px; min-width: 0; padding: 6px 18px 12px">
+                <sc-for list="{{tk.legs}}" as="l" hint-placeholder-count="3">
+                  <div style="display: grid; grid-template-columns: minmax(0, 1fr) 150px 56px 52px; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--bd)">
+                    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><a href="Match.dc.html" style="font-weight: 600; color: var(--tx); text-decoration: none">{{l.fx}}</a><span class="t3" style="font-size: 12px">{{l.lg}} · {{l.ko}} · {{l.pick}}</span></div>
+                    <div style="display: flex; flex-direction: column; gap: 3px; font-size: 12px">
+                      <div style="display: flex; align-items: center; gap: 6px"><div class="trk" style="flex: 1; height: 4px"><span class="fm" style="width: {{l.m}}%"></span></div><b class="num" style="width: 30px; text-align: right">{{l.m}}%</b></div>
+                      <div style="display: flex; align-items: center; gap: 6px"><div class="trk" style="flex: 1; height: 4px"><span class="fb" style="width: {{l.b}}%"></span></div><span class="num t2" style="width: 30px; text-align: right">{{l.b}}%</span></div>
+                    </div>
+                    <span class="mono t2" style="text-align: right">{{l.odds}}</span>
+                    <span class="num pos" style="font-weight: 700; text-align: right">+{{l.e}}%</span>
+                  </div>
+                </sc-for>
+                <p class="t3" style="font-size: 12px; padding-top: 10px">{{tk.note}}</p>
+              </div>
+              <div style="flex: 1 1 260px; padding: 18px; border-left: 1px solid var(--bd); display: flex; flex-direction: column; gap: 14px">
+                <div style="display: flex; align-items: center; gap: 16px">
+                  <div style="position: relative; width: 112px; height: 112px; flex: none">
+                    <svg width="112" height="112" viewBox="0 0 120 120" role="img" aria-label="Combined win chance: model {{tk.pm}}%, bookmaker {{tk.pb}}%"><circle cx="60" cy="60" r="52" fill="none" stroke-width="9" style="stroke: var(--sf3)"></circle><circle cx="60" cy="60" r="52" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="{{tk.dm}}" transform="rotate(-90 60 60)" style="stroke: var(--mdl)"></circle><circle cx="60" cy="60" r="39" fill="none" stroke-width="7" style="stroke: var(--sf3)"></circle><circle cx="60" cy="60" r="39" fill="none" stroke-width="7" stroke-linecap="round" stroke-dasharray="{{tk.db}}" transform="rotate(-90 60 60)" style="stroke: var(--bkm)"></circle></svg>
+                    <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center"><span class="num" style="font: 700 24px/1 'Inter Tight'">{{tk.pm}}%</span><span class="t3" style="font-size: 11px">win chance</span></div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px">
+                    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--mdl)"></span>Model <b class="num">{{tk.pm}}%</b></span>
+                    <span style="display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--bkm)"></span>Bookmaker <b class="num">{{tk.pb}}%</b></span>
+                  </div>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+                  <div><span class="eyebrow" style="font-size: 10px">Exp. return <button class="q" type="button" aria-label="What is expected return?" style="width: 16px; height: 16px">?</button></span><div class="num pos" style="font: 700 18px/1.3 'Inter Tight'">+{{tk.er}}%</div></div>
+                  <div><span class="eyebrow" style="font-size: 10px">Avg edge</span><div class="num pos" style="font: 700 18px/1.3 'Inter Tight'">+{{tk.ae}}%</div></div>
+                  <div><span class="eyebrow" style="font-size: 10px">Stake</span><div class="num" style="font: 700 18px/1.3 'Inter Tight'">₦{{tk.stake}}</div></div>
+                </div>
+                <sc-if value="{{tk.coded}}" hint-placeholder-val="{{false}}">
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; background: var(--brs)">
+                    <svg width="44" height="44" viewBox="0 0 7 7" role="img" aria-label="QR code" style="flex: none; background: #fff; border-radius: 4px; padding: 3px"><path d="M0 0h3v3H0zM4 0h3v3H4zM0 4h3v3H0zM4 4h1v1H4zM6 4h1v1H6zM5 5h1v1H5zM4 6h1v1H4zM6 6h1v1H6z" fill="#0F1412"></path><path d="M1 1h1v1H1zM5 1h1v1H5zM1 5h1v1H1z" fill="#fff"></path></svg>
+                    <div style="flex: 1; min-width: 0"><span class="t3" style="font-size: 11px">SportyBet code</span><div class="mono" style="font-size: 16px; font-weight: 600">{{tk.code}}</div></div>
+                    <button class="btn sm" type="button">Copy</button>
+                  </div>
+                </sc-if>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                  <sc-if value="{{tk.uncoded}}" hint-placeholder-val="{{true}}"><a class="btn pri sm" href="Overlays.dc.html">Get booking code</a></sc-if>
+                  <button class="btn sm" type="button" aria-label="Download image card"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"></path></svg>Image</button>
+                  <a class="btn sm" href="Overlays.dc.html">Post on X</a>
+                </div>
+              </div>
+            </div>
+          </article>
+        </sc-for>
+        <div class="card" style="padding: 14px 18px; display: flex; gap: 12px; align-items: flex-start; font-size: 13px; background: var(--sf2)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg>
+          <p class="t2">A {{target}} ticket wins less often than any of its legs. Expected return is an average over many tickets like this one; most single tickets of this size lose. Stakes are suggestions, capped at your risk profile.</p>
+        </div>
+      </section>
+    </div>
+
+    <footer class="t3" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 20px 0 28px; border-top: 1px solid var(--bd); font-size: 12px">
+      <span>18+ · Predictions are not guarantees · Gamble responsibly</span><span>Booking codes are created on SportyBet; booker never places bets</span>
+    </footer>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1480}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { many: true, target: '3×', risk: 'Balanced' }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const C1 = 326.7, C2 = 245;
+    const legs = {
+      bol: { fx: 'Bologna v Torino', lg: 'Serie A', ko: 'Sat 18:00', pick: 'Double chance 1X', odds: '1.36', m: 80, b: 74, e: 9 },
+      rso: { fx: 'Real Sociedad v Getafe', lg: 'La Liga', ko: 'Sat 14:00', pick: 'Home win', odds: '1.80', m: 61, b: 56, e: 10 },
+      len: { fx: 'Lens v Nantes', lg: 'Ligue 1', ko: 'Sun 15:00', pick: 'Over 1.5 goals', odds: '1.33', m: 80, b: 75, e: 6 },
+      bre: { fx: 'Brentford v Nottingham Forest', lg: 'Premier League', ko: 'Sat 16:00', pick: 'Under 2.5 goals', odds: '2.05', m: 54, b: 49, e: 11 },
+      fre: { fx: 'Freiburg v Mainz 05', lg: 'Bundesliga', ko: 'Sat 15:30', pick: 'Both teams to score', odds: '1.72', m: 63, b: 58, e: 8 },
+    };
+    const mk = (name, ids, odds, pm, pb, er, ae, stake, code, note) => ({
+      name, legs: ids.map((i) => legs[i]), legsN: ids.length, odds, pm, pb, er, ae, stake, code, coded: !!code, uncoded: !code, note,
+      dm: Math.round(C1 * pm / 100) + ' ' + C1, db: Math.round(C2 * pb / 100) + ' ' + C2,
+    });
+    const all = [
+      mk('Ticket A', ['bol', 'rso', 'len'], '3.26', 39, 31, 27, 8, '1,000', null, 'Closest combination to 3× from today\u2019s value picks. Kick-offs span Saturday and Sunday.'),
+      mk('Ticket B', ['bre', 'fre'], '3.53', 34, 28, 20, 10, '980', 'BK7Q4M2X', 'Shares no match with Ticket A, so one result can\u2019t sink both.'),
+    ];
+    const stakeHelp = { Conservative: 'Eighth-Kelly, at most 1% of bankroll per ticket.', Balanced: 'Quarter-Kelly, at most 2% of bankroll per ticket.', Aggressive: 'Half-Kelly, at most 4% of bankroll per ticket.' };
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      target: this.state.target,
+      oneCls: this.state.many ? '' : 'on', manyCls: this.state.many ? 'on' : '',
+      setOne: () => this.setState({ many: false }), setMany: () => this.setState({ many: true }),
+      modeHelp: this.state.many ? 'Several tickets that never share a match.' : 'One ticket, as close to the target as possible.',
+      targets: ['1.5×', '2×', '3×', '5×', '10×'].map((label) => ({ label, cls: label === this.state.target ? 'chip on' : 'chip', pick: () => this.setState({ target: label }) })),
+      risks: ['Conservative', 'Balanced', 'Aggressive'].map((label) => ({ label, cls: label === this.state.risk ? 'on' : '', pick: () => this.setState({ risk: label }) })),
+      riskHelp: stakeHelp[this.state.risk],
+      tickets: this.state.many ? all : all.slice(0, 1),
+    };
+  }
+}
+</script>
+</body>
+</html>

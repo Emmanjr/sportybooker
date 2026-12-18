@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker · Rollover challenge</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg)">
+  <div style="flex: 1 1 232px; border-right: 1px solid var(--bd)"><dc-import name="Sidebar" active="rollover" theme="{{theme}}" hint-size="100%,760px"></dc-import></div>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 32px 0; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 6px; max-width: 680px">
+        <span class="eyebrow">Day 3 of 10 · started 17 Dec</span>
+        <h1 style="font-size: 32px; line-height: 1.1">Rollover challenge</h1>
+        <p class="t2">Each day's winnings ride on the next day's pick. The ladder shows where it could go, and how likely you are to still be on it.</p>
+      </div>
+      <button class="btn" type="button">End challenge and keep ₦1,931</button>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+      <section class="card" aria-label="Challenge settings" style="flex: 1 1 260px; max-width: 320px; padding: 18px; display: flex; flex-direction: column; gap: 16px">
+        <h2 style="font-size: 16px">Settings</h2>
+        <label class="field">Daily odds<span class="input"><input class="num" value="1.40" aria-label="Daily odds"><span class="t3">×</span></span><span class="t3" style="font-weight: 400">booker picks 1.30–1.50 to match</span></label>
+        <label class="field">Starting stake<span class="input"><span class="t3">₦</span><input class="num" value="1,000" aria-label="Starting stake"></span></label>
+        <label class="field">Days to go<span class="input"><input class="num" value="10" aria-label="Days"><span class="t3">days</span></span></label>
+        <div style="padding: 12px; border-radius: 10px; background: var(--sf2); display: flex; flex-direction: column; gap: 4px; font-size: 13px"><span class="t2">Target if every day wins</span><b class="num" style="font: 700 22px/1.2 'Inter Tight'">₦27,684</b><span class="t3" style="font-size: 12px">Chance from today: <b class="num" style="color: var(--tx)">14%</b></span></div>
+        <button class="btn" type="button">Start a new ladder</button>
+      </section>
+
+      <div style="flex: 999 1 540px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <section class="card" aria-label="Today's leg" style="padding: 20px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span class="eyebrow">Today's leg · Serie A · 18:00</span>
+            <a href="Match.dc.html" style="font: 700 22px/1.2 'Inter Tight'; color: var(--tx); text-decoration: none">Bologna v Torino</a>
+            <span class="t2">Double chance 1X <span class="mono">@ 1.36</span> · <span class="pos num" style="font-weight: 700">edge +9%</span></span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 6px; min-width: 220px">
+            <div style="display: grid; grid-template-columns: 72px 1fr 36px; gap: 8px; align-items: center; font-size: 13px"><span>Model</span><div class="trk" style="height: 8px"><span class="fm" style="width: 80%"></span></div><b class="num" style="text-align: right">80%</b></div>
+            <div style="display: grid; grid-template-columns: 72px 1fr 36px; gap: 8px; align-items: center; font-size: 13px"><span class="t2">Bookmaker</span><div class="trk" style="height: 8px"><span class="fb" style="width: 74%"></span></div><span class="num t2" style="text-align: right">74%</span></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px; text-align: right"><span class="t3" style="font-size: 12px">Stake ₦1,931 → returns</span><b class="num" style="font: 700 26px/1 'Inter Tight'">₦2,626</b><a class="btn pri sm" href="Overlays.dc.html" style="margin-top: 6px">Get booking code</a></div>
+        </section>
+
+        <section class="card" aria-label="Projected ladder" style="padding: 20px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap"><h2 style="font-size: 17px">Projected ladder</h2><span class="t3" style="font-size: 12px">Bars: balance if every day wins · %: chance of still being on the ladder</span></div>
+          <div style="overflow-x: auto"><div style="display: grid; grid-template-columns: repeat(10, minmax(64px, 1fr)); gap: 8px; align-items: end; min-width: 700px">
+            <sc-for list="{{steps}}" as="s" hint-placeholder-count="10">
+              <div style="display: flex; flex-direction: column; gap: 6px; align-items: stretch; text-align: center">
+                <span class="num" style="font-size: 12px; font-weight: 700">{{s.bal}}</span>
+                <div style="height: {{s.h}}px; border-radius: 6px 6px 2px 2px; background: {{s.bg}}; border: {{s.bd}}; opacity: {{s.op}}"></div>
+                <span class="t3" style="font-size: 11px">Day {{s.d}}</span>
+                <span class="{{s.cls}}" style="font-size: 12px; font-weight: 600">{{s.p}}</span>
+              </div>
+            </sc-for>
+          </div></div>
+          <div style="display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--wrns); font-size: 13px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex: none; color: var(--wrn)"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"></path></svg><span>One loss ends the ladder and the stake with it. Most ladders stop early, so decide now where you'll bank what you've won.</span></div>
+        </section>
+      </div>
+    </div>
+
+    <footer class="t3" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 20px 0 28px; border-top: 1px solid var(--bd); font-size: 12px"><span>18+ · Predictions are not guarantees · Gamble responsibly</span><span>Each day's leg is chosen by the model at 09:00</span></footer>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const bals = [1360, 1931, 2626, 3677, 5147, 7206, 10089, 14124, 19774, 27684];
+    const surv = [null, null, 80, 62, 49, 38, 30, 23, 18, 14];
+    const max = Math.log(bals[9] / 1000);
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      steps: bals.map((b, i) => {
+        const done = i < 2, today = i === 2;
+        return {
+          d: i + 1, bal: '₦' + b.toLocaleString('en-US'), h: Math.round(24 + Math.log(b / 1000) / max * 170),
+          bg: done ? 'var(--pos)' : today ? 'var(--brs)' : 'var(--sf3)', bd: today ? '2px solid var(--br)' : '0',
+          op: done || today ? 1 : Math.max(0.35, surv[i] / 80),
+          p: done ? '✓ Won' : surv[i] + '%', cls: done ? 'pos' : today ? '' : 't2',
+        };
+      }),
+    };
+  }
+}
+</script>
+</body>
+</html>

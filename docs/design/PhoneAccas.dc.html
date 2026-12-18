@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>booker phone · Accumulators</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="./assets/2fc9fe36e69e83866b762fc6575a1b54.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{rootCls}}" style="width: 390px; min-height: 844px; display: flex; flex-direction: column; background: var(--bg)">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--bd); background: var(--sf)">
+    <b style="font: 700 18px 'Inter Tight'">Accumulators</b>
+    <button class="btn ghost" type="button" aria-label="Settings" style="width: 44px; height: 44px; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg></button>
+  </header>
+  <main style="flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+    <div class="field">Target total odds
+      <div style="display: flex; gap: 6px; overflow-x: auto"><sc-for list="{{targets}}" as="t" hint-placeholder-count="5"><button type="button" class="{{t.cls}}" onClick="{{t.pick}}" style="height: 40px; padding: 0 16px">{{t.label}}</button></sc-for></div>
+    </div>
+    <div class="seg" role="group" aria-label="Build mode" style="width: 100%"><button type="button" style="flex: 1; height: 38px">One ticket</button><button type="button" class="on" style="flex: 1; height: 38px">Separate tickets</button></div>
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--sf2); font-size: 13px"><span>Bankroll <b class="num">₦50,000</b> · Balanced</span><button class="btn ghost sm" type="button" style="height: 36px">Edit</button></div>
+
+    <article class="card" style="overflow: hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; background: var(--sf2); border-bottom: 1px solid var(--bd)"><b>Ticket A · 3 legs</b><span class="mono" style="font-size: 18px; font-weight: 600">3.26×</span></div>
+      <div style="padding: 14px; display: flex; align-items: center; gap: 14px">
+        <div style="position: relative; width: 104px; height: 104px; flex: none">
+          <svg width="104" height="104" viewBox="0 0 120 120" role="img" aria-label="Win chance: model 39%, bookmaker 31%"><circle cx="60" cy="60" r="52" fill="none" stroke-width="9" style="stroke: var(--sf3)"></circle><circle cx="60" cy="60" r="52" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="127 327" transform="rotate(-90 60 60)" style="stroke: var(--mdl)"></circle><circle cx="60" cy="60" r="39" fill="none" stroke-width="7" style="stroke: var(--sf3)"></circle><circle cx="60" cy="60" r="39" fill="none" stroke-width="7" stroke-linecap="round" stroke-dasharray="76 245" transform="rotate(-90 60 60)" style="stroke: var(--bkm)"></circle></svg>
+          <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center"><span class="num" style="font: 700 22px/1 'Inter Tight'">39%</span><span class="t3" style="font-size: 10px">win chance</span></div>
+        </div>
+        <div style="flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 8px; font-size: 12px">
+          <div><span class="t3">Bookmaker</span><div class="num" style="font: 700 16px/1.3 'Inter Tight'">31%</div></div>
+          <div><span class="t3">Exp. return</span><div class="num pos" style="font: 700 16px/1.3 'Inter Tight'">+27%</div></div>
+          <div><span class="t3">Avg edge</span><div class="num pos" style="font: 700 16px/1.3 'Inter Tight'">+8%</div></div>
+          <div><span class="t3">Stake</span><div class="num" style="font: 700 16px/1.3 'Inter Tight'">₦1,000</div></div>
+        </div>
+      </div>
+      <div style="padding: 0 14px">
+        <div style="display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 1px solid var(--bd); font-size: 13px"><div><b>Bologna v Torino</b><div class="t3" style="font-size: 12px">1X · 80% vs 74%</div></div><div style="text-align: right"><span class="mono">1.36</span><div class="pos num" style="font-size: 12px; font-weight: 700">+9%</div></div></div>
+        <div style="display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 1px solid var(--bd); font-size: 13px"><div><b>Real Sociedad v Getafe</b><div class="t3" style="font-size: 12px">Home win · 61% vs 56%</div></div><div style="text-align: right"><span class="mono">1.80</span><div class="pos num" style="font-size: 12px; font-weight: 700">+10%</div></div></div>
+        <div style="display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 1px solid var(--bd); font-size: 13px"><div><b>Lens v Nantes</b><div class="t3" style="font-size: 12px">Over 1.5 · 80% vs 75%</div></div><div style="text-align: right"><span class="mono">1.33</span><div class="pos num" style="font-size: 12px; font-weight: 700">+6%</div></div></div>
+      </div>
+      <div style="padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--bd)">
+        <a class="btn pri lg" href="Overlays.dc.html" style="width: 100%">Get SportyBet code</a>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px"><button class="btn" type="button" style="height: 44px">Image card</button><a class="btn" href="Overlays.dc.html" style="height: 44px">Post on X</a></div>
+      </div>
+    </article>
+
+    <article class="card" style="overflow: hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; background: var(--sf2); border-bottom: 1px solid var(--bd)"><b>Ticket B · 2 legs</b><span class="mono" style="font-size: 18px; font-weight: 600">3.53×</span></div>
+      <div style="padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span>Win chance <b class="num">34%</b> <span class="t3">vs 28%</span></span><span class="pos num" style="font-weight: 700">+20% exp. return</span></div>
+        <div style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; background: var(--brs)"><div style="flex: 1"><span class="t3" style="font-size: 11px">SportyBet code</span><div class="mono" style="font-size: 18px; font-weight: 600; letter-spacing: .06em">BK7Q4M2X</div></div><button class="btn sm" type="button" style="height: 40px">Copy</button><button class="btn sm" type="button" aria-label="Show QR code" style="height: 40px; width: 40px; padding: 0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z"></path></svg></button></div>
+        <span class="t3" style="font-size: 12px">Brentford Under 2.5 · Freiburg BTTS. Shares no match with Ticket A.</span>
+      </div>
+    </article>
+    <p class="t3" style="font-size: 12px; line-height: 1.5">Each extra leg lowers the chance of winning. Expected return is a long-run average; most single tickets of this size lose.</p>
+  </main>
+  <nav aria-label="Main" style="display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--bd); background: var(--sf); padding: 4px 4px 10px">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><a href="{{t.href}}" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; justify-content: center; text-decoration: none; font-size: 11px; font-weight: 600; color: {{t.c}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.d}}"></path></svg>{{t.l}}</a></sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":390,"height":1260}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { target: '3×' }; }
+  renderVals() {
+    const theme = this.props.theme ?? 'light';
+    const tabs = [['Predictions', 'PhonePredictions.dc.html', 'M3 12h4l3-8 4 16 3-8h4'], ['Accas', 'PhoneAccas.dc.html', 'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z'], ['Live', 'PhoneLive.dc.html', 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8'], ['Record', 'Results.dc.html', 'M4 4v16h16M8 15l4-5 3 3 5-7'], ['More', 'CheckCode.dc.html', 'M5 12h.01M12 12h.01M19 12h.01']];
+    return {
+      theme, rootCls: theme === 'dark' ? 'bk dark' : 'bk',
+      tabs: tabs.map(([l, href, d], i) => ({ l, href, d, c: i === 1 ? 'var(--tx)' : 'var(--tx3)' })),
+      targets: ['1.5×', '2×', '3×', '5×', '10×'].map((label) => ({ label, cls: label === this.state.target ? 'chip on' : 'chip', pick: () => this.setState({ target: label }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

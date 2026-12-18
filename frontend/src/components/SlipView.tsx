@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { api, errorText } from '../lib/api'
 import { money, pct, sgn, tone, when } from '../lib/format'
 import { bookBody, recalc } from '../lib/slip'
-import type { Booking, Slip } from '../lib/types'
+import type { Booking, Slip, Ticket } from '../lib/types'
 import { BookingCode } from './BookingCode'
 import { ResearchPanel } from './Research'
 import { RISK_PROFILES, suggestStake } from '../lib/staking'
@@ -13,6 +13,7 @@ import { useToast } from '../lib/toast'
 import { AsyncButton, Empty, FormLetters, Msg, ProbBar, Stat } from './ui'
 import { CountUp, Gauge, Help, celebrate } from './fx'
 import { ScanDetails } from './JobLoader'
+import { PostToX } from './PostToX'
 
 function Ladder({ slip }: { slip: Slip }) {
   if (!slip.ladder)
@@ -35,7 +36,9 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
   const [booking, setBooking] = useState<Booking | null>(null)
   const stakeVal = Number(stake) || undefined
   const toast = useToast()
-  if (booking) return <BookingCode b={booking} />
+  // The slip as a ticket, so it can be posted on X with the same text and image as the Tickets tab.
+  const asTicket: Ticket = { ...slip, number: 1, label: 'Slip', totalOdds: slip.totalOdds ?? 0, booking }
+  if (booking) return <><BookingCode b={booking} /><div className="post-row"><PostToX t={asTicket} /></div></>
   return (
     <>
     <StakeAdvisor slip={slip} onUse={(n) => setStake(String(n))} />
@@ -66,6 +69,7 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
         }
         catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) }
       }}>Book on SportyBet</AsyncButton>
+      <PostToX t={asTicket} />
     </div>
     </>
   )

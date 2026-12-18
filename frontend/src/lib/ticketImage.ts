@@ -31,7 +31,7 @@ export async function ticketCanvas(t: Ticket): Promise<HTMLCanvasElement> {
   g.fillStyle = '#fff'
   g.textBaseline = 'alphabetic'
   g.font = F(700, 28)
-  g.fillText(`Ticket ${t.number}`, pad, 44)
+  g.fillText(t.label ?? `Ticket ${t.number}`, pad, 44)
   g.font = F(500, 14)
   g.fillText(`${t.legs} picks · ${new Date().toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' })}`, pad, 70)
   g.textAlign = 'right'
@@ -146,4 +146,4 @@ export async function saveImage(canvas: HTMLCanvasElement, name: string): Promis
   setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
 
-export const ticketFile = (t: Ticket) => `ticket-${t.number}-${t.booking?.shareCode || 'unbooked'}.png`
+export const ticketFile = (t: Ticket) => `${t.label ? t.label.toLowerCase() : `ticket-${t.number}`}-${t.booking?.shareCode || 'unbooked'}.png`

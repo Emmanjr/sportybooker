@@ -46,8 +46,8 @@ export function PostToX({ t }: { t: Ticket }) {
       <button type="button" className="x-btn" onClick={open}><XLogo />Post on X</button>
       <dialog ref={ref} className="x-dialog" onClick={(e) => { if (e.target === ref.current) ref.current?.close() }}>
         <form method="dialog" onSubmit={(e) => { e.preventDefault(); void post() }}>
-          <h3><XLogo /> Post ticket {t.number} on X</h3>
-          {!booked && <p className="x-warn">This ticket has no booking code yet, so followers can’t load it. Press <b>Book</b> first to include one.</p>}
+          <h3><XLogo /> Post {(t.label ?? `ticket ${t.number}`).toLowerCase()} on X</h3>
+          {!booked && <p className="x-warn">This {t.label ? t.label.toLowerCase() : 'ticket'} has no booking code yet, so followers can’t load it. Book it first to include one.</p>}
           <textarea value={text} rows={11} onChange={(e) => { setText(e.target.value); setEdited(true) }} aria-label="Post text" />
           <div className="x-row">
             <span className={`x-count${len > X_LIMIT ? ' neg' : ''}`}>{len} / {X_LIMIT}</span>
@@ -59,7 +59,7 @@ export function PostToX({ t }: { t: Ticket }) {
           </label>
           {canCopyImage()
             ? <label className="x-check"><input type="checkbox" checked={withImage} onChange={(e) => setWithImage(e.target.checked)} />
-                Copy the ticket image so I can paste it into the post</label>
+                Copy the {t.label ? t.label.toLowerCase() : 'ticket'} image so I can paste it into the post</label>
             : <p className="sub">To add the ticket image, use <b>Share</b> or <b>Download image</b> and attach it in X.</p>}
           <p className="sub">X opens in a new tab with this text filled in. Nothing is posted until you press <b>Post</b> there.</p>
           <div className="x-actions">

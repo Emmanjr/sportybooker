@@ -445,6 +445,8 @@ button.primary:hover::after { opacity: 1; }
 .x-row { display: flex; justify-content: space-between; align-items: center; margin-top: -6px; }
 .x-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .x-field { display: grid; gap: 4px; }
+.x-dialog .x-field input { width: 100%; max-width: none; flex: none; }
+.x-dialog { font-size: 14px; text-align: left; }
 .x-check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--text); cursor: pointer; }
 .x-check input { width: auto; margin: 0; flex: none; accent-color: var(--accent); }
 .x-warn { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: 13px; }
@@ -454,3 +456,5 @@ button.primary:hover::after { opacity: 1; }
 .pct-input { position: relative; display: block; margin-top: 3px; }
 .pct-input input { margin-top: 0; padding-right: 26px; }
 .pct-input > span { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-size: 13px; }
+.post-row { display: flex; justify-content: flex-end; margin-top: -4px; }
+.bookbar .x-btn { white-space: nowrap; }

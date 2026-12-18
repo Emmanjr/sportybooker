@@ -59,6 +59,7 @@ export interface Slip {
 
 export interface Ticket {
   number: number
+  label?: string // heading instead of "Ticket N" (a Build slip is "Slip")
   legs: number
   totalOdds: number
   offTarget?: boolean

@@ -19,6 +19,7 @@ from .client import REGIONS, SportyBetClient, SportyBetError
 from .edge import EdgeConfig, load_calibration, model_group, rate_candidates
 from .selector import Candidate, OddsSpec, build_slip, extract_candidates, one_per_event, total_odds
 from .sports import resolve_excludes, resolve_leagues, resolve_markets, resolve_sport
+from .service import filter_outer_totals
 from .stats import StatsClient
 
 
@@ -166,6 +167,7 @@ def run(args: argparse.Namespace, client: SportyBetClient, log=lambda _m: None) 
                  if c.edge is not None and c.edge >= args.min_edge
                  and c.win_prob >= args.min_prob
                  and (c.market_prob if c.market_prob is not None else c.probability) >= args.min_book_prob]
+        cands = filter_outer_totals(cands, args, sport_id, log)
 
     pool = one_per_event(cands, "rollover", random.Random())
     if args.prefer_early:

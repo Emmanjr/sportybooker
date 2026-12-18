@@ -2,8 +2,8 @@
 market, league, odds band and edge band. Built from the settled slips in `booker.history`.
 
 Leg-level numbers use a flat 1-unit stake on every pick, so they work even when you never entered stakes,
-and the same pick booked on two slips counts once. A row is marked `significant` only when its gap from
-the model is bigger than about two standard errors; below that it is most likely noise.
+and the same pick booked on two slips counts once. A row is marked `significant` only when an exact
+binomial test puts its gap from the model below a 5% chance; anything less is most likely noise.
 
 `python -m booker performance [--json]`
 """
@@ -70,6 +70,17 @@ def _legs(path: Path | None) -> list[dict]:
     return out
 
 
+def _binom_two_sided(k: int, n: int, p: float) -> float:
+    """Exact two-sided p-value for k wins in n picks that each win with probability p.
+
+    The normal shortcut (gap > 2 standard errors) breaks down on small samples: a single lost 90% pick
+    is a 3-SE gap, yet a 90% pick loses one time in ten. The exact tail never flags that.
+    """
+    pmf = [math.comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(n + 1)]
+    lower, upper = sum(pmf[: k + 1]), sum(pmf[k:])
+    return min(1.0, 2 * min(lower, upper))
+
+
 def _row(key: str, legs: list[dict], order: int = 0) -> dict:
     """One table row: hit rate vs expected, flat-stake ROI. Voids count toward profit but not hit rate."""
     decided = [l for l in legs if l["result"] != VOID]
@@ -88,7 +99,7 @@ def _row(key: str, legs: list[dict], order: int = 0) -> dict:
         "hitRate": hit,
         "expected": exp,
         "diff": diff,
-        "significant": bool(diff is not None and se and abs(diff) > 2 * se),
+        "significant": bool(diff is not None and se and _binom_two_sided(won, len(decided), exp) < 0.05),
         "avgOdds": sum(l["odds"] or 0 for l in legs) / len(legs) if legs else None,
         "units": units,
         "roi": units / len(legs) if legs else None,

@@ -262,7 +262,9 @@ warning and (with `--book`) refuses to book unless you pass `--force`. To grow t
 2. Keeps every active outcome whose odds fall inside `--min-odds..--max-odds` (and matches `--outcome`, if set).
 3. Football (unless you pass `--strategy safest` / `random`) always runs the stats model. It skips
    BTTS by default (the backtest prices GG/NG worse than the base rate), drops youth/reserves/women,
-   and keeps only picks that clear `--min-edge`, `--min-prob` and `--min-book-prob`. Other sports
+   and keeps only picks that clear `--min-edge`, `--min-prob` and `--min-book-prob`. Outer-line totals
+   (Over 1.5/2, Under 3.5 and up), where the backtest finds the model no better than the base rate,
+   must clear `--min-edge` by 3 more points; pass `--markets` yourself to turn that off. Other sports
    still need `--edge` / `--min-edge` to rate picks.
 4. Collapses to one pick per match (a slip can't hold two picks on the same game), preferring the
    most probable outcome (`safest`), the highest edge (`edge`), or a random one (`random`).

@@ -86,6 +86,41 @@ def stats_first_markets(market_ids: list[str], sport_id: str, markets_arg: str |
     return market_ids
 
 
+# Football backtest (Dec 2026, 267 matches): the model priced Over 1.5 and Under 4.5 worse than the base rate
+# and Under 3.5 no better, while O/U 2.5 beat it. On those outer lines the model's "edge" is mostly noise, so
+# by default they must clear the edge bar by this much more. Passing --markets explicitly turns this off.
+OUTER_TOTALS_EXTRA_EDGE = 0.03
+
+
+def is_outer_total(c: Any) -> bool:
+    """Over/Under pick on a line the model doesn't beat the base rate on: Over <= 2, or Under >= 3.5."""
+    if c.market_id != "18":
+        return False
+    from .history import _line
+
+    line = _line(c.specifier, c.outcome_desc)
+    if line is None:
+        return False
+    pick = (c.outcome_desc or "").strip().lower()
+    if pick.startswith("over"):
+        return line <= 2.0
+    if pick.startswith("under"):
+        return line >= 3.5
+    return False
+
+
+def filter_outer_totals(cands: list, args: argparse.Namespace, sport_id: str, log: Callable[[str], None]) -> list:
+    """Default football markets only: outer-line totals need OUTER_TOTALS_EXTRA_EDGE above --min-edge."""
+    if args.markets is not None or args.min_edge is None or sport_id not in STATS_FIRST_SPORTS:
+        return cands
+    bar = args.min_edge + OUTER_TOTALS_EXTRA_EDGE
+    kept = [c for c in cands if not is_outer_total(c) or (c.edge is not None and c.edge >= bar)]
+    if len(kept) < len(cands):
+        log(f"Dropped {len(cands) - len(kept)} outer-line totals (Over 1.5/2, Under 3.5+) below {bar:+.0%} edge: "
+            f"the backtest rates the model weak on those lines")
+    return kept
+
+
 def auto_legs(min_odds: float, max_odds: float, total: float, tolerance: float) -> str:
     """Leg range that can actually hit `total` given the per-pick odds band."""
     lo_band = total * (1 - tolerance)
@@ -367,6 +402,7 @@ def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
             cands = [c for c in cands if c.edge is not None]
         if args.min_edge is not None:
             cands = [c for c in cands if c.edge is not None and c.edge >= args.min_edge]
+            cands = filter_outer_totals(cands, args, p.sport_id, log)
         if args.min_prob is not None:
             cands = [c for c in cands if c.win_prob >= args.min_prob]
 

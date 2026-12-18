@@ -65,6 +65,17 @@ class PerformanceTests(unittest.TestCase):
         _set_results(self.db, {"e1": "won"})
         self.assertEqual(performance.report(self.db)["overall"]["n"], 1)
 
+    def test_single_lost_favourite_is_not_significant(self):
+        # one lost 90% pick is a 3-standard-error gap, but it happens one time in ten
+        history.record({"selections": [_leg("f1", model=0.9)]}, path=self.db)
+        _set_results(self.db, {"f1": "lost"})
+        self.assertFalse(performance.report(self.db)["overall"]["significant"])
+
+    def test_two_sided_binomial(self):
+        self.assertAlmostEqual(performance._binom_two_sided(0, 1, 0.9), 0.2)
+        self.assertLess(performance._binom_two_sided(0, 2, 0.85), 0.05)
+        self.assertEqual(performance._binom_two_sided(5, 10, 0.5), 1.0)
+
     def test_losing_market_flagged_only_with_enough_picks(self):
         for i in range(25):
             history.record({"selections": [_leg(f"b{i}", market_id="29", market="GG/NG", spec="", pick="Yes",

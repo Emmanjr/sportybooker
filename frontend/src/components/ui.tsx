@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { JobProgress } from '../lib/api'
 import type { StoredForm } from '../lib/forms'
 import { POPULAR_LEAGUES, useOptions } from '../lib/options'
 import { useToast } from '../lib/toast'
 import { Skeleton } from './fx'
+import { JobLoader } from './JobLoader'
 
 export function Stat({ k, v, s, vClass = '' }: { k: ReactNode; v: ReactNode; s?: ReactNode; vClass?: string }) {
   return (
@@ -28,34 +29,9 @@ export const Empty = ({ title, children }: { title?: string; children?: ReactNod
 export const Spinner = () => <span className="spinner" />
 
 export function Progress({ p }: { p: JobProgress | string }) {
-  // The server reports elapsed time on each poll; tick locally in between so the clock never looks stuck.
-  const base = typeof p === 'string' ? 0 : p.elapsed
-  const [extra, setExtra] = useState(0)
-  useEffect(() => {
-    setExtra(0)
-    const t = setInterval(() => setExtra((x) => x + 1), 1000)
-    return () => clearInterval(t)
-  }, [base])
   if (typeof p === 'string')
     return <><div className="panel progress"><div className="progress-h"><Spinner /><b>{p}</b></div></div><Skeleton rows={3} /></>
-  const log = p.log
-  return (
-    <>
-    <div className="panel progress">
-      <div className="progress-h">
-        <Spinner />
-        <b>{p.title}</b>
-        <span className="elapsed">{Math.round(base + extra)}s</span>
-      </div>
-      <div className="progress-bar"><i /></div>
-      {!!log.length && (
-        <ol>{log.map((l, i) => <li key={i} className={i === log.length - 1 ? 'now' : ''}>{l}</li>)}</ol>
-      )}
-      <p className="hint">This keeps running if you switch tabs.</p>
-    </div>
-    <Skeleton />
-    </>
-  )
+  return <JobLoader p={p} />
 }
 
 export function FormLetters({ form }: { form?: string }) {

@@ -178,6 +178,13 @@ class StatsClient:
         by_utid, by_tid = _extract_seasons(data)
         return matches, by_utid, by_tid
 
+    def season_results(self, season_id: int) -> list[MatchResult]:
+        """Every finished match of a league season (for the opponent-adjusted ratings in booker.ratings)."""
+        data = self._get(f"stats_season_fixtures2/{season_id}")
+        if not isinstance(data, dict):
+            return []
+        return [m for m in (_parse_match(r) for r in data.get("matches") or []) if m]
+
     def last_matches(self, uid: int, n: int = 10) -> list[MatchResult]:
         return self.last_matches_with_seasons(uid, n)[0]
 

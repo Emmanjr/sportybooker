@@ -20,7 +20,7 @@ from .edge import (EdgeConfig, calibration_staleness, drop_anomalies, filter_lon
                    rate_candidates)
 from .selector import Candidate, OddsSpec, build_slip, extract_candidates, one_per_event, total_odds
 from .sports import resolve_excludes, resolve_leagues, resolve_markets, resolve_sport
-from .service import filter_outer_totals, log_rated
+from .service import fetch_events, filter_outer_totals, log_rated
 from .stats import StatsClient
 
 
@@ -149,7 +149,7 @@ def run(args: argparse.Namespace, client: SportyBetClient, log=lambda _m: None) 
                 + (f" | exclude: {args.exclude}" if args.exclude else ""))
     log(describe)
 
-    events = list(client.iter_upcoming_events(sport_id, market_ids, max_pages=args.max_pages))
+    events = fetch_events(client, sport_id, market_ids, args.max_pages, log)
     cands = extract_candidates(events, spec)
     n_matches = len({c.event_id for c in cands})
     log(f"{len(events)} events scanned, {len(cands)} outcomes in range across {n_matches} matches")

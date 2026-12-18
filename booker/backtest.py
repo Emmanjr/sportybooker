@@ -57,6 +57,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-h2h", action="store_true", help="Skip head-to-head lookups (faster, slightly different model)")
     p.add_argument("--rho", type=float, default=None,
                    help="Dixon-Coles low-score correction to test (default: the model's own, -0.10; 0 = plain Poisson)")
+    p.add_argument("--ratings-weight", type=float, default=None,
+                   help="Share of opponent-adjusted league ratings in expected goals to test (default: the model's own)")
     p.add_argument("--save", action="store_true", help="Save the fitted calibration so the edge model applies it")
     p.add_argument("--no-cache", action="store_true", help="Don't cache stats responses")
     p.add_argument("--json", action="store_true", help="JSON output")
@@ -104,8 +106,9 @@ def prior(matches: list[MatchResult], before_uts: int, n: int) -> tuple[MatchRes
 
 
 # ---------------------------------------------------------------------- evaluation
-def football_samples(m: MatchResult, home: TeamStats, away: TeamStats, cfg: EdgeConfig) -> list[Sample]:
-    model = fit_goal_model(home, away, cfg)
+def football_samples(m: MatchResult, home: TeamStats, away: TeamStats, cfg: EdgeConfig,
+                     ratings_xg: tuple[float, float] | None = None) -> list[Sample]:
+    model = fit_goal_model(home, away, cfg, ratings_xg=ratings_xg)
     if model is None:
         return []
     o = model.outcomes()
@@ -144,6 +147,7 @@ def evaluate(
     cfg: EdgeConfig,
     is_football: bool,
     h2h_lookup=None,
+    book=None,
 ) -> list[Sample]:
     out: list[Sample] = []
     for m in matches:
@@ -152,7 +156,9 @@ def evaluate(
         h2h = prior(h2h_lookup(m.home_uid, m.away_uid), m.uts, 10) if h2h_lookup else ()
         home = TeamStats(m.home_uid, h_recent, h2h)
         away = TeamStats(m.away_uid, a_recent, h2h)
-        out.extend(football_samples(m, home, away, cfg) if is_football else two_way_samples(m, home, away, cfg))
+        # Ratings fitted only on results before this kick-off, so the replay never sees the future.
+        xg = book.expected_goals(home, away, m.uts) if (book and is_football) else None
+        out.extend(football_samples(m, home, away, cfg, xg) if is_football else two_way_samples(m, home, away, cfg))
     return out
 
 
@@ -227,6 +233,8 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
     cfg = EdgeConfig(form_games=args.form_games)
     if getattr(args, "rho", None) is not None:
         cfg = replace(cfg, dc_rho=args.rho)
+    if getattr(args, "ratings_weight", None) is not None:
+        cfg = replace(cfg, ratings_weight=args.ratings_weight)
     cache = None if args.no_cache else Path(".booker_cache")
     stats = StatsClient(cache_dir=cache)
     client = SportyBetClient(region=args.region)
@@ -251,7 +259,19 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
             h2h = dict(zip(pairs, pool.map(lambda p: stats.head_to_head(*p), pairs)))
         h2h_lookup = lambda a, b: h2h.get((a, b), [])
 
-    samples = evaluate(matches, histories, cfg, is_football, h2h_lookup)
+    book = None
+    if is_football and cfg.ratings_weight > 0:
+        from .ratings import RatingsBook, season_for
+
+        book = RatingsBook(stats)
+        seasons = {season_for(TeamStats(m.home_uid, prior(histories[m.home_uid], m.uts, cfg.form_games), ()),
+                              TeamStats(m.away_uid, prior(histories[m.away_uid], m.uts, cfg.form_games), ()))
+                   for m in matches}
+        seasons.discard(None)
+        log(f"Fitting opponent-adjusted ratings for {len(seasons)} league seasons...")
+        book.prefetch(seasons)
+
+    samples = evaluate(matches, histories, cfg, is_football, h2h_lookup, book)
     if not samples:
         raise NothingToEvaluate("Model could not rate any match (too little prior history). Try a bigger --days window.")
 

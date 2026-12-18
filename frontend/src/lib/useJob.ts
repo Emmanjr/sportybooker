@@ -11,7 +11,7 @@ export type JobState<T> =
 export function useJob<T>() {
   const [state, setState] = useState<JobState<T>>({ status: 'idle' })
   const run = useCallback(async (path: string, body: unknown, title: string): Promise<T | null> => {
-    setState({ status: 'running', progress: `${title}…` })
+    setState({ status: 'running', progress: { title, elapsed: 0, log: [] } })
     try {
       const data = await runJob<T>(path, body, title, (progress) => setState({ status: 'running', progress }))
       setState({ status: 'done', data })

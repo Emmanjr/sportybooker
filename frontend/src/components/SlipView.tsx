@@ -12,6 +12,7 @@ import { pickWin } from '../lib/slip'
 import { useToast } from '../lib/toast'
 import { AsyncButton, Empty, FormLetters, Msg, ProbBar, Stat } from './ui'
 import { CountUp, Gauge, Help, celebrate } from './fx'
+import { ScanDetails } from './JobLoader'
 
 function Ladder({ slip }: { slip: Slip }) {
   if (!slip.ladder)
@@ -134,7 +135,7 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
           Widen the odds range or time window, or lower the min edge.
         </Empty>
         {msgs}
-        <div className="scan">{slip.scan}</div>
+        <ScanDetails scan={slip.scan} />
       </>
     )
   const er = slip.expectedReturn
@@ -191,7 +192,7 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
       </table></div>
       <Ladder slip={slip} />
       <BookBar key={picks.map((p) => p.eventId).join()} slip={slip} kind={kind} />
-      <div className="scan">{slip.scan}</div>
+      <ScanDetails scan={slip.scan} />
     </>
   )
 }

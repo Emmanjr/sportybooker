@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 import re
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -40,6 +41,12 @@ class EdgeConfig:
     # model 22.6% draws vs 27.0% actual); a negative rho moves mass onto those scores. -0.10 is the usual
     # literature value and the one E Correct holds fixed after a free rho overfit there. 0 = plain Poisson.
     dc_rho: float = -0.10
+    # Opponent-adjusted league ratings (booker.ratings, from E Correct): share of their expected goals in the
+    # model's, blended in log space with the form estimate. Only for fixtures inside one league season; cup
+    # ties between leagues keep the form estimate. Backtest, Dec 2026, 524 matches over 45 days (Brier, lower
+    # is better): 0 -> 0.2146, 0.3 -> 0.2092, 0.5 -> 0.2066, 0.7 -> 0.2049, 0.85 -> 0.2042, 1.0 -> 0.2038.
+    # 0.7 takes ~90% of the gain and keeps recent form in play; past 0.85 the Home market starts to slip.
+    ratings_weight: float = 0.7
     # League-table motivation (booker.motivated): xG shift per unit of motivation gap. 0 = off.
     motivation_boost: float = 0.0
     min_table_games: int = 2  # league games played before table motivation fully applies
@@ -267,8 +274,10 @@ def fit_goal_model(
     cfg: EdgeConfig,
     mot_home: TeamMotivation | None = None,
     mot_away: TeamMotivation | None = None,
+    ratings_xg: tuple[float, float] | None = None,
 ) -> GoalModel | None:
-    """Poisson expected goals from recent form and head-to-head, optionally shifted by table motivation."""
+    """Poisson expected goals from recent form and head-to-head, optionally blended with opponent-adjusted
+    league ratings and shifted by table motivation."""
     if len(home.recent) < cfg.min_matches or len(away.recent) < cfg.min_matches:
         return None
     gf_h = _weighted_mean(home.recent, lambda m: m.goals_for(home.uid), cfg.decay)
@@ -287,6 +296,12 @@ def fit_goal_model(
         if h2h_h is not None and h2h_a is not None:
             lam_h = (1 - cfg.h2h_weight) * lam_h + cfg.h2h_weight * h2h_h
             lam_a = (1 - cfg.h2h_weight) * lam_a + cfg.h2h_weight * h2h_a
+
+    if ratings_xg is not None and cfg.ratings_weight > 0:
+        # Log space: these are multiplicative rates (the midpoint of 1 and 4 goals is 2, not 2.5).
+        wr = _clamp(cfg.ratings_weight, 0.0, 1.0)
+        lam_h = math.exp((1 - wr) * math.log(max(0.05, lam_h)) + wr * math.log(max(0.05, ratings_xg[0])))
+        lam_a = math.exp((1 - wr) * math.log(max(0.05, lam_a)) + wr * math.log(max(0.05, ratings_xg[1])))
 
     if mot_home is not None and mot_away is not None and cfg.motivation_boost > 0:
         delta = mot_home.score - mot_away.score
@@ -387,6 +402,13 @@ def rate_candidates(
             fixtures[group[0].event_id] = (h, a)
 
     fetched = stats.fixtures_stats(list(fixtures.values()), n=cfg.form_games)
+    book = None
+    if cfg.ratings_weight > 0:
+        from .ratings import RatingsBook, season_for
+
+        book = RatingsBook(stats)
+        book.prefetch(s for s in (season_for(h, a) for h, a in fetched.values()) if s)
+    now_uts = int(time.time())
 
     summary = {"events": len(events), "rated": 0, "unrated": 0, "no_model_market": 0}
     out: list[Candidate] = []
@@ -399,7 +421,8 @@ def rate_candidates(
         is_football = group[0].sport_id in FOOTBALL_SPORTS
         if home_stats and away_stats:
             if is_football:
-                model = fit_goal_model(home_stats, away_stats, cfg)
+                xg = book.expected_goals(home_stats, away_stats, now_uts) if book else None
+                model = fit_goal_model(home_stats, away_stats, cfg, ratings_xg=xg)
             else:
                 p_home = form_win_prob(home_stats, away_stats, cfg)
         strength = 0.0

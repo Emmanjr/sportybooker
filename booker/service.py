@@ -393,10 +393,20 @@ class SlipResult:
         }
 
 
+def fetch_events(client: SportyBetClient, sport_id: str, market_ids: list[str], max_pages: int, log: Log) -> list[dict]:
+    """All upcoming events, logging a running count so the web loader can show progress."""
+    events: list[dict] = []
+    for ev in client.iter_upcoming_events(sport_id, market_ids, max_pages=max_pages):
+        events.append(ev)
+        if len(events) % 100 == 0:
+            log(f"Read {len(events)} matches so far...")
+    return events
+
+
 def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
     """Fetch events, rate them with the stats model when enabled, and assemble the slip."""
     args, spec = p.args, p.spec
-    events = list(client.iter_upcoming_events(p.sport_id, p.market_ids, max_pages=args.max_pages))
+    events = fetch_events(client, p.sport_id, p.market_ids, args.max_pages, log)
     cands = extract_candidates(events, spec)
     n_cands = len(cands)
     n_matches = len({c.event_id for c in cands})

@@ -343,8 +343,17 @@ team-name matching: each side's last N results (`stats_team_lastx`) and the head
 
 - **Football (and eSoccer/futsal):** recency-weighted goals for/against per team give expected
   goals for each side (`(home attack + away defence) / 2`, times a home-advantage factor), nudged
-  toward head-to-head scoring if there are 3+ meetings. Independent Poisson distributions then price
+  toward head-to-head scoring if there are 3+ meetings. When both teams play in the same league,
+  that form estimate is blended (70%, in log space) with **opponent-adjusted league ratings**
+  (`booker/ratings.py`, ported from E Correct): an attack and defence rating for every team, fitted to
+  the whole league season so each result counts for who it came against, with older games fading
+  (half-life 180 days) and thin records pulled toward average. Cup ties between leagues keep the form
+  estimate. A Poisson score grid with the Dixon-Coles low-score correction then prices
   1X2, Double Chance, Draw No Bet, Over/Under (whole-number lines exclude the push) and BTTS.
+
+  On the December 2026 backtest (524 matches over 45 days), adding the ratings lowered the Brier
+  score from 0.2146 to 0.2049 (lower is better), with gains in every market tested. Try other weights
+  with `booker backtest --ratings-weight 0.5`; `0` turns the ratings off.
 - **Everything else:** a recency-weighted W/D/L form rate for each side plus a small home edge and
   head-to-head nudge gives P(home win), which prices two-way Winner markets.
 - **Blend:** `p = w * model + (1 - w) * bookmaker`, where the bookmaker probability is SportyBet's
@@ -354,8 +363,8 @@ team-name matching: each side's last N results (`stats_team_lastx`) and the head
 Teams with fewer than 4 recent results, and markets the model doesn't price (correct score,
 handicaps, ...), are left unrated and excluded unless `--allow-unrated` is passed.
 
-This is a deliberately simple, transparent model. It has no injuries, lineups, motivation, or
-league-strength adjustment, and a 10-game Poisson fit is noisy, so treat Model% as a second opinion
+This is a deliberately simple, transparent model. It has no injuries or lineups, ratings don't
+compare teams across leagues, and a 10-game Poisson fit is noisy, so treat Model% as a second opinion
 rather than truth. `--model-weight` is the dial: `0` ranks purely by bookmaker probability, `1`
 trusts the stats alone. Football's default blend is still 40% model / 60% book, but a pick only
 lands on the slip if the model rated it and the price still looks short.

@@ -1,78 +1,348 @@
-import { SlipView } from '../components/SlipView'
-import { Check, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner, TierSelect, PercentField } from '../components/ui'
+// Rollover challenge (docs/design/Rollover): a small daily accumulator built from the highest-probability
+// value legs, with an honest day-by-day survival ladder and direct booking.
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { motion } from 'motion/react'
+import {
+  EmptyState, FormSquares, Icon, ICONS, ModelBook, Seg, StatCard, kickoff, pct0, signedPct, splitFixture,
+} from '../components/bk'
+import { SlipCard, type Booked } from '../components/BookingSlip'
+import { EASE_OUT, NumberRoll, TeamShield, useBookerReducedMotion } from '../components/motion'
+import { PostToX } from '../components/PostToX'
+import { ResearchToggle } from '../components/Research'
+import { naira, useAccount } from '../lib/account'
+import { api, errorText } from '../lib/api'
 import { useStoredForm } from '../lib/forms'
-import type { Slip } from '../lib/types'
+import { fmtOdds, fmtTotal } from '../lib/format'
+import { POPULAR_LEAGUES, useOptions } from '../lib/options'
+import { bookBody, recalc } from '../lib/slip'
+import { useToast } from '../lib/toast'
+import type { Booking, Slip, Ticket } from '../lib/types'
 import { useJob } from '../lib/useJob'
-import { useReveal } from '../lib/reveal'
 
 const DEFAULTS = {
-  odds: '3', legs: '1-3', stake: '', days: '7', day: 'today', time: '', region: 'ng', sport: 'football', league: '',
+  odds: '3', legs: '1-3', stake: '5000', days: '7', day: 'today', time: '', region: 'ng', sport: 'football', league: '',
   min_edge: '0.02', min_prob: '0.55', min_book_prob: '0.50', tolerance: '0.07', min_odds: '1.25', max_odds: '2.10',
   tier: '', markets: '', prefer_early: false, no_calibration: false,
 }
 
+function RolloverResult({ slip, onChange }: { slip: Slip; onChange: (s: Slip) => void }) {
+  const reduced = useBookerReducedMotion()
+  const toast = useToast()
+  const { refresh } = useAccount()
+  const [stake, setStake] = useState(slip.stake != null ? String(slip.stake) : '5000')
+  const [booked, setBooked] = useState<Booked | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [tracked, setTracked] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const stakeVal = Number(stake) || 0
+  const asTicket: Ticket = {
+    ...slip, number: 1, label: 'Rollover', totalOdds: slip.totalOdds ?? 0, booking: booked?.booking ?? null,
+  }
+
+  async function bookSlip() {
+    setBusy(true); setErr(null)
+    try {
+      const b = await api<Booking>('/api/book', bookBody(slip, { kind: 'rollover', stake: stakeVal || undefined }))
+      setBooked({
+        booking: b, legs: slip.selections, stake: stakeVal || 1000,
+        totalOdds: slip.totalOdds ?? 1, win: slip.modelWinProb, book: slip.bookWinProb,
+        createdMs: Date.now(), mode: 'acca',
+      })
+      void refresh()
+      toast(`Rollover code ready: ${b.shareCode}`, 'ok')
+    } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
+  }
+
+  async function trackOnly() {
+    setErr(null)
+    try {
+      await api('/api/history', bookBody(slip, { stake: stakeVal || undefined }))
+      setTracked(true)
+      toast('Saved to Your tickets', 'ok')
+    } catch (e) { setErr(errorText(e)) }
+  }
+
+  if (!slip.selections.length) {
+    return (
+      <section className="card">
+        <EmptyState scene="radar" title="No rollover leg matched your gates">
+          <p>None of today’s fixtures cleared every rollover gate at your target odds. Try widening the odds band, switching to Tomorrow, or relaxing min win chance slightly.</p>
+        </EmptyState>
+      </section>
+    )
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {(slip.warnings ?? []).map((w, i) => <div key={i} className="note-box wrn">{w}</div>)}
+      {(slip.notes ?? []).map((n, i) => <div key={i} className="note-box">{n}</div>)}
+
+      <section className="grid-stats stagger">
+        <StatCard
+          k="Daily odds"
+          icon={ICONS.rollover}
+          v={<NumberRoll value={slip.totalOdds} format={fmtTotal} ms={380} />}
+          s={`${slip.legs} leg${slip.legs === 1 ? '' : 's'}${slip.targetOdds ? ` · target ${fmtTotal(slip.targetOdds)}` : ''}`}
+        />
+        <StatCard
+          k="Day 1 win chance"
+          icon={ICONS.target}
+          v={<NumberRoll value={slip.modelWinProb} format={pct0} ms={420} />}
+          s={`Bookmaker implies ${pct0(slip.bookWinProb)}`}
+        />
+        <StatCard
+          k="Expected return"
+          icon={ICONS.trendUp}
+          tone={(slip.expectedReturn ?? 0) >= 0 ? 'pos' : 'neg'}
+          v={<NumberRoll value={slip.expectedReturn} format={(n) => signedPct(n)} ms={420} />}
+          s={`Avg edge ${signedPct(slip.avgEdge)}`}
+        />
+        {slip.ladder && slip.ladder.length > 0 && (
+          <StatCard
+            k={`Day ${slip.ladder[slip.ladder.length - 1].day} survival`}
+            icon={ICONS.shield}
+            tone="wrn"
+            v={pct0(slip.ladder[slip.ladder.length - 1].survive)}
+            s={`If every rung lands: ${naira(slip.ladder[slip.ladder.length - 1].bankroll)}`}
+          />
+        )}
+      </section>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="sec-h">
+          <h2>Today’s rollover legs</h2>
+          {slip.eventsScanned != null && <span className="t3" style={{ fontSize: 12.5 }}>{slip.eventsScanned} events scanned · {slip.poolSize} passed gates</span>}
+        </div>
+        {slip.selections.map((p, i) => {
+          const [home, away] = splitFixture(p.fixture)
+          const ko = kickoff(p.startTime)
+          return (
+            <article key={`${p.eventId}-${i}`} className="card leg-card">
+              <div className="leg-card-top">
+                <div className="leg-card-match">
+                  <TeamShield name={home} size={38} />
+                  <div style={{ minWidth: 0 }}>
+                    <Link className="fx-name" to={`/match/${encodeURIComponent(p.eventId)}`} style={{ fontSize: 15 }}>{home} v {away}</Link>
+                    <div style={{ fontSize: 13.5, marginTop: 3 }}>
+                      <b>{p.pick}</b> <span className="t3">· {p.market}</span>
+                    </div>
+                    <div className="t3" style={{ fontSize: 12, marginTop: 3, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span>{p.league} · {ko.day} {ko.time}</span>
+                      {p.formHome && <FormSquares form={p.formHome} />}
+                    </div>
+                  </div>
+                </div>
+                <div className="leg-card-nums">
+                  <div style={{ width: 150 }}><ModelBook model={p.modelProb} book={p.bookProb} /></div>
+                  <div style={{ textAlign: 'right' }}>
+                    <div className="mono" style={{ fontSize: 16, fontWeight: 700 }}>@ {fmtOdds(p.odds)}</div>
+                    <div className={`tnum ${(p.edge ?? 0) >= 0 ? 'pos' : 'neg'}`} style={{ fontSize: 12.5, fontWeight: 600 }}>
+                      {signedPct(p.edge)} edge
+                    </div>
+                  </div>
+                  <ResearchToggle p={p} />
+                  {slip.selections.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn ghost sm icon"
+                      aria-label={`Remove ${p.fixture}`}
+                      onClick={() => onChange(recalc(slip, slip.selections.filter((_, k) => k !== i)))}
+                    >
+                      <Icon d={ICONS.x} size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </article>
+          )
+        })}
+      </div>
+
+      {slip.ladder && slip.ladder.length > 0 && (
+        <section className="card roll-ladder">
+          <div className="sec-h">
+            <h2>Survival ladder</h2>
+            <span className="t3" style={{ fontSize: 12.5 }}>Each rung reinvests the prior return — one miss ends the run</span>
+          </div>
+          <div className="ladder-list">
+            {slip.ladder.map((r, idx) => {
+              const barColor = r.survive >= 0.35 ? 'var(--br)' : r.survive >= 0.12 ? 'var(--wrn)' : 'var(--neg)'
+              return (
+                <div key={r.day} className="ladder-row">
+                  <span className="eyebrow">Day {r.day}</span>
+                  <b className="tnum">{naira(r.bankroll)}</b>
+                  <div className="ladder-bar">
+                    <motion.span
+                      style={{ width: `${Math.max(2, r.survive * 100)}%`, background: barColor, transformOrigin: 'left' }}
+                      initial={reduced ? false : { scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: 0.45, delay: idx * 0.04, ease: EASE_OUT }}
+                    />
+                  </div>
+                  <span className="tnum t2" style={{ textAlign: 'right', fontWeight: 600 }}>{(r.survive * 100).toFixed(r.survive < 0.1 ? 1 : 0)}%</span>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {booked ? (
+        <div style={{ maxWidth: 460 }}>
+          <SlipCard s={booked} />
+        </div>
+      ) : (
+        <section className="card" style={{ padding: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+          <label className="inp-pre" style={{ width: 170 }}>
+            <span>₦</span>
+            <input className="inp tnum" type="number" min={0} step="any" placeholder="Stake" value={stake} onChange={(e) => setStake(e.target.value)} aria-label="Stake" />
+          </label>
+          <button type="button" className="btn pri" disabled={busy} onClick={bookSlip}>
+            {busy ? 'Booking…' : 'Get SportyBet code'}
+          </button>
+          {!tracked && <button type="button" className="btn" onClick={trackOnly}>Track only</button>}
+          <PostToX t={asTicket} />
+          {err && <div className="note-box neg" style={{ flexBasis: '100%', margin: 0 }}>{err}</div>}
+          {tracked && <span className="pos" style={{ fontSize: 13 }}>Saved to <Link to="/record/tickets">Your tickets</Link>.</span>}
+        </section>
+      )}
+    </div>
+  )
+}
+
 export default function Rollover() {
   const form = useStoredForm('f-rollover', DEFAULTS)
+  const { options } = useOptions()
   const job = useJob<Slip>()
-  const reveal = useReveal<HTMLDivElement>(job.state.status)
+  const v = form.values
+  const regions = options?.regions ?? ['ng', 'gh', 'ke', 'tz', 'ug', 'zm']
+  const currentLeagues = String(v.league ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+
+  function toggleLeague(code: string) {
+    const next = currentLeagues.includes(code)
+      ? currentLeagues.filter((x) => x !== code)
+      : [...currentLeagues, code]
+    form.set('league', next.join(','))
+  }
+
   return (
-    <section className="split">
-      <form className="panel" autoComplete="off" onSubmit={(e) => {
-        e.preventDefault()
-        form.save()
-        job.run('/api/jobs/rollover', form.params(), 'Building rollover leg')
-      }}>
-        <fieldset>
-          <legend>Ladder</legend>
-          <div className="grid2">
-            <Field form={form} name="odds" label="Daily odds" type="number" step="0.05" min="1.05" />
-            <Field form={form} name="legs" label="Legs" />
-            <Field form={form} name="stake" label="Starting stake" type="number" min="1" step="1" placeholder="e.g. 5000" />
-            <Field form={form} name="days" label="Days to project" type="number" min="1" max="60" />
+    <div className="acc-cols">
+      <form
+        className="card acc-panel"
+        autoComplete="off"
+        onSubmit={(e) => {
+          e.preventDefault()
+          form.save()
+          job.run('/api/jobs/rollover', form.params(), 'Building rollover leg')
+        }}
+      >
+        <div className="fld">
+          <span className="lab">Daily target odds</span>
+          <div className="chips-row">
+            {['1.5', '2', '3'].map((o) => (
+              <button key={o} type="button" className={`chip${String(v.odds) === o ? ' on' : ''}`} onClick={() => form.set('odds', o)}>
+                {o}×
+              </button>
+            ))}
           </div>
-          <div className="preset-row"><span className="sub">Daily odds</span><Presets form={form} name="odds" values={['1.5', '2', '3']} suffix="x" /></div>
-        </fieldset>
-        <fieldset>
-          <legend>When &amp; where</legend>
-          <div className="grid2">
-            <Select form={form} name="day" label="Day" options={[['today', 'Today'], ['tomorrow', 'Tomorrow']]} />
-            <Field form={form} name="time" label="Kick-off time" placeholder="whole day" />
-            <RegionSelect form={form} />
-            <SportSelect form={form} />
-          </div>
-          <Field form={form} name="league" label="League filter" placeholder="all" style={{ marginTop: 10 }} />
-          <LeagueChips form={form} />
-        </fieldset>
-        <details>
-          <summary>Gates every leg must pass</summary>
-          <div className="grid2">
-            <PercentField form={form} name="min_edge" label="Min edge" />
-            <PercentField form={form} name="min_prob" label="Min win prob" />
-            <PercentField form={form} name="min_book_prob" label="Min book prob" />
-            <PercentField form={form} name="tolerance" label="Tolerance ±" placeholder="10" />
-            <Field form={form} name="min_odds" label="Min pick odds" type="number" step="0.01" />
-            <Field form={form} name="max_odds" label="Max pick odds" type="number" step="0.01" />
-            <TierSelect form={form} blank="none" />
-            <Field form={form} name="markets" label="Markets" placeholder="default (no BTTS)" />
-          </div>
-          <Check form={form} name="prefer_early" label="Prefer the earliest kick-offs" />
-          <Check form={form} name="no_calibration" label="Ignore saved calibration" />
-        </details>
-        <div className="actions">
-          <button className="primary" type="submit" disabled={job.running}>{job.running ? <><Spinner />Building…</> : "Build today's leg"}</button>
-          <button type="button" onClick={form.reset}>Reset</button>
         </div>
-        <p className="hint">Picks the slip with the highest chance of landing near your daily odds. Rates every fixture in the day, so it can take a minute.</p>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <label className="fld">
+            <span className="lab">Exact odds</span>
+            <input className="inp tnum" type="number" step="0.05" min="1.05" value={String(v.odds ?? '3')} onChange={(e) => form.set('odds', e.target.value)} />
+          </label>
+          <label className="fld">
+            <span className="lab">Legs</span>
+            <input className="inp" value={String(v.legs ?? '1-3')} onChange={(e) => form.set('legs', e.target.value)} />
+          </label>
+          <label className="fld">
+            <span className="lab">Starting stake</span>
+            <span className="inp-pre"><span>₦</span><input className="inp tnum" type="number" min="1" placeholder="5000" value={String(v.stake ?? '')} onChange={(e) => form.set('stake', e.target.value)} /></span>
+          </label>
+          <label className="fld">
+            <span className="lab">Ladder days</span>
+            <input className="inp tnum" type="number" min="1" max="30" value={String(v.days ?? '7')} onChange={(e) => form.set('days', e.target.value)} />
+          </label>
+        </div>
+
+        <div className="fld">
+          <span className="lab">Kick-off day</span>
+          <Seg<'today' | 'tomorrow'> label="Day" value={(v.day === 'tomorrow' ? 'tomorrow' : 'today')} onChange={(d) => form.set('day', d)} options={[['today', 'Today'], ['tomorrow', 'Tomorrow']]} />
+        </div>
+
+        <div className="fld">
+          <span className="lab">Leagues <span className="t3" style={{ fontWeight: 400 }}>(optional)</span></span>
+          <div className="chips-row">
+            {POPULAR_LEAGUES.map((l) => (
+              <button key={l} type="button" className={`chip${currentLeagues.includes(l) ? ' on' : ''}`} onClick={() => toggleLeague(l)}>
+                {l.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <details style={{ borderTop: '1px solid var(--bd)', paddingTop: 10 }}>
+          <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>Advanced gates &amp; region</summary>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
+            <label className="fld"><span className="lab">Min odds</span><input className="inp tnum" type="number" step="0.05" value={String(v.min_odds ?? '1.25')} onChange={(e) => form.set('min_odds', e.target.value)} /></label>
+            <label className="fld"><span className="lab">Max odds</span><input className="inp tnum" type="number" step="0.05" value={String(v.max_odds ?? '2.10')} onChange={(e) => form.set('max_odds', e.target.value)} /></label>
+            <label className="fld"><span className="lab">Kick-off time</span><input className="inp" placeholder="whole day" value={String(v.time ?? '')} onChange={(e) => form.set('time', e.target.value)} /></label>
+            <label className="fld"><span className="lab">Region</span>
+              <select className="inp" value={String(v.region ?? 'ng')} onChange={(e) => form.set('region', e.target.value)}>
+                {regions.map((r) => <option key={r} value={r}>{r.toUpperCase()}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="check-row" style={{ marginTop: 10 }}>
+            <input type="checkbox" checked={!!v.prefer_early} onChange={(e) => form.set('prefer_early', e.target.checked)} />
+            Prefer earliest kick-offs
+          </label>
+        </details>
+
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn pri" type="submit" style={{ flex: 1 }} disabled={job.running}>
+            {job.running ? 'Building leg…' : 'Build today’s leg'}
+          </button>
+          <button className="btn ghost" type="button" onClick={form.reset}>Reset</button>
+        </div>
+        <p className="t3" style={{ fontSize: 12, margin: 0 }}>
+          Ranks by highest win chance inside your odds band, not highest edge. Survival drops quickly over multiple days.
+        </p>
       </form>
-      <div className="results" ref={reveal}>
+
+      <div style={{ minWidth: 0 }}>
         {job.state.status === 'idle' ? (
-          <Empty title="Daily rollover">
-            A rollover reinvests each day's winnings. It only survives if <i>every</i> day lands, so the ladder shows how fast those odds shrink.
-          </Empty>
-        ) : job.state.status === 'running' ? <Progress p={job.state.progress} />
-          : job.state.status === 'error' ? <Msg tone="err">{job.state.error}</Msg>
-          : <SlipView slip={job.state.data} onChange={job.set} kind="rollover" />}
+          <section className="card">
+            <EmptyState scene="radar" title="Daily rollover builder">
+              <p>A rollover reinvests each day’s return. Build today’s highest-probability leg and inspect the honest survival odds across your target days before booking.</p>
+            </EmptyState>
+          </section>
+        ) : job.state.status === 'running' ? (
+          <section className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                <span className="ok-dot scan-pulse" />
+                <b>{typeof job.state.progress === 'string' ? job.state.progress : job.state.progress.title}</b>
+              </span>
+              {typeof job.state.progress !== 'string' && <span className="mono t3" style={{ fontSize: 12 }}>{Math.round(job.state.progress.elapsed)}s</span>}
+            </div>
+            <p className="t2" style={{ fontSize: 13 }}>
+              {typeof job.state.progress === 'string'
+                ? 'Scanning fixtures and checking gates…'
+                : job.state.progress.log[job.state.progress.log.length - 1] || 'Scanning fixtures and checking gates…'}
+            </p>
+            <div className="sk" style={{ height: 100 }} />
+            <div className="sk" style={{ height: 140 }} />
+          </section>
+        ) : job.state.status === 'error' ? (
+          <div className="note-box neg">{job.state.error}</div>
+        ) : (
+          <RolloverResult slip={job.state.data} onChange={job.set} />
+        )}
       </div>
-    </section>
+    </div>
   )
 }

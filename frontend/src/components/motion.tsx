@@ -421,3 +421,138 @@ export function OnboardingEdgeDemo() {
     </div>
   )
 }
+
+/** Dual-ring animated probability gauge for the Matchday Spotlight Hero (outer = Model, inner = Bookmaker). */
+export function HeroGauge({ model, book, edge, size = 132 }: {
+  model: number | null; book: number | null; edge: number | null; size?: number
+}) {
+  const reduced = useBookerReducedMotion()
+  const cx = size / 2
+  const rOut = size * 0.42
+  const rIn = size * 0.31
+  const cOut = 2 * Math.PI * rOut
+  const cIn = 2 * Math.PI * rIn
+  const mVal = Math.max(0, Math.min(1, model ?? 0))
+  const bVal = Math.max(0, Math.min(1, book ?? 0))
+  return (
+    <div className="hero-gauge" aria-label={`Model ${Math.round(mVal * 100)}%, bookmaker ${Math.round(bVal * 100)}%`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <defs>
+          <linearGradient id="bk-hero-arc" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#34E28B" />
+            <stop offset="100%" stopColor="#72F5B4" />
+          </linearGradient>
+        </defs>
+        <g transform={`rotate(-90 ${cx} ${cx})`}>
+          <circle cx={cx} cy={cx} r={rOut} fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="8" />
+          <motion.circle
+            cx={cx} cy={cx} r={rOut} fill="none" stroke="url(#bk-hero-arc)" strokeWidth="8" strokeLinecap="round"
+            strokeDasharray={cOut}
+            initial={reduced ? { strokeDashoffset: cOut * (1 - mVal) } : { strokeDashoffset: cOut }}
+            animate={{ strokeDashoffset: cOut * (1 - mVal) }}
+            transition={{ duration: 0.85, ease: EASE_OUT }}
+          />
+          <circle cx={cx} cy={cx} r={rIn} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4.5" />
+          <motion.circle
+            cx={cx} cy={cx} r={rIn} fill="none" stroke="rgba(255,255,255,0.48)" strokeWidth="4.5" strokeLinecap="round"
+            strokeDasharray={cIn}
+            initial={reduced ? { strokeDashoffset: cIn * (1 - bVal) } : { strokeDashoffset: cIn }}
+            animate={{ strokeDashoffset: cIn * (1 - bVal) }}
+            transition={{ duration: 0.72, delay: 0.08, ease: EASE_OUT }}
+          />
+        </g>
+        <text x={cx} y={cx - 4} textAnchor="middle" className="hg-edge tnum">
+          {edge == null ? '–' : `${edge >= 0 ? '+' : '−'}${Math.round(Math.abs(edge) * 100)}%`}
+        </text>
+        <text x={cx} y={cx + 14} textAnchor="middle" className="hg-sub">EDGE</text>
+      </svg>
+      <div className="hg-leg">
+        <span><i style={{ background: '#34E28B' }} />Model <b className="tnum">{Math.round(mVal * 100)}%</b></span>
+        <span><i style={{ background: 'rgba(255,255,255,0.55)' }} />Book <b className="tnum">{Math.round(bVal * 100)}%</b></span>
+      </div>
+    </div>
+  )
+}
+
+/** Compact inline telemetry mini-bars or sparkline for KPI StatCards. */
+export function MiniBars({ values, tone = 'var(--br)' }: { values: number[]; tone?: string }) {
+  const reduced = useBookerReducedMotion()
+  const max = Math.max(0.01, ...values.map((v) => Math.abs(v)))
+  return (
+    <div className="mini-bars" aria-hidden="true">
+      {values.map((v, i) => {
+        const h = Math.max(16, Math.round((Math.abs(v) / max) * 100))
+        return (
+          <motion.i
+            key={i}
+            style={{ height: `${h}%`, background: v < 0 ? 'var(--neg)' : tone, transformOrigin: 'bottom' }}
+            initial={reduced ? false : { scaleY: 0 }}
+            animate={{ scaleY: 1 }}
+            transition={{ duration: 0.42, delay: i * 0.04, ease: EASE_OUT }}
+          />
+        )
+      })}
+    </div>
+  )
+}
+
+/** Compact inline ratio bar for KPI StatCards. */
+export function MiniRatio({ a, b, toneA = 'var(--br)', toneB = 'var(--bkm)' }: {
+  a: number; b?: number; toneA?: string; toneB?: string
+}) {
+  const reduced = useBookerReducedMotion()
+  return (
+    <div className="mini-ratio" aria-hidden="true">
+      <div className="trk" style={{ height: 5 }}>
+        <motion.span
+          style={{ width: `${Math.max(2, Math.min(100, a * 100))}%`, background: toneA, transformOrigin: 'left' }}
+          initial={reduced ? false : { scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: 0.52, ease: EASE_OUT }}
+        />
+      </div>
+      {b != null && (
+        <div className="trk" style={{ height: 4 }}>
+          <motion.span
+            style={{ width: `${Math.max(2, Math.min(100, b * 100))}%`, background: toneB, transformOrigin: 'left' }}
+            initial={reduced ? false : { scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ duration: 0.46, delay: 0.06, ease: EASE_OUT }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+export interface TickerItem {
+  id: string
+  label: string
+  detail: string
+  badge?: string
+  tone?: 'pos' | 'wrn' | 'neg' | 'inf'
+  href: string
+}
+
+/** Smooth continuous matchday market ticker strip (pauses on hover; static horizontal scroll on Reduce motion). */
+export function MarketTicker({ items, onSelect }: { items: TickerItem[]; onSelect: (href: string) => void }) {
+  const reduced = useBookerReducedMotion()
+  if (!items.length) return null
+  const loop = !reduced && items.length >= 3 ? [...items, ...items] : items
+  return (
+    <div className={`ticker-bar${reduced || items.length < 3 ? ' static' : ''}`} aria-label="Matchday market ticker">
+      <span className="ticker-tag"><span className="ok-dot scan-pulse" />MARKET PULSE</span>
+      <div className="ticker-viewport">
+        <div className="ticker-track">
+          {loop.map((it, idx) => (
+            <button key={`${it.id}-${idx}`} type="button" className="ticker-pill" onClick={() => onSelect(it.href)}>
+              <b className="ticker-lbl">{it.label}</b>
+              <span className="t3">{it.detail}</span>
+              {it.badge && <span className={`badge b-${it.tone ?? 'pos'}`}>{it.badge}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

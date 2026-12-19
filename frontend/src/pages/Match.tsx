@@ -117,7 +117,7 @@ export default function Match({ eventId }: { eventId: string }) {
               <span className="t2">{ko.day}{countdown ? ` · ${countdown}` : ''}</span>
             </>
           )}
-          {d.expectedGoals && <span className="t3" style={{ fontSize: 12 }}>Expected goals <b className="tnum" style={{ color: 'var(--tx2)' }}>{d.expectedGoals[0].toFixed(1)} – {d.expectedGoals[1].toFixed(1)}</b></span>}
+          {d.expectedGoals && <span className="t3" style={{ fontSize: 12 }}>Expected goals <b className="tnum" style={{ color: '#FFFFFF' }}>{d.expectedGoals[0].toFixed(1)} – {d.expectedGoals[1].toFixed(1)}</b></span>}
         </div>
         <div className="team away">
           <TeamShield name={d.away} size={52} /><b>{d.away}</b>

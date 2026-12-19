@@ -184,15 +184,15 @@ function Published() {
       {!rep ? <div className="sk" style={{ height: 120, borderRadius: 12 }} /> : (
         <>
           <section className="grid-stats stagger" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-            <StatCard k="Published & settled" v={p?.n ?? 0} s={`${rep.pending} still to play${p?.void ? ` · ${p.void} void` : ''}`} />
-            <StatCard k="Hit rate" v={p?.hitRate == null ? '–' : <>{pct0(p.hitRate)} <small>vs {pct0(p.expected)} expected</small></>}
+            <StatCard k="Published & settled" icon={ICONS.zap} v={p?.n ?? 0} s={`${rep.pending} still to play${p?.void ? ` · ${p.void} void` : ''}`} />
+            <StatCard k="Hit rate" icon={ICONS.target} v={p?.hitRate == null ? '–' : <>{pct0(p.hitRate)} <small>vs {pct0(p.expected)} expected</small></>}
               s={`${p?.won ?? 0} won · ${p?.lost ?? 0} lost`}
               help="Expected is the average of the model’s blended win chances for the same picks. A model that’s honest lands close to it over time." />
-            <StatCard k="Profit" tone={rep.profit < 0 ? 'neg' : p?.n ? 'pos' : ''} v={p?.n ? <>{units(rep.profit)} <small>units</small></> : '–'}
+            <StatCard k="Profit" icon={ICONS.trendUp} tone={rep.profit < 0 ? 'neg' : p?.n ? 'pos' : ''} v={p?.n ? <>{units(rep.profit)} <small>units</small></> : '–'}
               s={rep.roi == null ? '1 unit per published pick' : `ROI ${signedPct(rep.roi, 1)}`} />
-            <StatCard k="Worst stretch" tone={rep.worst ? 'neg' : ''} v={rep.worst ? <>{units(rep.worst.units)} <small>units</small></> : '–'}
+            <StatCard k="Worst stretch" icon={ICONS.trendDown} tone={rep.worst ? 'neg' : ''} v={rep.worst ? <>{units(rep.worst.units)} <small>units</small></> : '–'}
               s={rep.worst ? `${day(rep.worst.fromMs)} – ${day(rep.worst.toMs)} · ${rep.losingRun} lost in a row at worst` : 'No losing stretch yet'} />
-            <StatCard k="Held back" v={rep.held.n ? <>{pct0(rep.held.hitRate)} <small>hit rate</small></> : '–'}
+            <StatCard k="Held back" icon={ICONS.shield} v={rep.held.n ? <>{pct0(rep.held.hitRate)} <small>hit rate</small></> : '–'}
               s={rep.held.n ? `${rep.held.n} settled · expected ${pct0(rep.held.expected)}` : 'Graded once they settle'}
               help="Picks the caution rules refused to publish. If they win more than expected, the rules are too strict." />
           </section>

@@ -42,11 +42,11 @@ export default function Closing() {
         </EmptyState></section>
       ) : <>
         <section className="grid-stats stagger">
-          <StatCard k="Average closing-price gain" tone={(d?.avgGain ?? 0) >= 0 ? 'pos' : 'neg'} v={signedPct(d?.avgGain, 1)} s="Published odds vs closing odds"
+          <StatCard k="Average closing-price gain" icon={ICONS.trendUp} tone={(d?.avgGain ?? 0) >= 0 ? 'pos' : 'neg'} v={signedPct(d?.avgGain, 1)} s="Published odds vs closing odds"
             help="Published odds ÷ closing odds − 1, averaged. Positive means booker usually published at a better price than the market settled on." />
-          <StatCard k="Beat the close" v={<>{p(d?.beat)} <small>of {d?.n ?? 0} picks</small></>} s="Guessing would land near 50%" />
-          <StatCard k="Worse than the close" tone="neg" v={p(d?.worse)} s={`${p(d?.same)} closed at the same price`} />
-          <StatCard k="Profit, same picks" tone={(d?.profit ?? 0) >= 0 ? 'pos' : 'neg'} v={<>{units(d?.profit)} <small>u</small></>} s="Noisier than closing-price gain" />
+          <StatCard k="Beat the close" icon={ICONS.target} v={<>{p(d?.beat)} <small>of {d?.n ?? 0} picks</small></>} s="Guessing would land near 50%" />
+          <StatCard k="Worse than the close" icon={ICONS.trendDown} tone="neg" v={p(d?.worse)} s={`${p(d?.same)} closed at the same price`} />
+          <StatCard k="Profit, same picks" icon={ICONS.record} tone={(d?.profit ?? 0) >= 0 ? 'pos' : 'neg'} v={<>{units(d?.profit)} <small>u</small></>} s="Noisier than closing-price gain" />
         </section>
         <section className="card" style={{ padding: 18 }}>
           <div className="sec-h"><h2>Skill line vs luck line</h2></div>

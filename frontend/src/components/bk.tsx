@@ -32,6 +32,13 @@ export const ICONS = {
   star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
   ticket: 'M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z',
   trendDown: 'M3 7l6 6 4-4 8 8M21 11v6h-6',
+  trendUp: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  target: 'M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 6a4 4 0 1 0 4 4 4 4 0 0 0-4-4zm0 3a1 1 0 1 0 1 1 1 1 0 0 0-1-1z',
+  zap: 'M13 2L4 14h7l-1 8 10-12h-7l1-8z',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3',
+  arrowLeft: 'M19 12H5M11 18l-6-6 6-6',
 } as const
 
 export function Icon({ d, size = 18, className, style }: { d: string; size?: number; className?: string; style?: React.CSSProperties }) {
@@ -120,11 +127,19 @@ export function Legend({ short }: { short?: boolean }) {
   )
 }
 
-export function StatCard({ k, v, s, help, tone }: { k: ReactNode; v: ReactNode; s?: ReactNode; help?: ReactNode; tone?: string }) {
+export function StatCard({ k, v, s, help, tone, icon, spark }: {
+  k: ReactNode; v: ReactNode; s?: ReactNode; help?: ReactNode; tone?: string; icon?: string; spark?: ReactNode
+}) {
   return (
-    <div className="card statc">
-      <span className="eyebrow">{k}{help && <Q>{help}</Q>}</span>
-      <span className={`big-num tnum ${tone ?? ''}`}>{v}</span>
+    <div className={`card statc${tone ? ` tone-${tone}` : ''}`}>
+      <div className="statc-top">
+        <span className="eyebrow">{k}{help && <Q>{help}</Q>}</span>
+        {icon && <span className={`stat-ic${tone ? ` ${tone}` : ''}`} aria-hidden="true"><Icon d={icon} size={15} /></span>}
+      </div>
+      <div className="statc-mid">
+        <span className={`big-num tnum ${tone ?? ''}`}>{v}</span>
+        {spark}
+      </div>
       {s && <span className="s">{s}</span>}
     </div>
   )

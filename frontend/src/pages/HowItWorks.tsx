@@ -1,7 +1,8 @@
 // Public page: How booker works (docs/design-features/HowItWorks), with the live record from the server.
+import { BacktestProof, useBacktest } from '../components/BacktestProof'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Logo, units } from '../components/bk'
+import { Logo, Q, units } from '../components/bk'
 import { api } from '../lib/api'
 import { MIN_EDGE_TEXT } from './Lab'
 
@@ -27,6 +28,7 @@ export default function HowItWorks() {
   const [rec, setRec] = useState<Rec | null>(null)
   const [close, setClose] = useState<Close | null>(null)
   const [calib, setCalib] = useState<string | null>(null)
+  const bt = useBacktest()
   useEffect(() => {
     document.title = 'How booker works'
     api<Rec>('/api/record?period=season').then(setRec).catch(() => {})
@@ -55,14 +57,16 @@ export default function HowItWorks() {
         <div className="card pub-rec">
           <span className="eyebrow">Live record · this season</span>
           <div className="pub-rec-g">
+            {close?.n ? <div className="pub-rec-lead"><span className="t3">Beat the closing price <Q>The closing price is the bookmaker’s last, sharpest price before kick-off. Getting a better price than it, often, is the best sign a model finds real value. Hit rate swings with luck far more.</Q></span><b className="tnum">{p(close.beat)}</b><span className="t3">of {close.n} published picks</span></div> : null}
             <div><span className="t3">Graded</span><b className="tnum">{rec?.published.settled ?? '–'}</b></div>
             <div><span className="t3">Hit rate · expected</span><b className="tnum">{p(rec?.published.hitRate)} · {p(rec?.published.expected)}</b></div>
-            <div><span className="t3">Beat closing price</span><b className="tnum">{close?.n ? p(close.beat) : '–'}</b></div>
+            {!close?.n && <div><span className="t3">Beat closing price</span><b className="tnum">–</b></div>}
             <div><span className="t3">Worst stretch</span><b className="tnum neg">{rec?.worst ? `${units(rec.worst.units)} u` : '–'}</b></div>
           </div>
           <span className="t3" style={{ fontSize: 12 }}>Updated after every match. Past results don’t predict future ones.</span>
         </div>
       </section>
+      {bt && <BacktestProof bt={bt} />}
       <section id="how-steps">
         <h2>Five steps, every 15 minutes</h2>
         <div className="pub-steps">{STEPS.map(([t, d], i) => <div key={t} className="card"><span className="pub-n">{i + 1}</span><b>{t}</b><span className="t2">{d}</span></div>)}</div>

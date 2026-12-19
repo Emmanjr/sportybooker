@@ -16,7 +16,7 @@ function StakeInput({ slip, onSaved }: { slip: SlipRow; onSaved: () => void }) {
   useEffect(() => setV(slip.stake != null ? String(slip.stake) : ''), [slip.stake])
   return (
     <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>Stake{' '}
-      <input className="stake-in" type="number" min="1" value={v} onChange={(e) => setV(e.target.value)}
+      <input className="stake-in" type="number" min="1" placeholder="₦ amount" aria-label="Stake you placed" value={v} onChange={(e) => setV(e.target.value)}
         onBlur={async () => {
           const n = Number(v)
           if ((n > 0 ? n : null) === (slip.stake ?? null)) return

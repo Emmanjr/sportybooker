@@ -902,3 +902,15 @@ input.inp, select.inp { font: inherit; font-size: 14px; color: var(--tx); width:
 @media (max-width: 760px) { body:has(.slip-fab) .main { padding-bottom: 150px; } }
 .set-grid .seg { max-width: 100%; flex-wrap: wrap; }
 .set-grid .fld { min-width: 0; }
+.bt-proof { display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; }
+.bt-proof h3 { margin: 4px 0 6px; }
+.bt-proof p { margin: 0; }
+.bt-rows { display: flex; flex-direction: column; gap: 2px; }
+.bt-row { display: grid; grid-template-columns: minmax(130px, 1.2fr) 56px minmax(80px, 2fr) 90px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--bd); font-size: 13.5px; }
+.bt-row.head { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--tx3); padding-top: 0; }
+.bt-row .num { text-align: right; }
+.bt-bar { position: relative; height: 8px; background: var(--sf2); border-radius: 4px; }
+.bt-bar .act { position: absolute; left: 0; top: 0; bottom: 0; background: var(--br); border-radius: 4px; }
+.bt-bar .pred { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--tx); border-radius: 1px; }
+@media (max-width: 760px) { .bt-row { grid-template-columns: 1fr 48px 1fr; } .bt-row > :last-child { display: none; } }
+.pub-rec-g > .pub-rec-lead { grid-column: 1 / -1; } .pub-rec-g > .pub-rec-lead b { font-size: 34px; color: var(--br); }

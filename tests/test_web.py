@@ -154,6 +154,23 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.delete(f"/api/history/{sid}").status_code, 404)
         self.assertEqual(self.client.post("/api/history/settle").json()["checked"], 0)
 
+    def test_published_backtest_is_public(self):
+        from pathlib import Path
+        from booker import backtest
+        cache = Path(self.tmp.name) / "cache"
+        cache.mkdir()
+        patcher = mock.patch.object(service, "CACHE_DIR", cache)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.assertIsNone(self.client.get("/api/backtest").json()["backtest"])
+        report = {"matches": 3, "predictions": 30, "from": "2026-11-01", "to": "2026-11-30",
+                  "overall": {"brier": 0.2}, "calibration": [{"band": "70%-80%", "n": 9, "predicted": 0.75, "actual": 0.7}],
+                  "markets": {"Home": {"n": 3, "hitRate": 0.5, "avgPredicted": 0.5, "verdict": "ok", "brier": 0.2}}}
+        backtest.publish(report, service.CACHE_DIR)
+        got = self.client.get("/api/backtest").json()["backtest"]
+        self.assertEqual(got["matches"], 3)
+        self.assertEqual(got["calibration"][0]["n"], 9)
+
     def test_placing_a_saved_slip_marks_it_and_counts_open_stakes(self):
         sel = service.pick_to_dict(_cand("sr:match:1", 1.5))
         sid = self.client.post("/api/history", json={"selections": [sel], "totalOdds": 1.5, "stake": 400}).json()["id"]

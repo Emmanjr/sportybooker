@@ -11,7 +11,7 @@ interface MarketRow { n: number; hitRate: number; avgPredicted: number; brier: n
 interface Result {
   matches: number; predictions: number; from: string; to: string; saved: boolean
   overall: { brier: number; baselineBrier: number }
-  platt: { a: number; b: number; brierAfter: number }
+  platt: { a: number; b: number; brierAfter: number; brierBefore?: number; outOfSample?: number }
   markets: Record<string, MarketRow>; marketOrder: string[]
   calibration: CalibRow[]; calibrationAfter: CalibRow[]
 }
@@ -25,7 +25,7 @@ function BacktestView({ r }: { r: Result }) {
       <div className="stats">
         <Stat k="Matches replayed" v={r.matches} s={`${r.from} → ${r.to} · ${r.predictions} predictions`} />
         <Stat k="Brier score" v={o.brier.toFixed(4)} vClass={o.brier < o.baselineBrier ? 'pos' : 'neg'} s={`base rate ${o.baselineBrier.toFixed(4)} · lower is better`} />
-        <Stat k="After calibration" v={r.platt.brierAfter.toFixed(4)} s={`Platt a=${a.toFixed(2)}, b=${r.platt.b >= 0 ? '+' : ''}${r.platt.b.toFixed(2)}`} />
+        <Stat k="After calibration" v={r.platt.brierAfter.toFixed(4)} s={`${r.platt.brierBefore != null ? `was ${r.platt.brierBefore.toFixed(4)} on the newer ${r.platt.outOfSample} predictions, fitted on the older half · ` : ''}Platt a=${a.toFixed(2)}, b=${r.platt.b >= 0 ? '+' : ''}${r.platt.b.toFixed(2)}`} />
         <Stat k="Overconfident?" v={a < 0.97 ? 'Yes' : a > 1.03 ? 'No, timid' : 'No'}
           s={a < 0.97 ? 'probabilities should shrink toward 50%' : a > 1.03 ? 'probabilities could be bolder' : 'roughly calibrated'} />
       </div>

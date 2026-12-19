@@ -313,7 +313,7 @@ export function BookingSlip({ sheet = false, onClose }: { sheet?: boolean; onClo
                   <div><span>Win chance</span><span className="trk"><span className="fm" style={{ width: `${(win ?? 0) * 100}%` }} /></span><b>{pct0(win)}</b></div>
                   <div><span>Bookmaker</span><span className="trk"><span className="fb" style={{ width: `${(book ?? 0) * 100}%` }} /></span><span>{pct0(book)}</span></div>
                 </div>
-                <span className="t3" style={{ fontSize: 12 }}>Chance all {legs.length} legs win · expected return <b className={(expRet ?? 0) >= 0 ? 'pos' : 'neg'}>{signedPct(expRet)}</b>
+                <span className="t3" style={{ fontSize: 12 }}>{legs.length === 1 ? 'Chance it wins' : `Chance all ${legs.length} legs win`} · expected return <b className={(expRet ?? 0) >= 0 ? 'pos' : 'neg'}>{signedPct(expRet)}</b>
                   <Q>If the model is right, the average return per ₦1 over many slips like this. Most single slips still lose.</Q></span>
                 <LongShot odds={total} win={win} legs={legs.length} />
               </>

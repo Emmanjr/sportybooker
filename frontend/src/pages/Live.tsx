@@ -16,7 +16,7 @@ const REFRESH_MS = 30_000
 interface LiveState { phase: string; minute?: string; score?: string; state?: string | null; provisional?: boolean; locked?: boolean }
 interface LivePred { eventId: string; fixture: string; league: string; market: string; pick: string; odds: number; winProb: number | null; edge: number | null; startMs: number; live: LiveState }
 interface LiveLeg { fixture: string; league?: string; pick: string; market: string; odds: number | null; start_ms: number; live: LiveState }
-interface LiveSlip { id: number; kind: string; share_code?: string; total_odds?: number; liveStatus: string; legsWon: number; legsLive: number; legs: LiveLeg[] }
+interface LiveSlip { id: number; kind: string; share_code?: string; total_odds?: number; placed?: boolean; stake?: number | null; liveStatus: string; legsWon: number; legsLive: number; legs: LiveLeg[] }
 interface LiveData { updated: number; slips: LiveSlip[]; predictions?: LivePred[]; lastSettle?: { at: number; legsSettled: number } | null }
 
 /** The design's pick status: Won / On track / Behind / Level / Lost / Not started. */
@@ -155,13 +155,15 @@ export default function Live() {
             )}
           </section>
           <section style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-            <div className="sec-h"><h2>Your tickets</h2><span className="t3" style={{ fontSize: 13 }}>{data.slips.length} open</span></div>
+            <div className="sec-h"><h2>Your saved tickets</h2><span className="t3" style={{ fontSize: 13 }}>{data.slips.length} open · {data.slips.filter((s) => s.placed).length} placed</span></div>
             {data.slips.length ? data.slips.map((s) => (
               <article key={s.id} className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <b>#{s.id} {KIND[s.kind] ?? s.kind}</b>
                   {s.share_code && <CopyButton className="chip" text={s.share_code} />}
                   <span className="tnum"><b>{s.total_odds ? fmtTotal(s.total_odds) : '–'}</b></span>
+                  {s.placed ? <span className="badge won" title="On My bets">Placed</span>
+                    : <Link className="t3" style={{ fontSize: 12 }} to="/record/tickets" title="Saved, but not marked as placed: it isn't on My bets or in your limits">Not marked placed</Link>}
                   <span style={{ flex: 1 }} />
                   <span className="t3" style={{ fontSize: 12 }}>{s.legsWon}/{s.legs.length} through{s.legsLive ? ` · ${s.legsLive} live` : ''}</span>
                 </div>

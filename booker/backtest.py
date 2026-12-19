@@ -40,6 +40,28 @@ class Sample:
 
 
 # ---------------------------------------------------------------------- collection
+PUBLISHED_FILE = "backtest_published.json"
+
+
+def publish(report: dict, cache: Path | None) -> None:
+    """Keep the latest football backtest as public proof, shown until the live record builds up."""
+    keep = {k: report[k] for k in ("matches", "predictions", "from", "to", "overall", "calibration")}
+    keep["markets"] = {k: {"n": v["n"], "hitRate": v["hitRate"], "avgPredicted": v["avgPredicted"],
+                           "verdict": v["verdict"]} for k, v in report["markets"].items()}
+    keep["ranMs"] = int(time.time() * 1000)
+    try:
+        store.write_text((cache or Path(".booker_cache")) / PUBLISHED_FILE, json.dumps(keep))
+    except OSError:
+        pass
+
+
+def published(cache: Path | None = None) -> dict | None:
+    try:
+        return json.loads(store.read_text((cache or Path(".booker_cache")) / PUBLISHED_FILE))
+    except (OSError, ValueError):
+        return None
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="booker backtest",
@@ -62,6 +84,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Share of opponent-adjusted league ratings in expected goals to test (default: the model's own)")
     p.add_argument("--save", action="store_true", help="Save the fitted calibration so the edge model applies it")
     p.add_argument("--no-cache", action="store_true", help="Don't cache stats responses")
+    p.add_argument("--no-publish", dest="publish", action="store_false",
+                   help="Don't replace the backtest shown publicly on Predictions and How it works")
     p.add_argument("--json", action="store_true", help="JSON output")
     return p
 
@@ -277,7 +301,13 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
         raise NothingToEvaluate("Model could not rate any match (too little prior history). Try a bigger --days window.")
 
     a, b = fit_platt(samples)
-    calibrated = apply_platt(samples, a, b)
+    # Judge the calibration out of sample: fit on the older half, score on the newer half. Scoring on the
+    # same picks it was fitted to would always look better than it really is.
+    ordered = sorted(samples, key=lambda s: s.uts)
+    cut = len(ordered) // 2
+    train, test = ordered[:cut], ordered[cut:]
+    ta, tb = fit_platt(train) if train else (1.0, 0.0)
+    calibrated = apply_platt(test, ta, tb)
     by_market: dict[str, list[Sample]] = defaultdict(list)
     for s in samples:
         by_market[s.market].append(s)
@@ -300,11 +330,14 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
                         "verdict": verdict(brier(v), baseline_brier(v))}
                     for k, v in by_market.items()},
         "calibration": calibration_table(samples),
-        "platt": {"a": a, "b": b, "brierAfter": brier(calibrated), "logLossAfter": log_loss(calibrated)},
+        "platt": {"a": a, "b": b, "brierAfter": brier(calibrated), "logLossAfter": log_loss(calibrated),
+                  "brierBefore": brier(test), "outOfSample": len(test)},
         "calibrationAfter": calibration_table(calibrated),
         "saved": False,
     }
 
+    if getattr(args, "publish", True) and is_football:
+        publish(report, cache)
     if args.save and cache is not None:
         path = cache / CALIBRATION_FILE
         data = {}
@@ -369,7 +402,8 @@ def main(argv: list[str]) -> int:
             print(f"\nPicks the model rated 70%+: predicted {pred:.1%}, actually won {act:.1%} ({n} predictions).")
 
         print(f"\nPlatt fit: a={a:.3f}, b={b:+.3f} (a<1 = model overconfident, shrink toward 50%; a=1,b=0 = already calibrated)")
-        print(f"Brier {report['overall']['brier']:.4f} -> {report['platt']['brierAfter']:.4f} after calibration "
+        print(f"Out of sample (newer half, fitted on the older half): Brier {report['platt']['brierBefore']:.4f} -> "
+              f"{report['platt']['brierAfter']:.4f} after calibration "
               f"(base rate {report['overall']['baselineBrier']:.4f})")
         if report["saved"]:
             print(f"Saved to {cache / CALIBRATION_FILE}; --edge and rollover now apply it automatically.")

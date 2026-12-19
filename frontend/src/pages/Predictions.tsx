@@ -1,5 +1,6 @@
 // Home: the autonomous scan's published value predictions — Market Pulse ticker, dark stadium Matchday
 // Spotlight hero, telemetry KPIs, and visual matchday cards (or compact table), plus held-back picks.
+import { BacktestProof, useBacktest } from '../components/BacktestProof'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
@@ -374,6 +375,7 @@ export default function Predictions() {
   }, [pub])
 
   const rec = feed?.record
+  const bt = useBacktest()
   const running = !!status?.scan.running
   const today = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -439,6 +441,9 @@ export default function Predictions() {
           help="Profit if you’d staked 1 unit on every published prediction at the odds shown when it was published. Losses count in full."
         />
       </section>
+
+      {/* Until the live record has enough settled picks to mean much, show the replay test instead. */}
+      {bt && (rec?.settled ?? 0) < 50 && <BacktestProof bt={bt} title={rec?.settled ? `Only ${rec.settled} live picks settled so far · tested on past matches` : 'No live picks settled yet · tested on past matches'} />}
 
       <section className="filters" aria-label="Filters">
         <Seg<Day> label="Day" value={day} onChange={setDay} options={[['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['weekend', 'Weekend']]} />

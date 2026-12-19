@@ -1,5 +1,6 @@
 // My bets (docs/design-features/MyBets): bets you placed on SportyBet, tracked next to booker's public record.
 // booker can't see your SportyBet account, so you mark what you placed: from a saved slip, or by pasting a code.
+import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { EmptyState, ICONS, Icon, PageHead, Seg, StatCard } from '../components/bk'
 import { LineChart } from '../components/LineChart'
@@ -83,6 +84,12 @@ export default function MyBets() {
   const toast = useToast()
   const load = useCallback(async () => { try { setR(await api<Report>('/api/bets')); setErr(null) } catch (e) { setErr(errorText(e)) } }, [])
   useEffect(() => { load() }, [load])
+  // Saved tickets still being played that were never marked as placed: they're not counted here yet.
+  const [unplaced, setUnplaced] = useState(0)
+  useEffect(() => {
+    api<{ slips: { status: string; placed?: boolean }[] }>('/api/history?limit=200')
+      .then((d) => setUnplaced(d.slips.filter((x) => x.status === 'pending' && !x.placed).length)).catch(() => setUnplaced(0))
+  }, [r])
 
   async function settle(b: Bet, status: Bet['status']) {
     try { await api(`/api/bets/${b.id}`, { status }, 'PATCH'); await load(); refresh() } catch (e) { toast(errorText(e), 'err') }
@@ -100,8 +107,12 @@ export default function MyBets() {
         <button className="btn pri" type="button" onClick={() => setAdding(true)}>Add a bet</button>
       </PageHead>
       {err && <div className="note-box neg">{err}</div>}
+      {unplaced > 0 && (
+        <div className="note-box">You have {unplaced} saved ticket{unplaced === 1 ? '' : 's'} still being played that {unplaced === 1 ? 'isn’t' : 'aren’t'} marked as placed, so {unplaced === 1 ? 'it isn’t' : 'they aren’t'} counted here or in your limits.{' '}
+          <Link to="/record/tickets">Open Your tickets</Link> and press <b>I placed this</b> on any you actually bet.</div>
+      )}
       <section className="grid-stats stagger">
-        <StatCard k="Bets placed" v={r?.placed ?? '–'} s={r ? <>{r.open} open · {r.won} won · <span className="neg">{r.lost} lost</span></> : ''} />
+        <StatCard k="Bets placed" v={r ? r.placed : '…'} s={r ? <>{r.open} open · {r.won} won · <span className="neg">{r.lost} lost</span></> : ''} />
         <StatCard k="Staked" v={naira(r?.staked)} s={`Returned ${naira(r?.returned)}`} />
         <StatCard k="Net" tone={(r?.net ?? 0) >= 0 ? 'pos' : 'neg'} v={r ? signedNaira(r.net) : '–'}
           s={r?.roi != null ? `${r.roi >= 0 ? '+' : ''}${(r.roi * 100).toFixed(1)}% on stake, settled bets` : 'Settled bets only'} />

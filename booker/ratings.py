@@ -155,8 +155,11 @@ class RatingsBook:
         day = before_uts // 86400  # one fit per season per day is plenty
         key = (season_id, day)
         if key not in self._fits:
-            prior = [m for m in self._results.get(season_id, []) if m.uts < before_uts]
-            self._fits[key] = fit_ratings(prior, before_uts) if len(prior) >= MIN_SEASON_MATCHES else Ratings()
+            # Only results from before this UTC day: the fit is shared by every match that day, so using
+            # "before this kick-off" would let a 12:30 result leak into the 17:30 fit and then into 12:30's.
+            day_start = day * 86400
+            prior = [m for m in self._results.get(season_id, []) if m.uts < day_start]
+            self._fits[key] = fit_ratings(prior, day_start) if len(prior) >= MIN_SEASON_MATCHES else Ratings()
         r = self._fits[key]
         return r if r.matches else None
 

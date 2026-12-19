@@ -460,6 +460,12 @@ def rollover_job(params: RolloverParams) -> dict:
     return _start_job("rollover", lambda log: _rollover_payload(args, log))
 
 
+@app.get("/api/backtest")
+def backtest_published() -> dict:
+    """The latest published football backtest (public): calibration proof until real results build up."""
+    return {"backtest": backtest_mod.published(service.CACHE_DIR)}
+
+
 @app.post("/api/jobs/backtest")
 def backtest_job(params: BacktestParams) -> dict:
     args = params.to_args()
@@ -510,7 +516,12 @@ def check_job(req: CheckRequest) -> dict:
 def live_view() -> dict:
     from .live import track
 
+    from . import account
+
     out = track()
+    placed = account.placed_slip_ids()
+    for s in out["slips"]:  # saved tickets and placed bets are the same thing once you mark them
+        s["placed"] = s["id"] in placed
     out["lastSettle"] = _settler()["last"]
     return out
 

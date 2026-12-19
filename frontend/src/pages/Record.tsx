@@ -1,5 +1,6 @@
 // Results & record: how every published prediction did (losses as prominent as wins), the held-back picks
 // graded alongside, plus your own tickets and their performance.
+import { BacktestProof, useBacktest } from '../components/BacktestProof'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { motion } from 'motion/react'
@@ -162,6 +163,11 @@ function Published() {
   const [err, setErr] = useState<string | null>(null)
   const [by, setBy] = useState<'market' | 'league' | 'edge'>('market')
   const [filter, setFilter] = useState<'all' | 'won' | 'lost' | 'held'>('all')
+  const [close, setClose] = useState<{ n: number; beat: number | null; avgGain: number | null } | null>(null)
+  const bt = useBacktest()
+  useEffect(() => {
+    api<{ n: number; beat: number | null; avgGain: number | null }>(`/api/record/closing?period=${period}`).then(setClose).catch(() => setClose(null))
+  }, [period, scanVersion])
   useEffect(() => {
     let live = true
     setRep(null)
@@ -184,6 +190,11 @@ function Published() {
       {!rep ? <div className="sk" style={{ height: 120, borderRadius: 12 }} /> : (
         <>
           <section className="grid-stats stagger" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+            {/* Beating the closing price is the strongest proof of value, so it leads once there's data. */}
+            {close?.n ? <StatCard k="Beat the closing price" icon={ICONS.trendUp} tone={(close.beat ?? 0) >= 0.5 ? 'pos' : 'neg'}
+              v={<>{pct0(close.beat)} <small>of {close.n}</small></>}
+              s={close.avgGain != null ? `Average price ${signedPct(close.avgGain, 1)} better than the close` : 'Guessing would land near 50%'}
+              help="The closing price is the bookmaker’s last, sharpest price. Beating it often is a far better sign of real value than hit rate, which swings with luck." /> : null}
             <StatCard k="Published & settled" icon={ICONS.zap} v={p?.n ?? 0} s={`${rep.pending} still to play${p?.void ? ` · ${p.void} void` : ''}`} />
             <StatCard k="Hit rate" icon={ICONS.target} v={p?.hitRate == null ? '–' : <>{pct0(p.hitRate)} <small>vs {pct0(p.expected)} expected</small></>}
               s={`${p?.won ?? 0} won · ${p?.lost ?? 0} lost`}
@@ -198,9 +209,12 @@ function Published() {
           </section>
 
           {!p?.n && !rep.held.n ? (
-            <section className="card"><EmptyState title="No settled predictions yet" icon={ICONS.record}>
-              <p>Every published prediction is recorded the moment it’s published and settled from the official final score. Results appear here after the first games finish.</p>
-            </EmptyState></section>
+            <>
+              <section className="card"><EmptyState title="No settled predictions in this period yet" icon={ICONS.record}>
+                <p>Every published prediction is recorded the moment it’s published and settled from the official final score. Results appear here after the first games finish.</p>
+              </EmptyState></section>
+              {bt && <BacktestProof bt={bt} title="Meanwhile · tested on past matches" />}
+            </>
           ) : (
             <>
               <div className="rec-cols">

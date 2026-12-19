@@ -95,6 +95,22 @@ class BookTests(unittest.TestCase):
         self.assertIsNone(book.ratings(9, early))
         self.assertIsNotNone(book.ratings(9, NOW))
 
+    def test_same_day_results_never_leak_into_that_days_fit(self):
+        truth = {1: (0.4, 0.2), 2: (0.0, 0.0), 3: (-0.4, -0.2)}
+        season = synthetic_season(truth, rounds=6)
+        late = max(m.uts for m in season)
+        day_start = late // 86400 * 86400
+
+        class FakeStats:
+            workers = 2
+
+            def season_results(self, sid):
+                return season
+
+        evening = RatingsBook(FakeStats()).ratings(9, late)
+        morning = RatingsBook(FakeStats()).ratings(9, day_start + 1)
+        self.assertEqual(evening, morning)  # the same fit whichever match of the day asks first
+
 
 class BlendTests(unittest.TestCase):
     def _stats(self, uid, gf, ga):

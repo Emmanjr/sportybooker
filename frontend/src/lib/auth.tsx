@@ -129,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       await need().auth.signOut()
       setUser(null)
+      window.dispatchEvent(new CustomEvent('booker:signed-out'))
       location.hash = '#/predictions'
     },
   }), [ready, info, user, recovering, need])

@@ -36,6 +36,8 @@ const bookedStore = {
   sub(fn: () => void) { bookedListeners.add(fn); return () => bookedListeners.delete(fn) },
 }
 const useBooked = () => useSyncExternalStore(bookedStore.sub, bookedStore.get, () => null)
+// A booking code belongs to whoever made it: forget it when they sign out.
+if (typeof window !== 'undefined') window.addEventListener('booker:signed-out', () => bookedStore.set(null))
 
 export function QR({ text, size = 72 }: { text: string; size?: number }) {
   const [m, setM] = useState<QrMatrix | null>(null)

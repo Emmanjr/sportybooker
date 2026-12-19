@@ -65,6 +65,15 @@ SYSTEM_KEYS = ("publishingPaused", "pauseReason")
 _MIGRATED: set[str] = set()
 
 
+def _ddl(con: Any, sql: str) -> None:
+    """Run one schema statement, in Postgres types when hosted (INTEGER there is 32-bit: too small for ms times)."""
+    if isinstance(con, db.PgConnection):
+        for stmt in db.schema_to_pg(sql):
+            con.execute(stmt)
+    else:
+        con.execute(sql)
+
+
 def _migrate(con: Any) -> None:
     """Give pre-accounts tables a user_id (existing rows keep '': the local user, or the admin's legacy data)."""
     for t in _TABLES:
@@ -73,7 +82,7 @@ def _migrate(con: Any) -> None:
             continue
         if t in _REKEYED:
             new = f"{t}__new"
-            con.execute(_TABLES[t].format(t=new))
+            _ddl(con, _TABLES[t].format(t=new))
             keep = ", ".join(cols)
             con.execute(f"INSERT INTO {new} ({keep}) SELECT {keep} FROM {t}")
             con.execute(f"DROP TABLE {t}")
@@ -87,6 +96,8 @@ def _migrate(con: Any) -> None:
         cols = db.columns(con, t)
         for name, kind in added:
             if cols and name not in cols:
+                pg = isinstance(con, db.PgConnection)
+                kind = {"INTEGER": "BIGINT", "REAL": "DOUBLE PRECISION"}.get(kind, kind) if pg else kind
                 con.execute(f"ALTER TABLE {t} ADD COLUMN {name} {kind}")
     # Site-wide switches stored before accounts move under the system id.
     keys = ", ".join("?" * len(SYSTEM_KEYS))

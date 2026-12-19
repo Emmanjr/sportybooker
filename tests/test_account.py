@@ -249,10 +249,11 @@ class EndpointTests(unittest.TestCase):
 
     def test_news_risk_is_read_from_a_cached_briefing_only(self):
         from booker import ai
-        self.assertIsNone(ai.cached_news_risk("A vs B", "2026-12-20T15:00:00Z", "1X2", "Home"))
-        ai._cache_put(ai._cache_name("pick", "football", "2026-12-20", "A vs B", "1X2", "Home"),
+        fx = f"A vs B {time.time_ns()}"  # the AI cache can outlive one test run
+        self.assertIsNone(ai.cached_news_risk(fx, "2026-12-20T15:00:00Z", "1X2", "Home"))
+        ai._cache_put(ai._cache_name("pick", "football", "2026-12-20", fx, "1X2", "Home"),
                       {"newsRiskFlag": {"flagged": True, "probability": 0.98}})
-        self.assertAlmostEqual(ai.cached_news_risk("A vs B", "2026-12-20T15:00:00Z", "1X2", "Home"), 0.98)
+        self.assertAlmostEqual(ai.cached_news_risk(fx, "2026-12-20T15:00:00Z", "1X2", "Home"), 0.98)
 
     def test_limits_block_booking(self):
         self.client.put("/api/account/limits", json={"max_slip": 1000})

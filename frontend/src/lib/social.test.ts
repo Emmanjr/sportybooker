@@ -27,7 +27,7 @@ describe('ticketPost', () => {
     expect(t).toContain('⚽ Home Team 1 v Away Team 1: Under 4.5 @ 1.26')
     expect(t).toContain('Booking code: ABC123')
     expect(t).toContain('https://www.sportybet.com/ng/?shareCode=ABC123')
-    expect(t).toContain('#SportyBet')
+    expect(t).toContain('Gamble responsibly')
     expect(xLength(t)).toBeLessThanOrEqual(X_LIMIT)
   })
 

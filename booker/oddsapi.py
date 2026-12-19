@@ -20,6 +20,7 @@ from typing import Any
 import requests
 
 from .service import CACHE_DIR
+from . import store
 
 BASE = "https://api.the-odds-api.com/v4"
 REGION = "uk"
@@ -89,22 +90,22 @@ def _budget_file() -> Path:
 
 def _calls_today() -> int:
     try:
-        b = json.loads(_budget_file().read_text())
+        b = json.loads(store.read_text(_budget_file()))
         return b["calls"] if b.get("day") == date.today().isoformat() else 0
     except (OSError, ValueError, KeyError):
         return 0
 
 
 def _count_call() -> None:
-    _budget_file().write_text(json.dumps({"day": date.today().isoformat(), "calls": _calls_today() + 1,
-                                          "remaining": _STATE["remaining"]}))
+    store.write_text(_budget_file(), json.dumps({"day": date.today().isoformat(), "calls": _calls_today() + 1,
+                                                "remaining": _STATE["remaining"]}))
 
 
 def status() -> dict:
     remaining = _STATE["remaining"]
     if remaining is None:
         try:
-            remaining = json.loads(_budget_file().read_text()).get("remaining")
+            remaining = json.loads(store.read_text(_budget_file())).get("remaining")
         except (OSError, ValueError):
             remaining = None
     return {"configured": bool(api_key()), "remaining": remaining, "callsToday": _calls_today(),
@@ -115,9 +116,10 @@ def status() -> dict:
 def league_odds(key: str, force: bool = False) -> tuple[list[dict] | None, str | None]:
     """All upcoming events with h2h + totals odds for one league. Returns (events, why_not)."""
     cache = _cache_dir() / f"{key}.json"
-    if not force and cache.exists() and time.time() - cache.stat().st_mtime < CACHE_S:
+    cached = None if force else store.read_fresh(cache, CACHE_S)
+    if cached is not None:
         try:
-            return json.loads(cache.read_text()), None
+            return json.loads(cached), None
         except ValueError:
             pass
     k = api_key()
@@ -145,7 +147,7 @@ def league_odds(key: str, force: bool = False) -> tuple[list[dict] | None, str |
     events = r.json()
     _STATE["lastError"] = None
     _STATE["lastOkMs"] = int(time.time() * 1000)
-    cache.write_text(json.dumps(events))
+    store.write_text(cache, json.dumps(events))
     return events, None
 
 

@@ -5,3 +5,5 @@ uvicorn>=0.29
 qrcode>=7.4
 # tests (`python -m unittest discover -s tests`): FastAPI's TestClient needs httpx
 httpx>=0.27
+# hosted database (Supabase / Postgres); unused when running locally on SQLite
+psycopg[binary]>=3.2

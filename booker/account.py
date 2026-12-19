@@ -58,7 +58,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 @contextmanager
 def _db(path: Path | None = None) -> Iterator[Any]:
     with history._db(path) as con:
-        con.executescript(_SCHEMA)
+        from . import db
+
+        db.ensure_schema(con, _SCHEMA)
         yield con
 
 
@@ -306,7 +308,8 @@ def bets_report(days: int = 30, path: Path | None = None, now_ms: int | None = N
 def add_alert(kind: str, title: str, body: str = "", link: str | None = None, dedupe: str | None = None,
               path: Path | None = None, now_ms: int | None = None) -> bool:
     with _db(path) as con:
-        cur = con.execute("INSERT OR IGNORE INTO alerts (at_ms, kind, title, body, link, dedupe) VALUES (?,?,?,?,?,?)",
+        cur = con.execute("INSERT INTO alerts (at_ms, kind, title, body, link, dedupe) VALUES (?,?,?,?,?,?)"
+                          " ON CONFLICT DO NOTHING",
                           (now_ms or _now(), kind, title, body, link, dedupe))
         return cur.rowcount > 0
 
@@ -337,7 +340,8 @@ def watchlist(path: Path | None = None) -> list[dict]:
 def follow(team_id: int, name: str, league: str | None = None, on: bool = True, path: Path | None = None) -> list[dict]:
     with _db(path) as con:
         if on:
-            con.execute("INSERT OR REPLACE INTO watchlist (team_id, name, league, added_ms) VALUES (?,?,?,?)",
+            con.execute("INSERT INTO watchlist (team_id, name, league, added_ms) VALUES (?,?,?,?) ON CONFLICT(team_id)"
+                        " DO UPDATE SET name = excluded.name, league = excluded.league, added_ms = excluded.added_ms",
                         (team_id, name, league, _now()))
         else:
             con.execute("DELETE FROM watchlist WHERE team_id = ?", (team_id,))
@@ -348,7 +352,7 @@ def add_activity(seconds: int, path: Path | None = None, now_ms: int | None = No
     seconds = max(0, min(int(seconds), 300))  # one heartbeat covers at most 5 minutes
     day = date.fromtimestamp((now_ms or _now()) / 1000).isoformat()
     with _db(path) as con:
-        con.execute("INSERT INTO activity (day, seconds) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET seconds = seconds + ?",
+        con.execute("INSERT INTO activity (day, seconds) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET seconds = activity.seconds + ?",
                     (day, seconds, seconds))
         return con.execute("SELECT seconds FROM activity WHERE day = ?", (day,)).fetchone()[0]
 

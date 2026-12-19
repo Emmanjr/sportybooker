@@ -112,13 +112,11 @@ def is_outer_total(c: Any) -> bool:
 
 def log_rated(cands: list, log: Callable[[str], None]) -> None:
     """Record every rated pick in the prediction log. Never lets a logging failure stop a slip being built."""
-    import sqlite3
-
     from . import history
 
     try:
         n = history.log_predictions(cands)
-    except (sqlite3.Error, OSError) as exc:
+    except Exception as exc:  # noqa: BLE001 - sqlite3 or Postgres errors alike
         log(f"Couldn't update the prediction log ({exc}); the slip is unaffected")
         return
     if n:

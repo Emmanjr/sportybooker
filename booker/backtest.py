@@ -24,6 +24,7 @@ from .edge import CALIBRATION_FILE, FOOTBALL_SPORTS, EdgeConfig, fit_goal_model,
 from .selector import OddsSpec, event_in_window, event_league, league_matches
 from .sports import resolve_excludes, resolve_leagues, resolve_markets, resolve_sport
 from .stats import MatchResult, StatsClient, TeamStats, sr_numeric_id
+from . import store
 
 FOOTBALL_MARKETS = ("Home", "Draw", "Away", "1X", "X2", "Over 1.5", "Over 2.5", "Under 2.5", "Under 3.5",
                     "Under 4.5", "BTTS Yes", "BTTS No")
@@ -307,13 +308,13 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
     if args.save and cache is not None:
         path = cache / CALIBRATION_FILE
         data = {}
-        if path.exists():
+        if store.exists(path):
             try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except ValueError:
+                data = json.loads(store.read_text(path))
+            except (ValueError, OSError):
                 data = {}
         data[report["group"]] = {"a": a, "b": b, "matches": rated_matches, "fitted": datetime.now().isoformat(timespec="seconds")}
-        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        store.write_text(path, json.dumps(data, indent=2))
         report["saved"] = True
         report["savedTo"] = str(path)
     return report

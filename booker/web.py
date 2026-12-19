@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import json
 import threading
 import time
 import uuid
@@ -16,13 +17,13 @@ import webbrowser
 from pathlib import Path
 from typing import Any, Callable, Literal
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, Response
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import backtest as backtest_mod
-from . import history, service
+from . import db, history, service, store
 from . import rollover as rollover_mod
 from .cli import build_parser
 from .client import REGIONS, Selection, SportyBetClient, SportyBetError
@@ -244,13 +245,31 @@ def _start_job(kind: str, fn: Callable[[Callable[[str], None]], Any]) -> dict:
             for old in sorted(_JOBS.values(), key=lambda j: j["started"])[: len(_JOBS) - _MAX_JOBS + 1]:
                 _JOBS.pop(old["id"], None)
         _JOBS[job["id"]] = job
-    threading.Thread(target=work, name=f"booker-{kind}", daemon=True).start()
+    if db.hosted():
+        # A serverless function can't keep working after it answers, and the page's progress checks may reach
+        # another instance: so run the job inside this request and store the outcome where any instance finds it.
+        work()
+        try:
+            store.write_text(_job_path(job["id"]), json.dumps(job, default=str))
+        except Exception:  # noqa: BLE001 - this instance still has it in memory
+            pass
+    else:
+        threading.Thread(target=work, name=f"booker-{kind}", daemon=True).start()
     return {"id": job["id"], "kind": kind}
+
+
+def _job_path(job_id: str) -> str:
+    return f".booker_cache/jobs/{job_id}.json"
 
 
 @app.get("/api/jobs/{job_id}")
 def job_status(job_id: str) -> dict:
     job = _JOBS.get(job_id)
+    if not job and db.hosted() and job_id.isalnum():
+        try:
+            job = json.loads(store.read_text(_job_path(job_id)))
+        except (OSError, ValueError):
+            job = None
     if not job:
         raise HTTPException(404, "No such job (the server may have restarted)")
     return {**job, "elapsed": (job["finished"] or time.time()) - job["started"]}
@@ -486,7 +505,7 @@ def live_view() -> dict:
     from .live import track
 
     out = track()
-    out["lastSettle"] = _SETTLER["last"]
+    out["lastSettle"] = _settler()["last"]
     return out
 
 
@@ -560,16 +579,40 @@ _SETTLER: dict[str, Any] = {"last": None, "error": None}
 SETTLE_EVERY_S = 300
 
 
+_SETTLER_PATH = ".booker_cache/state/settler.json"
+
+
+def _settle_once() -> dict:
+    """One settlement pass (finished games -> results), then the alerts that follow from it."""
+    try:
+        r = history.settle()
+        _SETTLER.update(last={"at": int(time.time() * 1000), **r}, error=None)
+        from . import alerts
+
+        alerts.after_settle()
+    except Exception as exc:  # noqa: BLE001 - reported, and the next pass retries
+        _SETTLER["error"] = repr(exc)
+    if db.hosted():
+        try:
+            store.write_text(_SETTLER_PATH, json.dumps(_SETTLER))
+        except Exception:  # noqa: BLE001
+            pass
+    return dict(_SETTLER)
+
+
+def _settler() -> dict:
+    """The last settlement pass: this process's own, or when hosted the one any instance stored."""
+    if db.hosted():
+        try:
+            return json.loads(store.read_text(_SETTLER_PATH))
+        except (OSError, ValueError):
+            pass
+    return _SETTLER
+
+
 def _settle_loop() -> None:
     while True:
-        try:
-            r = history.settle()
-            _SETTLER.update(last={"at": int(time.time() * 1000), **r}, error=None)
-            from . import alerts
-
-            alerts.after_settle()
-        except Exception as exc:  # noqa: BLE001 - keep the loop alive; the next pass retries
-            _SETTLER["error"] = repr(exc)
+        _settle_once()
         time.sleep(SETTLE_EVERY_S)
 
 
@@ -699,7 +742,7 @@ def model_status() -> dict:
     return {"scan": scanner.STATE.to_dict(), "lastScanMs": snap.get("finishedMs"),
             "published": len(snap.get("published", [])), "fixtures": snap.get("fixtures"),
             "calibration": calib, "calibrationStale": calibration_staleness(service.CACHE_DIR, "football"),
-            "lastSettle": _SETTLER["last"]}
+            "lastSettle": _settler()["last"]}
 
 
 @app.get("/api/match/{event_id}")
@@ -1073,7 +1116,7 @@ def ops_view() -> dict:
                     if r["status"] == "published" and r["result"] == "pending" and (r["start_ms"] or now) < now - 3 * 3_600_000)
     odds = oddsapi.status()
     ai_s = ai.status()
-    settle = _SETTLER
+    settle = _settler()
     last_code = max((s["created_ms"] for s in slips if s.get("share_code")), default=None)
     sources = [
         {"name": "Fixtures and odds · SportyBet", **sb},
@@ -1123,6 +1166,126 @@ def ops_pause(req: PauseRequest) -> dict:
     return ops_view()
 
 
+# ------------------------------------------------------------------------------------------ hosting
+#
+# Hosted (see booker/db.py), there are no background threads: an outside scheduler calls /api/cron/tick every
+# few minutes with the CRON_SECRET, and that one request scans, settles and tidies the caches. Setting
+# BOOKER_ADMIN_PASSWORD puts the whole site behind a login, since anyone with the link could otherwise change
+# limits, pause publishing or book. Neither is needed on your own machine, where both stay off.
+
+KEEP_FILES = (".booker_cache/calibration.json", ".booker_cache/ai/quota.json", ".booker_cache/oddsapi/budget.json",
+              _SETTLER_PATH)
+
+
+def _cron_authorized(request: Request) -> bool:
+    import hmac
+    import os
+
+    secret = os.environ.get("CRON_SECRET") or ""
+    if not secret:
+        return False
+    given = request.headers.get("authorization", "").removeprefix("Bearer ").strip() or request.query_params.get("key", "")
+    return hmac.compare_digest(given.encode(), secret.encode())
+
+
+@app.api_route("/api/cron/tick", methods=["GET", "POST"], include_in_schema=False)
+def cron_tick(request: Request) -> dict:
+    """Scan for predictions, settle finished games and prune old cache rows. Called by the scheduler."""
+    from . import scanner
+
+    if not _cron_authorized(request):
+        raise HTTPException(401, "Missing or wrong CRON_SECRET")
+    t0 = time.time()
+    scanned = scanner.start(wait=True)
+    out: dict[str, Any] = {"scanned": scanned, "scan": {k: v for k, v in scanner.STATE.to_dict().items() if k != "log"}}
+    out["settle"] = _settle_once()
+    try:
+        out["pruned"] = store.prune(".booker_cache/", 24 * 3600, keep=KEEP_FILES)
+    except Exception as exc:  # noqa: BLE001
+        out["pruned"] = f"failed: {exc!r}"
+    out["seconds"] = round(time.time() - t0, 1)
+    return out
+
+
+def _admin_password() -> str:
+    import os
+
+    return os.environ.get("BOOKER_ADMIN_PASSWORD") or ""
+
+
+def _admin_token(password: str) -> str:
+    import hashlib
+    import hmac
+
+    return hmac.new(password.encode(), b"booker-admin-v1", hashlib.sha256).hexdigest()
+
+
+ADMIN_COOKIE = "booker_admin"
+_OPEN_PATHS = ("/login", "/api/cron/", "/favicon")
+
+
+@app.middleware("http")
+async def admin_gate(request: Request, call_next):
+    import hmac
+
+    password = _admin_password()
+    path = request.url.path
+    if path.startswith(_OPEN_PATHS):
+        return await call_next(request)
+    if not password:
+        if db.hosted():  # fail closed: a hosted copy with no password set would be open to anyone with the link
+            return JSONResponse({"detail": "Set BOOKER_ADMIN_PASSWORD to open this site"}, status_code=503)
+        return await call_next(request)
+    cookie = request.cookies.get(ADMIN_COOKIE, "")
+    if cookie and hmac.compare_digest(cookie, _admin_token(password)):
+        return await call_next(request)
+    if path.startswith("/api/"):
+        return JSONResponse({"detail": "Sign in first"}, status_code=401)
+    return RedirectResponse("/login", status_code=303)
+
+
+_LOGIN_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>booker · sign in</title>
+<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaed;display:grid;place-items:center;
+min-height:100vh;margin:0}form{background:#181b22;padding:28px;border-radius:12px;width:min(320px,90vw)}
+h1{font-size:20px;margin:0 0 16px}input,button{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;
+font-size:15px}input{border:1px solid #333a46;background:#0f1115;color:inherit;margin-bottom:12px}
+button{border:0;background:#2f6fed;color:#fff;cursor:pointer}p{color:#f28b82;font-size:14px;margin:0 0 12px}</style>
+</head><body><form method="post" action="/login"><h1>booker</h1>{error}
+<input type="password" name="password" placeholder="Admin password" autofocus required>
+<button type="submit">Sign in</button></form></body></html>"""
+
+
+@app.get("/login", include_in_schema=False)
+def login_page() -> HTMLResponse:
+    return HTMLResponse(_LOGIN_PAGE.replace("{error}", ""))
+
+
+@app.post("/login", include_in_schema=False)
+async def login(request: Request) -> Response:
+    import asyncio
+    import hmac
+    from urllib.parse import parse_qs
+
+    password = _admin_password()
+    form = parse_qs((await request.body()).decode("utf-8", "replace"))
+    given = (form.get("password") or [""])[0]
+    if not password or not hmac.compare_digest(given.encode(), password.encode()):
+        await asyncio.sleep(1)  # slows down guessing
+        return HTMLResponse(_LOGIN_PAGE.replace("{error}", "<p>Wrong password.</p>"), status_code=401)
+    resp = RedirectResponse("/", status_code=303)
+    resp.set_cookie(ADMIN_COOKIE, _admin_token(password), max_age=30 * 86400, httponly=True,
+                    secure=request.url.scheme == "https" or db.hosted(), samesite="lax")
+    return resp
+
+
+@app.get("/logout", include_in_schema=False)
+def logout() -> Response:
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(ADMIN_COOKIE)
+    return resp
+
+
 def _scan_interval() -> int:
     import os
 
@@ -1132,6 +1295,12 @@ def _scan_interval() -> int:
         return max(0, int(os.environ.get("BOOKER_SCAN_MINUTES", DEFAULT_INTERVAL_MIN)))
     except ValueError:
         return DEFAULT_INTERVAL_MIN
+
+
+if db.hosted():  # no scheduler thread here: /api/cron/tick runs the scan, so show its interval on the ops page
+    from . import scanner as _scanner
+
+    _scanner.STATE.interval_min = _scan_interval()
 
 
 def main(argv: list[str] | None = None) -> int:

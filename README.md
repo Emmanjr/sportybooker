@@ -320,6 +320,28 @@ rather than truth. `--model-weight` is the dial: `0` ranks purely by bookmaker p
 trusts the stats alone. Football's default blend is still 40% model / 60% book, but a pick only
 lands on the slip if the model rated it and the price still looks short.
 
+## Hosting (Vercel + Supabase)
+
+The same app runs hosted with no code paths of its own beyond a few switches:
+
+- **Where:** one Vercel Python function (`api/index.py`, every path rewritten to it by `vercel.json`), pinned to
+  Frankfurt (`fra1`). Region matters: SportyBet rate-limits most data-centre regions (US, London, Paris, Cape
+  Town, Mumbai, Singapore all failed a 30-call test in Dec 2026); Frankfurt passed every call.
+- **Database:** Supabase Postgres in Frankfurt. `booker/db.py` switches from SQLite to Postgres whenever
+  `BOOKER_DATABASE_URL` or `POSTGRES_URL` is set (the Supabase integration sets the latter), and
+  `booker/store.py` keeps the small state files (calibration, last scan, caches, API budgets) in a `files`
+  table. Locally, with neither variable set, everything stays SQLite and plain files.
+- **Schedule:** there are no background threads when hosted. Supabase's `pg_cron` calls `/api/cron/tick` every
+  15 minutes with the `CRON_SECRET`; that one request scans, settles finished games and prunes old cache rows.
+  Jobs (build slip, rollover, backtest, check) run inside their request.
+- **Login:** `BOOKER_ADMIN_PASSWORD` puts the whole site behind a sign-in page. A hosted copy with no password
+  set refuses every page (503) rather than being open to anyone with the link.
+- **Environment variables (Vercel, Production):** the Supabase ones (added by the integration), `CRON_SECRET`,
+  `BOOKER_ADMIN_PASSWORD`, `BOOKER_SCAN_MINUTES`, and the optional API keys from `.env.example`.
+- **Moving local data up:** `BOOKER_DATABASE_URL=... python scripts/copy_to_postgres.py` (safe to re-run).
+- **Deploy:** `vercel deploy --prod` from the repo root (`.vercelignore` leaves out the frontend source, tests,
+  docs and local data; the built page in `booker/static/app` is what ships).
+
 ## Tests
 
 ```bash

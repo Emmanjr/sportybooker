@@ -31,6 +31,7 @@ from .selector import Candidate, OddsSpec, extract_candidates, one_per_event
 from .service import CACHE_DIR, OUTER_TOTALS_EXTRA_EDGE, is_outer_total, log_rated, pick_to_dict
 from .sports import resolve_excludes, resolve_leagues
 from .stats import StatsClient
+from . import db, store
 
 SPORT = "sr:sport:1"
 MARKETS = ["1", "18", "10", "11", "29"]  # 1X2, over/under, double chance, draw no bet, BTTS
@@ -174,10 +175,10 @@ def _h2h_line(c: Candidate, home: Any) -> str | None:
 
 
 def _calibration_meta(cache_dir: Path | None) -> dict | None:
-    if cache_dir is None or not (cache_dir / CALIBRATION_FILE).exists():
+    if cache_dir is None:
         return None
     try:
-        return json.loads((cache_dir / CALIBRATION_FILE).read_text(encoding="utf-8")).get("football")
+        return json.loads(store.read_text(cache_dir / CALIBRATION_FILE)).get("football")
     except (ValueError, OSError):
         return None
 
@@ -291,23 +292,32 @@ def _check_cancel() -> None:
 def latest() -> dict | None:
     """The last finished scan (from memory, else from disk)."""
     global _SNAPSHOT
-    if _SNAPSHOT is None and snapshot_path().exists():
+    if _SNAPSHOT is None or _stale_in_memory():
         try:
-            _SNAPSHOT = json.loads(snapshot_path().read_text(encoding="utf-8"))
+            _SNAPSHOT = json.loads(store.read_text(snapshot_path()))
+            _LOADED_AT[0] = time.time()
         except (ValueError, OSError):
             _SNAPSHOT = None
     return _SNAPSHOT
+
+
+# Hosted, each function instance keeps its own copy while a cron call on another instance writes a new scan,
+# so re-read the stored one at most every RELOAD_S seconds. Locally the in-memory copy is always current.
+RELOAD_S = 30
+_LOADED_AT = [0.0]
+
+
+def _stale_in_memory() -> bool:
+    return db.hosted() and time.time() - _LOADED_AT[0] > RELOAD_S
 
 
 def _save(snap: dict) -> None:
     global _SNAPSHOT
     _SNAPSHOT = snap
     try:
-        snapshot_path().parent.mkdir(parents=True, exist_ok=True)
-        tmp = snapshot_path().with_suffix(".tmp")
-        tmp.write_text(json.dumps(snap), encoding="utf-8")
-        tmp.replace(snapshot_path())
-    except OSError:
+        store.write_text(snapshot_path(), json.dumps(snap))
+        _LOADED_AT[0] = time.time()
+    except Exception:  # noqa: BLE001 - the in-memory copy still serves this instance
         pass
 
 
@@ -547,8 +557,9 @@ def _fixture_list(cands: list[Candidate], rated: list[Candidate]) -> list[dict]:
     return sorted(out.values(), key=lambda f: f["startMs"])
 
 
-def start(client_factory: Callable[[], SportyBetClient] | None = None) -> bool:
-    """Run a scan in the background unless one is running. Returns False if one already was."""
+def start(client_factory: Callable[[], SportyBetClient] | None = None, wait: bool = False) -> bool:
+    """Run a scan in the background (or, with wait=True or when hosted, before returning) unless one is
+    running. Returns False if one already was."""
     with _LOCK:
         if STATE.running:
             return False
@@ -578,7 +589,10 @@ def start(client_factory: Callable[[], SportyBetClient] | None = None) -> bool:
             STATE.running = False
             STATE.finished_ms = int(time.time() * 1000)
 
-    threading.Thread(target=work, name="booker-scan", daemon=True).start()
+    if wait or db.hosted():  # hosted: a serverless function stops once it answers, so scan inside the request
+        work()
+    else:
+        threading.Thread(target=work, name="booker-scan", daemon=True).start()
     return True
 
 

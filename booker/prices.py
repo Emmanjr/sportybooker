@@ -32,7 +32,9 @@ def _db(path: Path | None = None):
     @contextmanager
     def cm():
         with history._db(path) as con:
-            con.executescript(_SCHEMA)
+            from . import db
+
+            db.ensure_schema(con, _SCHEMA)
             yield con
 
     return cm()
@@ -69,7 +71,7 @@ def record_prices(price_map: dict[str, float], start_ms: dict[str, int], path: P
                                (f["event_id"], f["market_id"], f["outcome_id"], f["specifier"])).fetchone()
             if last and abs(last["odds"] - odds) < 1e-9:
                 continue
-            con.execute("INSERT OR IGNORE INTO prices VALUES (?,?,?,?,?,?, 'sportybet')",
+            con.execute("INSERT INTO prices VALUES (?,?,?,?,?,?, 'sportybet') ON CONFLICT DO NOTHING",
                         (f["event_id"], f["market_id"], f["outcome_id"], f["specifier"], now_ms, odds))
             n += 1
         return n
@@ -121,7 +123,10 @@ def closing_rows(since_ms: int = 0, path: Path | None = None, now_ms: int | None
 
 def log_scan(snap: dict, notes: str = "", error: str | None = None, path: Path | None = None) -> None:
     with _db(path) as con:
-        con.execute("INSERT OR REPLACE INTO scans VALUES (?,?,?,?,?,?,?,?,?)",
+        con.execute("INSERT INTO scans VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(started_ms) DO UPDATE SET"
+                    " finished_ms = excluded.finished_ms, fixtures = excluded.fixtures, prices = excluded.prices,"
+                    " rated = excluded.rated, published = excluded.published, held = excluded.held,"
+                    " notes = excluded.notes, error = excluded.error",
                     (snap.get("startedMs"), snap.get("finishedMs"), snap.get("fixtures"), snap.get("prices"),
                      snap.get("rated"), len(snap.get("published") or []), len(snap.get("held") or []), notes, error))
 

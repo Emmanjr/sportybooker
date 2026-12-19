@@ -99,16 +99,21 @@ def db_path() -> Path:
 
 @contextmanager
 def _db(path: Path | None = None) -> Iterator[sqlite3.Connection]:
-    path = path or db_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path, timeout=10)
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys = ON")
-    con.executescript(_SCHEMA)
+    from . import db
+
+    con = db.connect(path or db_path())
+    ok = False
     try:
+        db.ensure_schema(con, _SCHEMA)
         yield con
         con.commit()
+        ok = True
     finally:
+        if not ok and db.hosted():
+            try:
+                con.rollback()
+            except Exception:  # noqa: BLE001 - a dead connection: drop it so the next call reconnects
+                db.reset_connection()
         con.close()
 
 
@@ -165,9 +170,9 @@ def log_predictions(cands: list, path: Path | None = None, now_ms: int | None = 
     with _db(path) as con:
         before = con.total_changes
         con.executemany(
-            "INSERT OR IGNORE INTO predictions (event_id, market_id, outcome_id, specifier, logged_ms, start_ms,"
+            "INSERT INTO predictions (event_id, market_id, outcome_id, specifier, logged_ms, start_ms,"
             " sport_id, league, fixture, home_id, away_id, market, pick, odds, book_prob, model_prob, win_prob,"
-            " edge, anomaly) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+            " edge, anomaly) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING", rows)
         return con.total_changes - before
 
 
@@ -182,7 +187,7 @@ def record_feed(rows: list[dict], path: Path | None = None, now_ms: int | None =
         return 0
     with _db(path) as con:
         before = con.total_changes
-        con.executemany("INSERT OR IGNORE INTO feed VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", vals)
+        con.executemany("INSERT INTO feed VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING", vals)
         return con.total_changes - before
 
 
@@ -207,7 +212,9 @@ def record_research(event_id: str, market_id: str, outcome_id: str, specifier: s
     """Remember what AI research said about a pick, so the risk flag can be graded once it settles."""
     with _db(path) as con:
         con.execute(
-            "INSERT OR REPLACE INTO research VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO research VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_id, market_id, outcome_id, specifier)"
+            " DO UPDATE SET at_ms = excluded.at_ms, found_news = excluded.found_news, flagged = excluded.flagged,"
+            " flag_prob = excluded.flag_prob",
             (str(event_id), str(market_id), str(outcome_id), specifier or "", now_ms or int(time.time() * 1000),
              int(bool(found_news)), None if flag is None else int(bool(flag.get("flagged"))),
              None if flag is None else flag.get("probability")))
@@ -252,15 +259,15 @@ def summary(path: Path | None = None) -> dict:
     with _db(path) as con:
         s = con.execute(
             "SELECT COUNT(*) n,"
-            " SUM(status IN ('won','lost')) settled,"
-            " SUM(status = 'won') won,"
+            " SUM(CASE WHEN status IN ('won','lost') THEN 1 ELSE 0 END) settled,"
+            " SUM(CASE WHEN status = 'won' THEN 1 ELSE 0 END) won,"
             " SUM(CASE WHEN status IN ('won','lost') AND stake IS NOT NULL THEN stake END) staked,"
             " SUM(CASE WHEN status IN ('won','lost') AND stake IS NOT NULL THEN stake * payout_factor END) returned,"
             " AVG(CASE WHEN status IN ('won','lost') THEN model_prob END) avg_model_prob"
             " FROM slips").fetchone()
         l = con.execute(
-            "SELECT SUM(result IN ('won','lost','half-won','half-lost')) settled,"
-            " SUM(result IN ('won','half-won')) won,"
+            "SELECT SUM(CASE WHEN result IN ('won','lost','half-won','half-lost') THEN 1 ELSE 0 END) settled,"
+            " SUM(CASE WHEN result IN ('won','half-won') THEN 1 ELSE 0 END) won,"
             " AVG(CASE WHEN result IN ('won','lost') THEN model_prob END) avg_model_prob"
             " FROM legs").fetchone()
     staked, returned = s["staked"] or 0.0, s["returned"] or 0.0

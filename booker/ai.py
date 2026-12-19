@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from . import store
 
 KEYS = ("TAVILY_API_KEY", "GROQ_API_KEY", "HUGGINGFACE_API_KEY", "TYPESAFE_API_KEY")
 
@@ -207,7 +208,7 @@ def _quota_file() -> Path:
 
 def _quota_used() -> int:
     try:
-        q = json.loads(_quota_file().read_text())
+        q = json.loads(store.read_text(_quota_file()))
         return int(q.get("count", 0)) if q.get("day") == date.today().isoformat() else 0
     except (OSError, ValueError):
         return 0
@@ -218,26 +219,24 @@ def _consume_quota() -> bool:
     if used >= DAILY_LIMIT:
         return False
     try:
-        _quota_file().write_text(json.dumps({"day": date.today().isoformat(), "count": used + 1}))
-    except OSError:
+        store.write_text(_quota_file(), json.dumps({"day": date.today().isoformat(), "count": used + 1}))
+    except Exception:  # noqa: BLE001
         pass
     return True
 
 
 def _cache_get(name: str) -> dict | None:
-    f = _cache_dir() / f"{name}.json"
+    text = store.read_fresh(_cache_dir() / f"{name}.json", CACHE_TTL_S)
     try:
-        if time.time() - f.stat().st_mtime < CACHE_TTL_S:
-            return json.loads(f.read_text())
-    except (OSError, ValueError):
-        pass
-    return None
+        return json.loads(text) if text is not None else None
+    except ValueError:
+        return None
 
 
 def _cache_put(name: str, value: dict) -> None:
     try:
-        (_cache_dir() / f"{name}.json").write_text(json.dumps(value))
-    except OSError:
+        store.write_text(_cache_dir() / f"{name}.json", json.dumps(value))
+    except Exception:  # noqa: BLE001
         pass
 
 

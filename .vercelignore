@@ -1,0 +1,13 @@
+# Only the Python app and its built page are deployed.
+.booker
+.booker_cache
+.env
+.env.*
+.venv
+.vscode
+.git
+frontend
+docs
+tests
+**/__pycache__
+*.pyc

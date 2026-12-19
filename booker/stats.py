@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import requests
+from . import store
 
 BASE = "https://stats.fn.sportradar.com/common/en/Etc:UTC/gismo"
 
@@ -145,9 +146,10 @@ class StatsClient:
 
     def _get(self, path: str) -> Any:
         cp = self._cache_path(path)
-        if cp and cp.exists() and time.time() - cp.stat().st_mtime < self.ttl:
+        cached = store.read_fresh(cp, self.ttl) if cp else None
+        if cached is not None:
             try:
-                return json.loads(cp.read_text(encoding="utf-8"))
+                return json.loads(cached)
             except ValueError:
                 pass
         try:
@@ -162,8 +164,8 @@ class StatsClient:
         data = docs[0].get("data")
         if cp:
             try:
-                cp.write_text(json.dumps(data), encoding="utf-8")
-            except OSError:
+                store.write_text(cp, json.dumps(data))
+            except Exception:  # noqa: BLE001 - a cache write must never fail a fetch
                 pass
         return data
 

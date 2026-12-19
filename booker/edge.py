@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Callable, Iterable
 
 from .selector import Candidate
 from .stats import MatchResult, StatsClient, TeamStats, sr_numeric_id
+from . import store
 
 if TYPE_CHECKING:
     from .motivated.motivation import TeamMotivation
@@ -76,10 +77,8 @@ def load_calibration(cache_dir: Path | None, group: str) -> tuple[float, float] 
     if cache_dir is None:
         return None
     path = cache_dir / CALIBRATION_FILE
-    if not path.exists():
-        return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(store.read_text(path))
         entry = data.get(group)
         return (float(entry["a"]), float(entry["b"])) if entry else None
     except (ValueError, KeyError, TypeError, OSError):
@@ -91,10 +90,10 @@ CALIBRATION_STALE_DAYS = 30  # the backtest looks back 30 days, so after that th
 
 def calibration_staleness(cache_dir: Path | None, group: str, now: datetime | None = None) -> str | None:
     """A reminder to re-fit when the saved calibration is older than CALIBRATION_STALE_DAYS, else None."""
-    if cache_dir is None or not (cache_dir / CALIBRATION_FILE).exists():
+    if cache_dir is None:
         return None
     try:
-        entry = json.loads((cache_dir / CALIBRATION_FILE).read_text(encoding="utf-8")).get(group) or {}
+        entry = json.loads(store.read_text(cache_dir / CALIBRATION_FILE)).get(group) or {}
         fitted = datetime.fromisoformat(entry["fitted"])
     except (ValueError, KeyError, TypeError, OSError):
         return None

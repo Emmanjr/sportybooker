@@ -7,8 +7,10 @@ import {
   EmptyState, Icon, ICONS, ModelBook, StatCard, kickoff, pct0, signedPct, splitFixture,
 } from '../components/bk'
 import { SlipCard, type Booked } from '../components/BookingSlip'
+import { StakeField } from '../components/StakeField'
 import { EASE_OUT, NumberRoll, SPRING_SNAPPY, TeamShield, useBookerReducedMotion } from '../components/motion'
 import { ResearchToggle } from '../components/Research'
+import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
 import { useStoredForm } from '../lib/forms'
 import { fmtOdds, fmtTotal } from '../lib/format'
@@ -60,6 +62,8 @@ function CheckView({ d }: { d: CheckResult }) {
   const [bookingBusy, setBookingBusy] = useState(false)
   const [trackBusy, setTrackBusy] = useState(false)
   const [booked, setBooked] = useState<Booked | null>(null)
+  const [stake, setStake] = useState('')
+  const { refresh } = useAccount()
 
   const picks = d.legs.map((l, i) => (chosen[i] >= 0 ? l.alternatives[chosen[i]] : l.pick))
   const prod = (f: (p: Pick) => number) => picks.reduce((a, p) => a * f(p), 1)
@@ -89,9 +93,10 @@ function CheckView({ d }: { d: CheckResult }) {
     try {
       const b = await api<Booking>('/api/book', {
         region: d.region, selections: picks, totalOdds: total, modelWinProb: win,
-        bookWinProb: book, kind: 'ticket',
+        bookWinProb: book, kind: 'ticket', stake: Number(stake) > 0 ? Number(stake) : undefined,
       })
-      setBooked({ booking: b, legs: picks, stake: 1000, totalOdds: total, win, book, createdMs: Date.now(), mode: 'acca' })
+      setBooked({ booking: b, legs: picks, stake: Number(stake) || 0, totalOdds: total, win, book, createdMs: Date.now(), mode: 'acca' })
+      void refresh()
       toast(`Booking code ready: ${b.shareCode}`, 'ok')
     } catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) } finally { setBookingBusy(false) }
   }
@@ -153,7 +158,7 @@ function CheckView({ d }: { d: CheckResult }) {
                         {home} v {away}
                       </Link>
                       <span className={`badge ${vCls}`}>{vLabel}</span>
-                      {d.weakest === i && <span className="badge b-neg">Weakest leg</span>}
+                      {d.weakest === i && <span className="badge b-wrn">Weakest leg</span>}
                     </div>
                     <div style={{ marginTop: 4, fontSize: 13.5 }}>
                       <span style={ch >= 0 ? { textDecoration: 'line-through', opacity: 0.55 } : { fontWeight: 600 }}>
@@ -237,6 +242,7 @@ function CheckView({ d }: { d: CheckResult }) {
               {trackBusy ? 'Saving…' : 'Track original'}
             </button>
           )}
+          {!started && <StakeField value={stake} onChange={setStake} />}
           {!started && (
             <button type="button" className="btn pri" disabled={bookingBusy} onClick={rebook}>
               {bookingBusy ? 'Booking…' : swapped ? 'Book improved ticket' : 'Re-book as is'}

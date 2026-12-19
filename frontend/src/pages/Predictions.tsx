@@ -430,7 +430,7 @@ export default function Predictions() {
           icon={ICONS.target}
           v={rec?.hitRate == null ? '–' : <><NumberRoll value={rec.hitRate} format={pct0} ms={480} /> <small>vs {pct0(rec.expected)} expected</small></>}
           spark={rec?.hitRate != null ? <MiniRatio a={rec.hitRate} b={rec.expected ?? undefined} /> : undefined}
-          s={rec?.settled ? `${rec.won} won · ${rec.lost} lost · all settled picks` : 'No settled predictions yet'}
+          s={rec?.settled ? `${rec.won} won · ${rec.lost} lost in the last 30 days` : 'No predictions settled in the last 30 days'}
         />
         <StatCard
           k="Profit · last 30 days"
@@ -459,10 +459,13 @@ export default function Predictions() {
         </select>
         <span className="grow" />
         <Seg label="Rank by" value={rank} onChange={setRank} options={[['edge', 'Edge'], ['conf', 'Confidence']]} />
-        <Seg<'cards' | 'table'> label="Layout" value={view} onChange={changeView} options={[
-          ['cards', <span key="c" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Icon d={ICONS.grid} size={13} />Cards</span>],
-          ['table', <span key="t" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Icon d={ICONS.list} size={13} />Table</span>],
-        ]} />
+        {/* Phones always get cards, so the switch would only mislead there. */}
+        <span className="layout-toggle">
+          <Seg<'cards' | 'table'> label="Layout" value={view} onChange={changeView} options={[
+            ['cards', <span key="c" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Icon d={ICONS.grid} size={13} />Cards</span>],
+            ['table', <span key="t" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Icon d={ICONS.list} size={13} />Table</span>],
+          ]} />
+        </span>
       </section>
 
       {!feed && !err ? (

@@ -78,4 +78,15 @@ export async function download(path: string, filename: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+// SportyBet failures reach us as "GET https://… -> bizCode 19000: The code is invalid." Show people the
+// bookmaker's own sentence, never the internal URL.
+export function errorText(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e)
+  const biz = raw.match(/-> bizCode (\d+): (.*)$/)
+  if (biz) {
+    if (biz[1] === '19000') return 'SportyBet doesn’t recognise that code. Check the letters and the region, then try again.'
+    return biz[2] ? `SportyBet said: ${biz[2].trim()}` : 'SportyBet turned the request down. Try again in a minute.'
+  }
+  if (/^(GET|POST|PUT|DELETE) https?:\/\//.test(raw)) return 'SportyBet didn’t answer properly. Try again in a minute.'
+  return raw
+}

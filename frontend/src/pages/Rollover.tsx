@@ -1,12 +1,13 @@
 // Rollover challenge (docs/design/Rollover): a small daily accumulator built from the highest-probability
 // value legs, with an honest day-by-day survival ladder and direct booking.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
   EmptyState, FormSquares, Icon, ICONS, ModelBook, Seg, StatCard, kickoff, pct0, signedPct, splitFixture,
 } from '../components/bk'
 import { SlipCard, type Booked } from '../components/BookingSlip'
+import { StakeField } from '../components/StakeField'
 import { EASE_OUT, NumberRoll, TeamShield, useBookerReducedMotion } from '../components/motion'
 import { PostToX } from '../components/PostToX'
 import { ResearchToggle } from '../components/Research'
@@ -21,16 +22,39 @@ import type { Booking, Slip, Ticket } from '../lib/types'
 import { useJob } from '../lib/useJob'
 
 const DEFAULTS = {
-  odds: '3', legs: '1-3', stake: '5000', days: '7', day: 'today', time: '', region: 'ng', sport: 'football', league: '',
+  odds: '3', legs: '1-3', stake: '', days: '7', day: 'today', time: '', region: 'ng', sport: 'football', league: '',
   min_edge: '0.02', min_prob: '0.55', min_book_prob: '0.50', tolerance: '0.07', min_odds: '1.25', max_odds: '2.10',
   tier: '', markets: '', prefer_early: false, no_calibration: false,
 }
 
-function RolloverResult({ slip, onChange }: { slip: Slip; onChange: (s: Slip) => void }) {
+// A rollover's last rung is usually well under 1%: never round that to "0%", and say it as odds people
+// can picture instead of leading with the jackpot.
+function survivalPct(p: number): string {
+  if (p <= 0) return '0%'
+  if (p < 0.001) return '<0.1%'
+  return `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%`
+}
+function oneIn(p: number): string {
+  if (p <= 0) return 'Every rung has to land'
+  const n = Math.round(1 / p)
+  return n <= 1 ? 'Every rung has to land' : `About 1 run in ${n.toLocaleString()} gets this far`
+}
+
+function RolloverResult({ slip, onChange, days }: { slip: Slip; onChange: (s: Slip) => void; days: number }) {
+  // Always draw the ladder from the current legs (it must follow a removed leg), with or without a stake:
+  // the survival chances are the point, the naira figures only appear when a starting stake is set.
+  const ladder = useMemo(() => {
+    const n = slip.ladder?.length || days
+    const odds = slip.totalOdds ?? 0, p = slip.modelWinProb ?? 0
+    if (!(odds > 1) || !(p > 0) || !(n > 0)) return []
+    return Array.from({ length: Math.min(n, 60) }, (_, i) => ({
+      day: i + 1, mult: odds ** (i + 1), bankroll: slip.stake ? slip.stake * odds ** (i + 1) : null, survive: p ** (i + 1),
+    }))
+  }, [slip.ladder, slip.totalOdds, slip.modelWinProb, slip.stake, days])
   const reduced = useBookerReducedMotion()
   const toast = useToast()
   const { refresh } = useAccount()
-  const [stake, setStake] = useState(slip.stake != null ? String(slip.stake) : '5000')
+  const [stake, setStake] = useState(slip.stake != null ? String(slip.stake) : '')
   const [booked, setBooked] = useState<Booked | null>(null)
   const [busy, setBusy] = useState(false)
   const [tracked, setTracked] = useState(false)
@@ -46,7 +70,7 @@ function RolloverResult({ slip, onChange }: { slip: Slip; onChange: (s: Slip) =>
     try {
       const b = await api<Booking>('/api/book', bookBody(slip, { kind: 'rollover', stake: stakeVal || undefined }))
       setBooked({
-        booking: b, legs: slip.selections, stake: stakeVal || 1000,
+        booking: b, legs: slip.selections, stake: stakeVal,
         totalOdds: slip.totalOdds ?? 1, win: slip.modelWinProb, book: slip.bookWinProb,
         createdMs: Date.now(), mode: 'acca',
       })
@@ -79,7 +103,7 @@ function RolloverResult({ slip, onChange }: { slip: Slip; onChange: (s: Slip) =>
       {(slip.warnings ?? []).map((w, i) => <div key={i} className="note-box wrn">{w}</div>)}
       {(slip.notes ?? []).map((n, i) => <div key={i} className="note-box">{n}</div>)}
 
-      <section className="grid-stats stagger">
+      <section className="grid-stats four stagger">
         <StatCard
           k="Daily odds"
           icon={ICONS.rollover}
@@ -99,13 +123,13 @@ function RolloverResult({ slip, onChange }: { slip: Slip; onChange: (s: Slip) =>
           v={<NumberRoll value={slip.expectedReturn} format={(n) => signedPct(n)} ms={420} />}
           s={`Avg edge ${signedPct(slip.avgEdge)}`}
         />
-        {slip.ladder && slip.ladder.length > 0 && (
+        {ladder.length > 0 && (
           <StatCard
-            k={`Day ${slip.ladder[slip.ladder.length - 1].day} survival`}
+            k={`Day ${ladder[ladder.length - 1].day} survival`}
             icon={ICONS.shield}
             tone="wrn"
-            v={pct0(slip.ladder[slip.ladder.length - 1].survive)}
-            s={`If every rung lands: ${naira(slip.ladder[slip.ladder.length - 1].bankroll)}`}
+            v={survivalPct(ladder[ladder.length - 1].survive)}
+            s={oneIn(ladder[ladder.length - 1].survive)}
           />
         )}
       </section>
@@ -160,19 +184,19 @@ function RolloverResult({ slip, onChange }: { slip: Slip; onChange: (s: Slip) =>
         })}
       </div>
 
-      {slip.ladder && slip.ladder.length > 0 && (
+      {ladder.length > 0 && (
         <section className="card roll-ladder">
           <div className="sec-h">
             <h2>Survival ladder</h2>
             <span className="t3" style={{ fontSize: 12.5 }}>Each rung reinvests the prior return — one miss ends the run</span>
           </div>
           <div className="ladder-list">
-            {slip.ladder.map((r, idx) => {
+            {ladder.map((r, idx) => {
               const barColor = r.survive >= 0.35 ? 'var(--br)' : r.survive >= 0.12 ? 'var(--wrn)' : 'var(--neg)'
               return (
                 <div key={r.day} className="ladder-row">
                   <span className="eyebrow">Day {r.day}</span>
-                  <b className="tnum">{naira(r.bankroll)}</b>
+                  <b className="tnum">{r.bankroll != null ? naira(r.bankroll) : `${r.mult.toFixed(r.mult < 10 ? 1 : 0)}× stake`}</b>
                   <div className="ladder-bar">
                     <motion.span
                       style={{ width: `${Math.max(2, r.survive * 100)}%`, background: barColor, transformOrigin: 'left' }}
@@ -195,10 +219,7 @@ function RolloverResult({ slip, onChange }: { slip: Slip; onChange: (s: Slip) =>
         </div>
       ) : (
         <section className="card" style={{ padding: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-          <label className="inp-pre" style={{ width: 170 }}>
-            <span>₦</span>
-            <input className="inp tnum" type="number" min={0} step="any" placeholder="Stake" value={stake} onChange={(e) => setStake(e.target.value)} aria-label="Stake" />
-          </label>
+          <StakeField value={stake} onChange={setStake} />
           <button type="button" className="btn pri" disabled={busy} onClick={bookSlip}>
             {busy ? 'Booking…' : 'Get SportyBet code'}
           </button>
@@ -260,7 +281,7 @@ export default function Rollover() {
           </label>
           <label className="fld">
             <span className="lab">Starting stake</span>
-            <span className="inp-pre"><span>₦</span><input className="inp tnum" type="number" min="1" placeholder="5000" value={String(v.stake ?? '')} onChange={(e) => form.set('stake', e.target.value)} /></span>
+            <span className="inp-pre"><span>₦</span><input className="inp tnum" type="number" min="1" placeholder="Optional" value={String(v.stake ?? '')} onChange={(e) => form.set('stake', e.target.value)} /></span>
           </label>
           <label className="fld">
             <span className="lab">Ladder days</span>
@@ -340,7 +361,7 @@ export default function Rollover() {
         ) : job.state.status === 'error' ? (
           <div className="note-box neg">{job.state.error}</div>
         ) : (
-          <RolloverResult slip={job.state.data} onChange={job.set} />
+          <RolloverResult slip={job.state.data} onChange={job.set} days={Math.max(1, Math.min(60, Number(form.values.days) || 7))} />
         )}
       </div>
     </div>

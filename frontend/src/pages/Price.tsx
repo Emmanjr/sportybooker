@@ -90,7 +90,7 @@ export default function Price({ eventId, marketId, outcomeId, specifier }: { eve
             <h2 style={{ margin: 0 }}>Compare bookmakers</h2>
             <p className="t3" style={{ fontSize: 13, margin: '4px 0 10px' }}>Same selection, same moment. Booking codes are only available for SportyBet.</p>
           </div>
-          <table className="tbl">
+          <div className="tbl-wrap"><table className="tbl">
             <thead><tr><th>Bookmaker</th><th className="r">Odds</th><th className="r">Implied <Q>The chance the odds imply: 1 ÷ odds (before removing the bookmaker’s margin).</Q></th><th className="r">Edge</th><th className="r">Action</th></tr></thead>
             <tbody>
               {now != null && (
@@ -106,7 +106,7 @@ export default function Price({ eventId, marketId, outcomeId, specifier }: { eve
                   <td className="r">{(b.edge ?? -1) > 0 ? <span className="t3">Their site</span> : <span className="t3">No value</span>}</td></tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           {d.compare.note && <p className="t3" style={{ fontSize: 12.5, padding: '10px 18px 14px', margin: 0 }}>{d.compare.note}</p>}
         </section>
 

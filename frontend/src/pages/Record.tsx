@@ -2,9 +2,12 @@
 // graded alongside, plus your own tickets and their performance.
 import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
+import { motion } from 'motion/react'
 import { EmptyState, ICONS, Icon, PageHead, Q, Seg, StatCard, pct0, signedPct, units } from '../components/bk'
+import { EASE_OUT, SPRING_SNAPPY, useBookerReducedMotion } from '../components/motion'
 import { OutcomeWhy } from '../components/Research'
 import { api, errorText } from '../lib/api'
+import { fmtOdds } from '../lib/format'
 import { useStatus } from '../lib/status'
 import Closing from './Closing'
 import History from './History'
@@ -43,6 +46,7 @@ function useWidth<T extends HTMLElement>() {
 
 function ProfitLine({ series, worst }: { series: Report['series']; worst: Report['worst'] }) {
   const [ref, width] = useWidth<HTMLDivElement>()
+  const reduced = useBookerReducedMotion()
   const W = Math.max(300, width), H = 220, L = 44, R = 12, T = 12, B = 26
   if (series.length < 2) return <div ref={ref} className="t3" style={{ padding: '24px 0', fontSize: 13 }}>The profit line appears once two published predictions have settled.</div>
   const pts = [{ ms: series[0].ms, units: 0 }, ...series]
@@ -62,9 +66,28 @@ function ProfitLine({ series, worst }: { series: Report['series']; worst: Report
           <g key={k}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--bd)" strokeDasharray={t === 0 ? undefined : '3 3'} />
             <text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--tx3)">{units(t)}</text></g>
         ))}
-        <path d={area} fill={col} opacity={0.08} />
-        <path d={path} fill="none" stroke={col} strokeWidth={2} strokeLinejoin="round" />
-        <circle cx={x(pts.length - 1)} cy={y(last)} r={4} fill={col} stroke="var(--sf)" strokeWidth={2} />
+        <motion.path d={area} fill={col} initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 0.08 }} transition={{ duration: 0.6 }} />
+        <motion.path
+          d={path}
+          fill="none"
+          stroke={col}
+          strokeWidth={2}
+          strokeLinejoin="round"
+          initial={reduced ? false : { pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 0.8, ease: EASE_OUT }}
+        />
+        <motion.circle
+          cx={x(pts.length - 1)}
+          cy={y(last)}
+          r={4}
+          fill={col}
+          stroke="var(--sf)"
+          strokeWidth={2}
+          initial={reduced ? false : { scale: 0 }}
+          animate={{ scale: 1 }}
+          transition={{ delay: 0.65, ...SPRING_SNAPPY }}
+        />
         <text x={L} y={H - 6} fontSize="11" fill="var(--tx3)">{day(pts[0].ms)}</text>
         <text x={W - R} y={H - 6} fontSize="11" fill="var(--tx3)" textAnchor="end">{day(pts[pts.length - 1].ms)}</text>
       </svg>
@@ -74,6 +97,7 @@ function ProfitLine({ series, worst }: { series: Report['series']; worst: Report
 }
 
 function Calib({ rows }: { rows: Report['calibration'] }) {
+  const reduced = useBookerReducedMotion()
   const S = 240, P = 30
   const xy = (v: number) => P + v * (S - 2 * P)
   if (!rows.length) return <p className="t3" style={{ fontSize: 13 }}>Appears once predictions settle.</p>
@@ -81,10 +105,19 @@ function Calib({ rows }: { rows: Report['calibration'] }) {
     <svg viewBox={`0 0 ${S} ${S}`} width="100%" style={{ maxWidth: 300, display: 'block' }} role="img" aria-label="Calibration: predicted vs actual">
       <rect x={P} y={P} width={S - 2 * P} height={S - 2 * P} fill="none" stroke="var(--bd)" />
       <line x1={xy(0)} y1={S - xy(0)} x2={xy(1)} y2={S - xy(1)} stroke="var(--tx3)" strokeDasharray="4 4" />
-      {rows.map((r) => (
-        <circle key={r.lo} cx={xy(r.predicted)} cy={S - xy(r.actual)} r={Math.max(4, Math.min(12, Math.sqrt(r.n) * 1.2))} fill="var(--mdl)" opacity={0.75}>
+      {rows.map((r, idx) => (
+        <motion.circle
+          key={r.lo}
+          cx={xy(r.predicted)}
+          cy={S - xy(r.actual)}
+          r={Math.max(4, Math.min(12, Math.sqrt(r.n) * 1.2))}
+          fill="var(--mdl)"
+          initial={reduced ? false : { scale: 0, opacity: 0 }}
+          animate={{ scale: 1, opacity: 0.78 }}
+          transition={{ delay: idx * 0.05, ...SPRING_SNAPPY }}
+        >
           <title>{`Said ${pct0(r.predicted)}, happened ${pct0(r.actual)} (${r.n} picks)`}</title>
-        </circle>
+        </motion.circle>
       ))}
       <text x={S / 2} y={S - 6} textAnchor="middle" fontSize="11" fill="var(--tx3)">Model said</text>
       <text x={10} y={S / 2} textAnchor="middle" fontSize="11" fill="var(--tx3)" transform={`rotate(-90 10 ${S / 2})`}>Happened</text>
@@ -93,15 +126,22 @@ function Calib({ rows }: { rows: Report['calibration'] }) {
 }
 
 function Bars({ rows }: { rows: Bucket[] }) {
+  const reduced = useBookerReducedMotion()
   if (!rows.length) return <p className="t3" style={{ fontSize: 13, padding: '12px 0' }}>Nothing settled yet.</p>
   return (
     <div>
-      {rows.map((b) => (
+      {rows.map((b, idx) => (
         <div className="hbar" key={b.k}>
           <span className="t2" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.k}</span>
           <div className="bars">
-            <div className="trk"><span className="fa" style={{ width: `${b.actual * 100}%` }} /></div>
-            <div className="trk"><span className="fe" style={{ width: `${b.expected * 100}%` }} /></div>
+            <div className="trk">
+              <motion.span className="fa" style={{ width: `${b.actual * 100}%`, transformOrigin: 'left' }}
+                initial={reduced ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.48, delay: idx * 0.03, ease: EASE_OUT }} />
+            </div>
+            <div className="trk">
+              <motion.span className="fe" style={{ width: `${b.expected * 100}%`, transformOrigin: 'left' }}
+                initial={reduced ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.44, delay: idx * 0.03 + 0.04, ease: EASE_OUT }} />
+            </div>
           </div>
           <span className="tnum" style={{ textAlign: 'right' }}><b>{pct0(b.actual)}</b> <span className="t3">vs {pct0(b.expected)} · {b.n}</span></span>
         </div>
@@ -210,7 +250,7 @@ function Published() {
                           <td className="t3">{day(r.startMs)}</td>
                           <td className="wrap"><b>{r.fixture}</b><br /><span className="t3" style={{ fontSize: 12 }}>{r.league}</span></td>
                           <td className="wrap">{r.pick}<br /><span className="t3" style={{ fontSize: 12 }}>{r.status === 'held' ? r.reason : r.market}</span></td>
-                          <td className="r mono">{r.odds?.toFixed(2)}</td>
+                          <td className="r mono">{fmtOdds(r.odds)}</td>
                           <td className="r tnum">{pct0(r.winProb)}</td>
                           <td className="r tnum">{r.score ?? '–'}</td>
                           <td><span className={`badge ${cls}`}>{label}</span></td>

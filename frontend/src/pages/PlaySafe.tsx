@@ -4,6 +4,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHead, Seg } from '../components/bk'
+import { EmptySceneSVG } from '../components/motion'
 import { naira, useAccount, type Limits } from '../lib/account'
 import { api, errorText } from '../lib/api'
 import { useToast } from '../lib/toast'
@@ -113,7 +114,15 @@ export default function PlaySafe() {
       </section>
       <p className="t3" style={{ fontSize: 12.5, margin: '-6px 0 0' }}>Stakes and losses come from bets you mark as placed in <Link to="/mybets">My bets</Link>. booker can’t see your SportyBet account.</p>
 
-      {onBreak && <div className="note-box"><b>You’re on a break</b> until {new Date(usage!.breakUntil!).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Accumulators, rollover and booking codes are off; predictions and results stay readable. A break can be extended, not shortened.</div>}
+      {onBreak && (
+        <div className="card break-banner spotlight-card">
+          <EmptySceneSVG kind="breathe" />
+          <div>
+            <b>You’re on a break</b> until {new Date(usage!.breakUntil!).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.
+            <p className="t2" style={{ fontSize: 13.5, margin: '4px 0 0' }}>Accumulators, rollover and booking codes are off; predictions and results stay readable. A break can be extended, not shortened.</p>
+          </div>
+        </div>
+      )}
 
       <div className="safe-cols">
         <form className="card safe-card" onSubmit={save}>
@@ -140,8 +149,8 @@ export default function PlaySafe() {
           <div className="card" style={{ padding: 14, background: 'var(--sf2)' }}>
             <span className="eyebrow">Preview</span>
             <b style={{ display: 'block', margin: '6px 0 4px' }}>You’ve been on booker for {settings?.realityMinutes || 60} min</b>
-            <span className="t2" style={{ fontSize: 13 }}>Staked today {naira(usage?.stakedToday)} · {usage?.codesToday ?? 0} booking code{usage?.codesToday === 1 ? '' : 's'} · net this week {naira(usage?.netWeek)}</span>
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}><span className="btn sm">Keep going</span><span className="btn sm inv">Take a break</span></div>
+            <span className="t2" style={{ fontSize: 13 }}>Staked today {naira(usage?.stakedToday)} · {usage?.codesToday ?? 0} booking code{usage?.codesToday === 1 ? '' : 's'} · net this week {usage ? `${usage.netWeek >= 0 ? '+' : '−'}${naira(Math.abs(usage.netWeek))}` : '–'}</span>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10 }} aria-hidden="true"><span className="badge b-neu" style={{ height: 28, padding: '0 10px' }}>Keep going</span><span className="badge" style={{ height: 28, padding: '0 10px', background: 'var(--ink)', color: 'var(--oninv)' }}>Take a break</span></div>
           </div>
           <label className="check-row"><input type="checkbox" checked={!!settings?.hideRisky} onChange={(e) => update({ hideRisky: e.target.checked })} />Hide rollover challenges and 5× + accumulators</label>
         </section>

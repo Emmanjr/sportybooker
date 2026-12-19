@@ -1,7 +1,9 @@
 // "The model is working": the autonomous scan's live checklist, timer, log and a few tips while you wait.
 import { useEffect, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useStatus } from '../lib/status'
 import { Icon, ICONS } from './bk'
+import { EASE_OUT, PitchRadarSVG, SmoothCollapse, useBookerReducedMotion } from './motion'
 
 const TIPS = [
   ['Model before bookmaker', 'Every pick shows the model’s chance first, then what the bookmaker’s odds imply. The gap between them is the edge.'],
@@ -22,6 +24,7 @@ export function ScanPanel({ compact = false }: { compact?: boolean }) {
     const b = window.setInterval(() => setTip((t) => (t + 1) % TIPS.length), 7000)
     return () => { window.clearInterval(a); window.clearInterval(b) }
   }, [])
+  const reduced = useBookerReducedMotion()
   const scan = status?.scan
   if (!scan?.running) return null
   const secs = scan.startedMs ? Math.max(0, Math.round((now - scan.startedMs) / 1000)) : 0
@@ -29,10 +32,19 @@ export function ScanPanel({ compact = false }: { compact?: boolean }) {
   const prog = scan.progress
 
   return (
-    <section className="card scan-card" aria-live="polite" aria-label="Scan in progress">
+    <motion.section
+      className="card scan-card spotlight-card"
+      aria-live="polite"
+      aria-label="Scan in progress"
+      initial={reduced ? false : { opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.28, ease: EASE_OUT }}
+    >
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-          <h2 style={{ fontSize: 20 }}>The model is working</h2>
+          <h2 style={{ fontSize: 20, display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+            <span className="ok-dot scan-pulse" />The model is working
+          </h2>
           <span className="mono t2" style={{ fontSize: 13 }}>{mmss(secs)} <span className="t3">of about 0:{TYPICAL_S}</span></span>
         </div>
         <ol className="scan-steps">
@@ -56,21 +68,35 @@ export function ScanPanel({ compact = false }: { compact?: boolean }) {
           <button className="btn sm" type="button" onClick={() => setDetails((d) => !d)}>{details ? 'Hide details' : 'Show details'}</button>
           <button className="btn sm ghost danger" type="button" onClick={() => cancelScan()}>Cancel scan</button>
         </div>
-        {details && <pre className="scan-log" style={{ marginTop: 12 }}>{scan.log.join('\n') || 'Starting…'}</pre>}
+        <SmoothCollapse open={details}>
+          <pre className="scan-log" style={{ marginTop: 12 }}>{scan.log.join('\n') || 'Starting…'}</pre>
+        </SmoothCollapse>
       </div>
       {!compact && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <span className="eyebrow">While you wait</span>
-          <div className="scan-tip pop" key={tip}>
-            <b>{TIPS[tip][0]}</b>
-            <span className="t2" style={{ fontSize: 13 }}>{TIPS[tip][1]}</span>
+          <div className="scan-radar-wrap">
+            <PitchRadarSVG active size={200} />
           </div>
+          <span className="eyebrow">While you wait</span>
+          <AnimatePresence mode="wait">
+            <motion.div
+              className="scan-tip"
+              key={tip}
+              initial={reduced ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: EASE_OUT }}
+            >
+              <b>{TIPS[tip][0]}</b>
+              <span className="t2" style={{ fontSize: 13 }}>{TIPS[tip][1]}</span>
+            </motion.div>
+          </AnimatePresence>
           <span className="t3" style={{ fontSize: 12 }}>
             {status?.scan.intervalMin ? `Scans also run every ${status.scan.intervalMin} minutes on their own. ` : ''}
             The previous predictions stay up until this one finishes.
           </span>
         </div>
       )}
-    </section>
+    </motion.section>
   )
 }

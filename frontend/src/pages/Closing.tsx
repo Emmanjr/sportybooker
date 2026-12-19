@@ -2,8 +2,10 @@
 // SportyBet price before kick-off; publishing at better prices than that, again and again, is the clearest
 // sign of real skill, even in weeks when results go against booker.
 import { useEffect, useState } from 'react'
+import { motion } from 'motion/react'
 import { EmptyState, ICONS, Seg, StatCard, signedPct, units } from '../components/bk'
 import { LineChart } from '../components/LineChart'
+import { EASE_OUT, useBookerReducedMotion } from '../components/motion'
 import { api, errorText } from '../lib/api'
 import { fmtOdds } from '../lib/format'
 
@@ -21,6 +23,7 @@ export default function Closing() {
   const [d, setD] = useState<Close | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => { let on = true; setD(null); api<Close>(`/api/record/closing?period=${period}`).then((x) => on && setD(x)).catch((e) => on && setErr(errorText(e))); return () => { on = false } }, [period])
+  const reduced = useBookerReducedMotion()
   const max = Math.max(1, ...(d?.histogram ?? [1]))
   const p = (x: number | null | undefined) => (x == null ? '–' : `${Math.round(x * 100)}%`)
   return (
@@ -64,16 +67,25 @@ export default function Closing() {
           <section className="card" style={{ padding: 18 }}>
             <h2 style={{ margin: '0 0 12px' }}>How far each pick beat the close</h2>
             <div className="hist">{(d?.histogram ?? []).map((n, i) => (
-              <div key={i} className="hist-c"><span className="tnum t3">{n || ''}</span><i style={{ height: `${(n / max) * 120}px`, background: i >= 4 ? 'var(--br)' : 'var(--neg)' }} /><span className="t3">{BUCKETS[i]}</span></div>
+              <div key={i} className="hist-c">
+                <span className="tnum t3">{n || ''}</span>
+                <motion.i
+                  style={{ height: `${(n / max) * 120}px`, background: i >= 4 ? 'var(--br)' : 'var(--neg)', transformOrigin: 'bottom' }}
+                  initial={reduced ? false : { scaleY: 0 }}
+                  animate={{ scaleY: 1 }}
+                  transition={{ duration: 0.45, delay: i * 0.04, ease: EASE_OUT }}
+                />
+                <span className="t3">{BUCKETS[i]}</span>
+              </div>
             ))}</div>
           </section>
           <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
             <div style={{ padding: '14px 16px' }}><h2 style={{ margin: 0 }}>By market</h2></div>
-            <table className="tbl"><thead><tr><th>Market</th><th className="r">Picks</th><th className="r">Beat close</th><th className="r">Avg gain</th><th>Read</th></tr></thead>
+            <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Market</th><th className="r">Picks</th><th className="r">Beat close</th><th className="r">Avg gain</th><th>Read</th></tr></thead>
               <tbody>{(d?.byMarket ?? []).map((m) => (
                 <tr key={m.k}><td>{m.k}</td><td className="r tnum">{m.n}</td><td className="r tnum">{p(m.beat)}</td><td className={`r tnum ${m.gain >= 0 ? 'pos' : 'neg'}`}>{signedPct(m.gain, 1)}</td>
                   <td><span className={`badge ${m.read === 'Real edge' ? 'b-pos' : m.read === 'Thin' ? 'b-wrn' : 'b-neu'}`}>{m.read}</span></td></tr>
-              ))}</tbody></table>
+              ))}</tbody></table></div>
           </section>
         </div>
         <section className="card" style={{ padding: 0, overflow: 'hidden' }}>

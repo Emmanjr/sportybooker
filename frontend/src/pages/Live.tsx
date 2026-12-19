@@ -1,12 +1,14 @@
 // Live: published predictions in play (and kicking off soon), plus your own booked or tracked tickets, with
 // scores from SportyBet's live feed. Refreshes every 30 s while open.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import { EmptyState, ICONS, PageHead, kickoff, pct0, signedPct } from '../components/bk'
-import { Flash } from '../components/fx'
+import { celebrate } from '../components/fx'
+import { EASE_OUT, ScoreFlip, useBookerReducedMotion } from '../components/motion'
 import { CopyButton } from '../components/ui'
 import { api, errorText } from '../lib/api'
-import { KIND } from '../lib/format'
+import { KIND, fmtOdds, fmtTotal } from '../lib/format'
 import { useStatus } from '../lib/status'
 
 const REFRESH_MS = 30_000
@@ -37,8 +39,18 @@ function status(l: LiveState): [string, string] {
   return ['Not started', 'b-neu']
 }
 
+function matchPct(l: LiveState): number | null {
+  if (l.phase === 'ended' || l.phase === 'settled') return 100
+  if (l.phase !== 'live') return null
+  const m = (l.minute ?? '').toUpperCase()
+  if (m.includes('HT')) return 50
+  const num = parseInt(m, 10)
+  if (Number.isNaN(num)) return 12
+  return Math.max(4, Math.min(100, (num / 90) * 100))
+}
+
 function Clock({ l, startMs }: { l: LiveState; startMs: number }) {
-  if (l.phase === 'live') return <span className="badge b-solid-neg"><span className="live-dot" style={{ background: '#fff', width: 6, height: 6 }} />{l.minute || 'LIVE'}</span>
+  if (l.phase === 'live') return <span className="badge b-solid-neg"><span className="live-dot" style={{ background: 'currentColor', width: 6, height: 6 }} />{l.minute || 'LIVE'}</span>
   if (l.phase === 'upcoming') { const k = kickoff(startMs); return <span className="t3 tnum" style={{ fontSize: 12 }}>{k.day} {k.time}</span> }
   if (l.phase === 'settled' || l.phase === 'ended') return <span className="badge b-neu">FT</span>
   return <span className="badge b-inf">{l.phase === 'starting' ? 'Kick-off' : 'Awaiting'}</span>
@@ -48,9 +60,22 @@ export default function Live() {
   const [data, setData] = useState<LiveData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { setLiveCount } = useStatus()
+  const reduced = useBookerReducedMotion()
+  const prevWon = useRef<Set<string> | null>(null)
+
   const load = useCallback(async () => {
     try {
       const d = await api<LiveData>('/api/live')
+      // Celebrate softly when a tracked/published pick transitions to Won while watching Live.
+      const wonNow = new Set<string>()
+      ;(d.predictions ?? []).forEach((p) => { if (status(p.live)[0] === 'Won') wonNow.add(`p:${p.eventId}`) })
+      d.slips.forEach((s) => s.legs.forEach((l, idx) => { if (status(l.live)[0] === 'Won') wonNow.add(`s:${s.id}:${idx}`) }))
+      if (prevWon.current) {
+        for (const k of wonNow) {
+          if (!prevWon.current.has(k)) { celebrate(); break }
+        }
+      }
+      prevWon.current = wonNow
       setData(d); setError(null)
       setLiveCount((d.predictions ?? []).filter((p) => p.live.phase === 'live').length + d.slips.filter((s) => s.legsLive).length)
     } catch (e) { setError(errorText(e)) }
@@ -72,14 +97,25 @@ export default function Live() {
         <button className="btn" type="button" onClick={load}>Refresh now</button>
       </PageHead>
       {error && <div className="note-box neg">{error}</div>}
-      {goal && (
-        <div className="card bk-flash" style={{ padding: '12px 16px', display: 'flex', gap: 12, alignItems: 'center' }} key={goal.eventId + goal.live.score}>
-          <span className="live-dot" />
-          <b>{goal.fixture}</b><span className="tnum" style={{ fontWeight: 700 }}>{goal.live.score}</span>
-          <span className="t3">{goal.live.minute}</span>
-          <span style={{ flex: 1 }} /><span className={`badge ${status(goal.live)[1]}`}>{goal.pick}: {status(goal.live)[0]}</span>
-        </div>
-      )}
+      <AnimatePresence mode="wait">
+        {goal && (
+          <motion.div
+            className="card bk-flash live-banner"
+            key={goal.eventId + goal.live.score}
+            initial={reduced ? false : { opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            transition={{ duration: 0.24, ease: EASE_OUT }}
+          >
+            <span className="live-dot" />
+            <b>{goal.fixture}</b>
+            <ScoreFlip score={goal.live.score ?? ''} className="tnum" style={{ fontWeight: 700 }} />
+            <span className="t3">{goal.live.minute}</span>
+            <span style={{ flex: 1 }} />
+            <span className={`badge ${status(goal.live)[1]}`}>{goal.pick}: {status(goal.live)[0]}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {!data && !error ? <div className="sk" style={{ height: 240, borderRadius: 12 }} /> : data && (
         <div className="rec-cols">
           <section style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
@@ -88,17 +124,23 @@ export default function Live() {
               <div className="held-grid stagger" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
                 {preds.map((p) => {
                   const [label, cls] = status(p.live)
+                  const prog = matchPct(p.live)
                   return (
-                    <Link key={p.eventId} to={`/match/${encodeURIComponent(p.eventId)}`} className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, textDecoration: 'none', color: 'var(--tx)' }}>
+                    <Link key={p.eventId} to={`/match/${encodeURIComponent(p.eventId)}`} className={`card live-card${cls === 'b-pos' && p.live.phase === 'live' ? ' on-track' : ''}`}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
                         <span className="t3" style={{ fontSize: 12 }}>{p.league}</span><Clock l={p.live} startMs={p.startMs} />
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
                         <b style={{ fontSize: 15 }}>{p.fixture}</b>
-                        {p.live.score && <Flash watch={p.live.score}><b className="tnum" style={{ fontSize: 22, fontFamily: 'var(--f-head)' }}>{p.live.score}</b></Flash>}
+                        {p.live.score && <ScoreFlip score={p.live.score} className="tnum" style={{ fontSize: 22, fontFamily: 'var(--f-head)', fontWeight: 700 }} />}
                       </div>
+                      {prog != null && (
+                        <div className="live-prog" aria-label={`Match progress ${Math.round(prog)}%`}>
+                          <span className={p.live.phase === 'live' ? 'running' : ''} style={{ width: `${prog}%` }} />
+                        </div>
+                      )}
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center', padding: '8px 10px', background: 'var(--sf2)', borderRadius: 8 }}>
-                        <span style={{ fontSize: 13 }}><b>{p.pick}</b> <span className="mono t2">@ {p.odds.toFixed(2)}</span> <span className="t3">· {pct0(p.winProb)} · {signedPct(p.edge)}</span></span>
+                        <span style={{ fontSize: 13 }}><b>{p.pick}</b> <span className="mono t2">@ {fmtOdds(p.odds)}</span> <span className="t3">· {pct0(p.winProb)} · {signedPct(p.edge)}</span></span>
                         <span className={`badge ${cls}`}>{label}{p.live.provisional ? '?' : ''}</span>
                       </div>
                     </Link>
@@ -106,7 +148,7 @@ export default function Live() {
                 })}
               </div>
             ) : (
-              <section className="card"><EmptyState title="No predictions in play" icon={ICONS.live}>
+              <section className="card"><EmptyState scene="stadium" title="No predictions in play" icon={ICONS.live}>
                 <p>Published predictions show up here from three hours before kick-off until they finish.</p>
                 <Link className="btn" to="/predictions">See upcoming predictions</Link>
               </EmptyState></section>
@@ -119,7 +161,7 @@ export default function Live() {
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <b>#{s.id} {KIND[s.kind] ?? s.kind}</b>
                   {s.share_code && <CopyButton className="chip" text={s.share_code} />}
-                  <span className="tnum"><b>{s.total_odds ? s.total_odds.toFixed(2) : '–'}</b><span className="t3">×</span></span>
+                  <span className="tnum"><b>{s.total_odds ? fmtTotal(s.total_odds) : '–'}</b></span>
                   <span style={{ flex: 1 }} />
                   <span className="t3" style={{ fontSize: 12 }}>{s.legsWon}/{s.legs.length} through{s.legsLive ? ` · ${s.legsLive} live` : ''}</span>
                 </div>
@@ -128,7 +170,7 @@ export default function Live() {
                   return (
                     <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 10, alignItems: 'center', fontSize: 13, borderTop: '1px solid var(--bd)', paddingTop: 8 }}>
                       <span style={{ minWidth: 0 }}><b>{l.fixture}</b><br /><span className="t3">{l.pick} · {l.market}</span></span>
-                      {l.live.score ? <Flash watch={l.live.score}><b className="tnum">{l.live.score}</b></Flash> : <Clock l={l.live} startMs={l.start_ms} />}
+                      {l.live.score ? <ScoreFlip score={l.live.score} className="tnum" style={{ fontWeight: 700 }} /> : <Clock l={l.live} startMs={l.start_ms} />}
                       <span className={`badge ${cls}`}>{label}</span>
                     </div>
                   )

@@ -2,14 +2,15 @@
 // head-to-head, what's at stake in the table, and the AI news briefing.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ConfBars, EmptyState, FormSquares, Icon, ICONS, Q, initials, kickoff, pct0, signedPct } from '../components/bk'
+import { motion } from 'motion/react'
+import { ConfBars, EmptyState, FormSquares, Q, initials, kickoff, pct0, signedPct } from '../components/bk'
+import { EASE_OUT, MatchPitchBackdrop, ScoreFlip, TeamShield, useBookerReducedMotion } from '../components/motion'
 import { PostToX } from '../components/PostToX'
 import { ResearchPanel } from '../components/Research'
 import { api, errorText } from '../lib/api'
-import { basket, useBasket } from '../lib/basket'
-import { useToast } from '../lib/toast'
+import { fmtOdds } from '../lib/format'
 import type { Pick } from '../lib/types'
-import { singleTicket, type FeedPick } from './Predictions'
+import { AddButton, singleTicket, type FeedPick } from './Predictions'
 
 interface MarketRow extends Pick { marketName: string; verdict: string; reason?: string | null; winProb: number }
 interface TeamInfo { form: string; games: number; scored: number; conceded: number }
@@ -38,12 +39,22 @@ function useCountdown(iso: string | null) {
 }
 
 function RatingBar({ label, v }: { label: string; v: number }) {
+  const reduced = useBookerReducedMotion()
   // 1.00 = league average; the bar runs from 0.5 to 1.5 with average in the middle.
   const w = Math.max(0, Math.min(1, (v - 0.5) / 1.0)) * 100
   return (
     <div className="rbar">
       <span className="t2">{label}</span>
-      <div className="trk"><span className={v >= 1 ? 'fm' : 'fb'} style={{ width: `${w}%` }} /><span className="avg" /></div>
+      <div className="trk">
+        <motion.span
+          className={v >= 1 ? 'fm' : 'fb'}
+          style={{ width: `${w}%`, transformOrigin: 'left' }}
+          initial={reduced ? false : { scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: 0.5, ease: EASE_OUT }}
+        />
+        <span className="avg" />
+      </div>
       <b className="tnum" style={{ textAlign: 'right' }}>{v.toFixed(2)}</b>
     </div>
   )
@@ -53,8 +64,7 @@ export default function Match({ eventId }: { eventId: string }) {
   const [d, setD] = useState<MatchData | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [key, setKey] = useState(0)
-  const toast = useToast()
-  const bsk = useBasket()
+  const reduced = useBookerReducedMotion()
   useEffect(() => {
     let live = true
     setD(null); setErr(null)
@@ -83,23 +93,23 @@ export default function Match({ eventId }: { eventId: string }) {
   const ko = kickoff(d.startTime)
   const pick = d.published
   const pickRow = pick ? d.markets.find((m) => m.verdict === 'Value · published') : null
-  const inBasket = pick ? bsk.some((x) => x.eventId === pick.eventId) : false
   const asPick: Pick = pick ?? (d.markets[0] as Pick)
 
   return (
     <>
       <nav className="crumb" aria-label="Breadcrumb">{crumb}</nav>
-      <section className="card mh">
+      <section className="card mh mh-pitch">
+        <MatchPitchBackdrop />
         <div className="team">
-          <span className="crest">{initials(d.home)}</span><b>{d.home}</b>
+          <TeamShield name={d.home} size={52} /><b>{d.home}</b>
           {d.homeTeam && <FormSquares form={d.homeTeam.form} />}
         </div>
         <div className="mid">
           <span className="eyebrow">{d.league}</span>
           {d.live && d.score ? (
             <>
-              <span className="score tnum">{d.score.replace(':', '–')}</span>
-              <span className="badge b-solid-neg"><span className="live-dot" style={{ background: '#fff' }} />{d.matchStatus || 'Live'}{d.playedSeconds ? ` · ${d.playedSeconds.split(':')[0]}'` : ''}</span>
+              <ScoreFlip score={d.score.replace(':', '–')} className="score tnum" />
+              <span className="badge b-solid-neg"><span className="live-dot" style={{ background: 'currentColor' }} />{d.matchStatus || 'Live'}{d.playedSeconds ? ` · ${d.playedSeconds.split(':')[0]}'` : ''}</span>
             </>
           ) : (
             <>
@@ -107,17 +117,17 @@ export default function Match({ eventId }: { eventId: string }) {
               <span className="t2">{ko.day}{countdown ? ` · ${countdown}` : ''}</span>
             </>
           )}
-          {d.expectedGoals && <span className="t3" style={{ fontSize: 12 }}>Expected goals {d.expectedGoals[0].toFixed(1)} – {d.expectedGoals[1].toFixed(1)}</span>}
+          {d.expectedGoals && <span className="t3" style={{ fontSize: 12 }}>Expected goals <b className="tnum" style={{ color: 'var(--tx2)' }}>{d.expectedGoals[0].toFixed(1)} – {d.expectedGoals[1].toFixed(1)}</b></span>}
         </div>
         <div className="team away">
-          <span className="crest">{initials(d.away)}</span><b>{d.away}</b>
+          <TeamShield name={d.away} size={52} /><b>{d.away}</b>
           {d.awayTeam && <FormSquares form={d.awayTeam.form} />}
         </div>
       </section>
 
       {pick ? (
-        <section className="bpick" aria-label="booker's pick">
-          <div><div className="k">booker’s pick</div><div className="v">{pick.pick} <span className="mono t2" style={{ fontSize: 15 }}>@ {pick.odds.toFixed(2)}</span></div><div className="t3" style={{ fontSize: 12 }}>{pick.market}</div></div>
+        <section className="bpick spotlight-card" aria-label="booker's pick">
+          <div><div className="k">booker’s pick</div><div className="v">{pick.pick} <span className="mono t2" style={{ fontSize: 15 }}>@ {fmtOdds(pick.odds)}</span></div><div className="t3" style={{ fontSize: 12 }}>{pick.market}</div></div>
           <div><div className="k">Model</div><div className="v tnum">{pct0(pick.modelProb)}</div></div>
           <div><div className="k">Bookmaker</div><div className="v tnum t2">{pct0(pick.bookProb)}</div></div>
           <div><div className="k">Blended</div><div className="v tnum">{pct0(pick.winProb)}</div></div>
@@ -125,13 +135,12 @@ export default function Match({ eventId }: { eventId: string }) {
           <div><div className="k">Confidence</div><span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><ConfBars level={pick.confidence} />{pick.confidenceLabel}</span></div>
           <span style={{ flex: 1 }} />
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn sm" type="button" disabled={inBasket} onClick={() => { basket.add(pick); toast('Added to your accumulator picks', 'ok') }}>
-              <Icon d={inBasket ? ICONS.check2 : ICONS.plus} size={15} />{inBasket ? 'In your accumulator' : 'Add to accumulator'}</button>
+            <AddButton p={pick} />
             <PostToX t={singleTicket(pick)} />
           </div>
         </section>
       ) : d.held ? (
-        <div className="note-box wrn"><b>No published pick.</b> The model found value on {d.held.pick} @ {d.held.odds.toFixed(2)}, but held it back: {d.held.reason}</div>
+        <div className="note-box wrn"><b>No published pick.</b> The model found value on {d.held.pick} @ {fmtOdds(d.held.odds)}, but held it back: {d.held.reason}</div>
       ) : (
         <div className="note-box">No published pick for this match: the model doesn’t see clear value in any market{d.live ? ', and it has started' : ''}.</div>
       )}
@@ -145,7 +154,7 @@ export default function Match({ eventId }: { eventId: string }) {
             </div>
             <div className="tbl-wrap">
               <table className="tbl">
-                <thead><tr><th>Market</th><th>Selection</th><th className="r">Model</th><th className="r">Bookmaker</th><th className="r">Odds</th><th className="r">Edge</th><th>Verdict</th></tr></thead>
+                <thead><tr><th>Market</th><th>Selection</th><th className="r">Model</th><th className="r">Bookmaker</th><th className="r">Odds</th><th className="r">Edge</th><th>Verdict</th><th className="r">Slip</th></tr></thead>
                 <tbody>
                   {d.markets.map((m) => (
                     <tr key={`${m.marketId}-${m.specifier}-${m.outcomeId}`} className={m === pickRow ? 'hl' : ''}>
@@ -153,9 +162,10 @@ export default function Match({ eventId }: { eventId: string }) {
                       <td style={{ fontWeight: 600 }}>{m.pick}</td>
                       <td className="r tnum" style={{ fontWeight: 700 }}>{pct0(m.modelProb)}</td>
                       <td className="r tnum t2">{pct0(m.bookProb)}</td>
-                      <td className="r mono">{m.odds.toFixed(2)}</td>
+                      <td className="r mono">{fmtOdds(m.odds)}</td>
                       <td className={`r tnum ${m.edge != null && m.edge > 0 ? 'pos' : 't3'}`}>{signedPct(m.edge)}</td>
                       <td><span className={`badge ${VERDICT[m.verdict] ?? 'b-neu'}`} title={m.reason ?? undefined}>{m.verdict}</span></td>
+                      <td className="r">{!d.live && <AddButton p={m} />}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -188,7 +198,7 @@ export default function Match({ eventId }: { eventId: string }) {
           </div>
 
           {(d.homeTeam || d.awayTeam) && (
-            <section className="card" style={{ padding: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <section className="card" style={{ padding: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
               {([[d.home, d.homeTeam], [d.away, d.awayTeam]] as [string, TeamInfo | null][]).map(([name, t]) => t && (
                 <div key={name} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <span className="eyebrow">{name} · last {t.games}</span>
@@ -215,7 +225,16 @@ export default function Match({ eventId }: { eventId: string }) {
                   <b>{i === 0 ? d.home : d.away}</b><span className="t2 tnum">#{s.pos} of {s.teams} · {s.points} pts</span>
                 </div>
                 {s.zone && <span className={`badge ${s.zone === 'relegation' ? 'b-neg' : s.zone === 'title' || s.zone === 'europe' || s.zone === 'promotion' ? 'b-pos' : 'b-neu'}`} style={{ alignSelf: 'flex-start' }}>{s.label}</span>}
-                {s.score != null && <div className="meter"><span style={{ width: `${s.score * 100}%` }} /></div>}
+                {s.score != null && (
+                  <div className="stake-meter">
+                    <motion.span
+                      style={{ width: `${s.score * 100}%`, transformOrigin: 'left' }}
+                      initial={reduced ? false : { scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: 0.5, ease: EASE_OUT }}
+                    />
+                  </div>
+                )}
                 {s.detail && <span className="t3" style={{ fontSize: 12 }}>{s.detail}</span>}
               </div>
             )) : <p className="t3" style={{ fontSize: 13 }}>No league table for this competition.</p>}

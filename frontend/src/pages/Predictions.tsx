@@ -1,11 +1,16 @@
-// Home: the autonomous scan's published value predictions, each with its reasoning, plus what was held back.
+// Home: the autonomous scan's published value predictions — Market Pulse ticker, dark stadium Matchday
+// Spotlight hero, telemetry KPIs, and visual matchday cards (or compact table), plus held-back picks.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import {
   ConfBars, EmptyState, FormSquares, Icon, ICONS, Legend, ModelBook, PageHead, Q, Seg, StatCard,
   ago, kickoff, pct0, signedPct, splitFixture, units,
 } from '../components/bk'
-import { NumberRoll, SmoothCollapse } from '../components/motion'
+import {
+  EASE_OUT, HeroGauge, MarketTicker, MatchPitchBackdrop, MiniBars, MiniRatio, NumberRoll,
+  SmoothCollapse, TeamShield, useBookerReducedMotion, type TickerItem,
+} from '../components/motion'
 import { PostToX } from '../components/PostToX'
 import { ResearchPanel } from '../components/Research'
 import { ScanPanel } from '../components/ScanPanel'
@@ -32,8 +37,10 @@ interface Feed {
   published?: FeedPick[]; held?: FeedPick[]; withdrawn?: Withdrawn[]; paused?: { reason: string } | null
   record?: { hitRate: number | null; expected: number | null; won: number; lost: number; settled: number; profit: number; worstWeek: number | null } | null
 }
-
-interface Withdrawn { eventId: string; fixture: string; league: string; pick: string; marketId: string; outcomeId: string; specifier: string; publishedOdds: number; odds: number; fair: number; startMs: number; noLongerValue: boolean }
+interface Withdrawn {
+  eventId: string; fixture: string; league: string; pick: string; marketId: string; outcomeId: string
+  specifier: string; publishedOdds: number; odds: number; fair: number; startMs: number; noLongerValue: boolean
+}
 
 export const priceHref = (p: { eventId: string; marketId: string; outcomeId: string; specifier?: string }) =>
   `/price/${encodeURIComponent(p.eventId)}/${p.marketId}/${p.outcomeId}/${encodeURIComponent(p.specifier || '-')}`
@@ -55,11 +62,14 @@ export function Price({ p }: { p: FeedPick }) {
   )
 }
 
-export function AddButton({ p, size = 'sm' }: { p: Pick; size?: string }) {
+export function AddButton({ p, size = 'sm', variant }: { p: Pick; size?: string; variant?: 'hero' }) {
   const inSlip = useBasket().some((x) => x.eventId === p.eventId && x.outcomeId === p.outcomeId && x.marketId === p.marketId)
   const toast = useToast()
+  const cls = variant === 'hero'
+    ? `btn ${size} ${inSlip ? 'hero-btn-ghost' : 'hero-btn-pri'}`
+    : `btn ${size} ${inSlip ? 'inv' : ''}`
   return (
-    <button type="button" className={`btn ${size} ${inSlip ? 'inv' : ''}`} aria-pressed={inSlip}
+    <button type="button" className={cls} aria-pressed={inSlip}
       onClick={(e) => {
         e.stopPropagation()
         if (inSlip) { basket.remove(p.eventId); return }
@@ -67,7 +77,7 @@ export function AddButton({ p, size = 'sm' }: { p: Pick; size?: string }) {
         basket.add(p)
         toast(replaced ? 'Replaced the other pick from this match' : 'Added to your booking slip', 'ok')
       }}>
-      {inSlip ? <><Icon d={ICONS.check2} size={14} />In slip</> : <><Icon d={ICONS.plus} size={14} />Add</>}
+      {inSlip ? <><Icon d={ICONS.check2} size={14} />In slip</> : <><Icon d={ICONS.plus} size={14} />Add to slip</>}
     </button>
   )
 }
@@ -91,33 +101,85 @@ export const singleTicket = (p: Pick): Ticket => ({
   avgEdge: p.edge, expectedReturn: p.winProb != null ? p.winProb * p.odds - 1 : null, selections: [p], booking: null,
 })
 
-function Row({ p, open, topPick, onToggle }: { p: FeedPick; open: boolean; topPick?: boolean; onToggle: () => void }) {
+function MatchdayHero({ picks }: { picks: FeedPick[] }) {
+  const reduced = useBookerReducedMotion()
+  const [idx, setIdx] = useState(0)
+  const top = picks.slice(0, 3)
+  useEffect(() => { if (idx >= top.length) setIdx(0) }, [idx, top.length])
+  const p = top[idx]
+  if (!p) return null
+  const [home, away] = splitFixture(p.fixture)
   const ko = kickoff(p.startTime)
+  const from = p.publishedOdds
+  const moved = from != null && Math.abs(from - p.odds) >= 0.005
+
   return (
-    <div className={`pred-row${open ? ' open' : ''}${topPick ? ' top-pick' : ''}`}>
-      <div className="pred-grid" onClick={onToggle}>
-        <div className="ko"><b className="tnum">{ko.time}</b><span>{ko.day}</span><span className="lg">{p.league}</span></div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-          <Link className="fx-name" to={`/match/${encodeURIComponent(p.eventId)}`} onClick={(e) => e.stopPropagation()}>{p.fixture.replace(' vs ', ' v ')}</Link>
-          <span className="t2" style={{ fontSize: 13 }}>
-            {p.pick} <span className="t3">· {marketName(p.market)}</span>
-            {topPick && <span className="badge b-pos" style={{ marginLeft: 6, height: 18, fontSize: 11 }}>Top edge</span>}
-          </span>
-        </div>
-        <Price p={p} />
-        <ModelBook model={p.modelProb} book={p.bookProb} blended={null} />
-        <span className="edge-big tnum pos">{signedPct(p.edge)}</span>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <ConfBars level={p.confidence} /><span className="t2" style={{ fontSize: 12 }}>{p.confidenceLabel}</span>
-        </div>
-        <AddButton p={p} />
-        <button type="button" className="btn ghost sm icon" aria-expanded={open} aria-label={open ? 'Hide reasoning' : 'Why this pick?'}
-          onClick={(e) => { e.stopPropagation(); onToggle() }}>
-          <Icon d={ICONS.chevron} size={16} className="chev" />
-        </button>
-      </div>
-      <SmoothCollapse open={open}><Why p={p} /></SmoothCollapse>
-    </div>
+    <section className="hero-card" aria-label="Matchday spotlight">
+      <MatchPitchBackdrop />
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={p.eventId}
+          className="hero-inner"
+          initial={reduced ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+          transition={{ duration: 0.24, ease: EASE_OUT }}
+        >
+          <div>
+            <div className="hero-top">
+              <span className="hero-pill"><Icon d={ICONS.zap} size={12} />Spotlight · #{idx + 1} edge</span>
+              <span className="hero-meta">{p.league} · {ko.day} {ko.time}</span>
+              {top.length > 1 && (
+                <span className="hero-nav">
+                  <span className="hero-meta tnum">{idx + 1} / {top.length}</span>
+                  <button type="button" aria-label="Previous spotlight" onClick={() => setIdx((i) => (i - 1 + top.length) % top.length)}>
+                    <Icon d={ICONS.arrowLeft} size={14} />
+                  </button>
+                  <button type="button" aria-label="Next spotlight" onClick={() => setIdx((i) => (i + 1) % top.length)}>
+                    <Icon d={ICONS.arrowRight} size={14} />
+                  </button>
+                </span>
+              )}
+            </div>
+
+            <div className="hero-matchup">
+              <div className="hero-vs">
+                <TeamShield name={home} size={46} />
+                <span>vs</span>
+                <TeamShield name={away || home} size={46} />
+              </div>
+              <div className="hero-title">
+                <Link to={`/match/${encodeURIComponent(p.eventId)}`}>{home} v {away}</Link>
+                <div className="hero-forms">
+                  <span>{p.confidenceLabel} confidence</span>
+                  <span>·</span>
+                  <span>Model {pct0(p.modelProb)} vs bookmaker {pct0(p.bookProb)}</span>
+                  {p.fair != null && <><span>·</span><span className="mono">Fair {fmtOdds(p.fair)}</span></>}
+                </div>
+              </div>
+            </div>
+
+            <div className="hero-pickbar">
+              <div className="hero-pick-main">
+                <b>{p.pick}</b>
+                <span>{marketName(p.market)}{moved ? ` · moved from ${fmtOdds(from)}` : ''}</span>
+              </div>
+              <Link to={priceHref(p)} className="hero-odds" title="Price history and comparison">
+                @ {fmtOdds(p.odds)}
+              </Link>
+              <div className="hero-acts">
+                <AddButton p={p} size="sm" variant="hero" />
+                <Link className="btn sm hero-btn-ghost" to={`/match/${encodeURIComponent(p.eventId)}`}>
+                  Match analysis <Icon d={ICONS.arrowRight} size={14} />
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          <HeroGauge model={p.modelProb} book={p.bookProb} edge={p.edge} />
+        </motion.div>
+      </AnimatePresence>
+    </section>
   )
 }
 
@@ -146,24 +208,96 @@ function Why({ p }: { p: FeedPick }) {
   )
 }
 
-function PCard({ p }: { p: FeedPick }) {
-  const [open, setOpen] = useState(false)
+function MatchCard({ p, open, topPick, onToggle }: { p: FeedPick; open: boolean; topPick?: boolean; onToggle: () => void }) {
   const [home, away] = splitFixture(p.fixture)
   const ko = kickoff(p.startTime)
+  const heat = Math.max(12, Math.min(100, ((p.edge ?? 0) / 0.18) * 100))
   return (
-    <div className="card pcard">
-      <div className="top"><span>{ko.day} · {ko.time} · {p.league}</span><span className="pos tnum" style={{ fontWeight: 700 }}>{signedPct(p.edge)}</span></div>
-      <Link className="teams" to={`/match/${encodeURIComponent(p.eventId)}`}>
-        <span style={{ display: 'flex', justifyContent: 'space-between' }}>{home}<FormSquares form={p.formHome} /></span>
-        <span style={{ display: 'flex', justifyContent: 'space-between' }}>{away}<FormSquares form={p.formAway} /></span>
+    <article className={`card mcard${topPick ? ' top-pick' : ''}`}>
+      <div className="mcard-head">
+        <span className="mcard-league">{p.league}</span>
+        <span className="mcard-ko tnum">{ko.day} · {ko.time}</span>
+        <span className="mcard-edge tnum">{signedPct(p.edge)} edge</span>
+      </div>
+
+      <Link className="mcard-teams" to={`/match/${encodeURIComponent(p.eventId)}`}>
+        <div className="mcard-team">
+          <TeamShield name={home} size={28} />
+          <b>{home}</b>
+          <FormSquares form={p.formHome} />
+        </div>
+        <div className="mcard-team">
+          <TeamShield name={away || home} size={28} />
+          <b>{away}</b>
+          <FormSquares form={p.formAway} />
+        </div>
       </Link>
-      <div className="pk"><span><b>{p.pick}</b> <Price p={p} /></span><span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12 }}><ConfBars level={p.confidence} />{p.confidenceLabel}</span></div>
-      <ModelBook model={p.modelProb} book={p.bookProb} blended={p.winProb} />
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn sm ghost" type="button" style={{ flex: 1 }} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+
+      <div className="mcard-pick">
+        <div className="mcard-pick-l">
+          <b>{p.pick}</b>
+          <span>{marketName(p.market)}</span>
+        </div>
+        <div className="mcard-pick-r">
+          <Price p={p} />
+          <AddButton p={p} />
+        </div>
+      </div>
+
+      <div className="mcard-metrics">
+        <ModelBook model={p.modelProb} book={p.bookProb} blended={null} />
+        <div className="mcard-conf">
+          <ConfBars level={p.confidence} />
+          <span>{p.confidenceLabel}</span>
+        </div>
+      </div>
+
+      <div className="edge-heat" title={`Edge strength ${signedPct(p.edge)}`}>
+        <span style={{ width: `${heat}%` }} />
+      </div>
+
+      <div className="mcard-foot">
+        <button className="btn ghost sm" type="button" onClick={onToggle} aria-expanded={open} style={{ padding: '0 8px' }}>
+          <Icon d={ICONS.chevron} size={15} className={`chev${open ? ' open' : ''}`} style={{ transform: open ? 'rotate(180deg)' : undefined }} />
           {open ? 'Hide reasoning' : 'Why this pick?'}
         </button>
+        <Link className="btn ghost sm" to={`/match/${encodeURIComponent(p.eventId)}`} style={{ padding: '0 8px' }}>
+          Match <Icon d={ICONS.arrowRight} size={14} />
+        </Link>
+      </div>
+      <SmoothCollapse open={open}><Why p={p} /></SmoothCollapse>
+    </article>
+  )
+}
+
+function Row({ p, open, topPick, onToggle }: { p: FeedPick; open: boolean; topPick?: boolean; onToggle: () => void }) {
+  const ko = kickoff(p.startTime)
+  const [home, away] = splitFixture(p.fixture)
+  return (
+    <div className={`pred-row${open ? ' open' : ''}${topPick ? ' top-pick' : ''}`}>
+      <div className="pred-grid" onClick={onToggle}>
+        <div className="ko"><b className="tnum">{ko.time}</b><span>{ko.day}</span><span className="lg">{p.league}</span></div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+          <Link className="fx-name ptable-team" to={`/match/${encodeURIComponent(p.eventId)}`} onClick={(e) => e.stopPropagation()}>
+            <TeamShield name={home} size={22} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{home} v {away}</span>
+          </Link>
+          <span className="t2" style={{ fontSize: 13 }}>
+            {p.pick} <span className="t3">· {marketName(p.market)}</span>
+            {topPick && <span className="badge b-pos" style={{ marginLeft: 6, height: 18, fontSize: 11 }}>Top edge</span>}
+          </span>
+        </div>
+        <Price p={p} />
+        <ModelBook model={p.modelProb} book={p.bookProb} blended={null} />
+        <span className="edge-big tnum pos">{signedPct(p.edge)}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <ConfBars level={p.confidence} /><span className="t2" style={{ fontSize: 12 }}>{p.confidenceLabel}</span>
+        </div>
         <AddButton p={p} />
+        <button type="button" className="btn ghost sm icon" aria-expanded={open} aria-label={open ? 'Hide reasoning' : 'Why this pick?'}
+          onClick={(e) => { e.stopPropagation(); onToggle() }}>
+          <Icon d={ICONS.chevron} size={16} className="chev" />
+        </button>
       </div>
       <SmoothCollapse open={open}><Why p={p} /></SmoothCollapse>
     </div>
@@ -173,6 +307,7 @@ function PCard({ p }: { p: FeedPick }) {
 export default function Predictions() {
   const { scanVersion, startScan, status } = useStatus()
   const admin = !!useAuth().user?.admin
+  const nav = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [feed, setFeed] = useState<Feed | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -181,6 +316,7 @@ export default function Predictions() {
   const [market, setMarket] = useState('all')
   const [minConf, setMinConf] = useState(1)
   const [rank, setRank] = useState<'edge' | 'conf'>('edge')
+  const [view, setView] = useState<'cards' | 'table'>(() => (localStorage.getItem('booker.predView') === 'table' ? 'table' : 'cards'))
   const [openId, setOpenId] = useState<string | null>(null)
   const toast = useToast()
 
@@ -196,6 +332,10 @@ export default function Predictions() {
     } else {
       setSearchParams({ league: next }, { replace: true })
     }
+  }
+  const changeView = (v: 'cards' | 'table') => {
+    setView(v)
+    try { localStorage.setItem('booker.predView', v) } catch { /* private mode */ }
   }
 
   const load = useCallback(async () => {
@@ -216,12 +356,33 @@ export default function Predictions() {
   [pub, day, league, market, minConf, rank])
   const held = (feed?.held ?? []).filter((p) => dayOf(p.startTime).includes(day))
   const avgEdge = rows.length ? rows.reduce((a, p) => a + (p.edge ?? 0), 0) / rows.length : null
+  const edgeBars = useMemo(() => rows.slice(0, 7).map((p) => (p.edge ?? 0) * 100), [rows])
+  const tickerItems = useMemo<TickerItem[]>(() => {
+    const items: TickerItem[] = []
+    pub.slice(0, 10).forEach((p) => {
+      const moved = p.publishedOdds != null && Math.abs(p.publishedOdds - p.odds) >= 0.005
+      const down = moved && p.odds < (p.publishedOdds as number)
+      const [h, a] = splitFixture(p.fixture)
+      items.push({
+        id: p.eventId,
+        label: `${h.split(' ')[0]} v ${a.split(' ')[0]}`,
+        detail: `${p.pick} @ ${fmtOdds(p.odds)}`,
+        badge: moved ? `${down ? '▼' : '▲'} ${fmtOdds(p.publishedOdds)}` : signedPct(p.edge),
+        tone: moved ? (down ? 'wrn' : 'pos') : 'pos',
+        href: moved ? priceHref(p) : `/match/${encodeURIComponent(p.eventId)}`,
+      })
+    })
+    return items
+  }, [pub])
+
   const rec = feed?.record
   const running = !!status?.scan.running
   const today = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
     <>
+      <MarketTicker items={tickerItems} onSelect={(href) => nav(href)} />
+
       <PageHead
         eyebrow={<>{today}{feed?.fixtures != null && <> · {feed.fixtures} fixtures scanned</>}</>}
         title="Value predictions"
@@ -245,17 +406,40 @@ export default function Predictions() {
       <ScanPanel />
       {status?.scan.error && !running && <div className="note-box neg">The last scan failed: {status.scan.error}. The previous predictions are still shown.</div>}
 
+      {rows.length > 0 && <MatchdayHero picks={rows} />}
+
       <section className="grid-stats stagger" aria-label="Summary">
-        <StatCard k="Published" v={<><NumberRoll value={rows.length} format={(n) => String(Math.round(n))} ms={380} /> <small>of {feed?.fixtures ?? 0} scanned</small></>}
-          s={`${held.length} held back by the caution rules`} />
-        <StatCard k="Average edge" tone="pos" v={avgEdge == null ? '–' : <NumberRoll value={avgEdge} format={(n) => signedPct(n)} ms={420} />} s="Model price vs bookmaker price"
-          help="Edge = the model’s win chance × the odds − 1. +6% means that, if the model is right, every ₦100 staked returns ₦106 on average." />
-        <StatCard k="Hit rate · last 30 days" v={rec?.hitRate == null ? '–' : <><NumberRoll value={rec.hitRate} format={pct0} ms={480} /> <small>vs {pct0(rec.expected)} expected</small></>}
-          s={rec?.settled ? `${rec.won} won · ${rec.lost} lost · all settled picks` : 'No settled predictions yet'} />
-        <StatCard k="Profit · last 30 days" tone={rec && rec.profit < 0 ? 'neg' : rec?.settled ? 'pos' : ''}
+        <StatCard
+          k="Published"
+          icon={ICONS.zap}
+          v={<><NumberRoll value={rows.length} format={(n) => String(Math.round(n))} ms={380} /> <small>of {feed?.fixtures ?? 0} scanned</small></>}
+          spark={feed?.fixtures ? <MiniRatio a={rows.length / Math.max(1, rows.length + held.length)} /> : undefined}
+          s={`${held.length} held back by the caution rules`}
+        />
+        <StatCard
+          k="Average edge"
+          icon={ICONS.trendUp}
+          tone="pos"
+          v={avgEdge == null ? '–' : <NumberRoll value={avgEdge} format={(n) => signedPct(n)} ms={420} />}
+          spark={edgeBars.length > 1 ? <MiniBars values={edgeBars} /> : undefined}
+          s="Model price vs bookmaker price"
+          help="Edge = the model’s win chance × the odds − 1. +6% means that, if the model is right, every ₦100 staked returns ₦106 on average."
+        />
+        <StatCard
+          k="Hit rate · last 30 days"
+          icon={ICONS.target}
+          v={rec?.hitRate == null ? '–' : <><NumberRoll value={rec.hitRate} format={pct0} ms={480} /> <small>vs {pct0(rec.expected)} expected</small></>}
+          spark={rec?.hitRate != null ? <MiniRatio a={rec.hitRate} b={rec.expected ?? undefined} /> : undefined}
+          s={rec?.settled ? `${rec.won} won · ${rec.lost} lost · all settled picks` : 'No settled predictions yet'}
+        />
+        <StatCard
+          k="Profit · last 30 days"
+          icon={ICONS.record}
+          tone={rec && rec.profit < 0 ? 'neg' : rec?.settled ? 'pos' : ''}
           v={rec?.settled ? <><NumberRoll value={rec.profit} format={(n) => units(n)} ms={480} /> <small>units</small></> : '–'}
           s={rec?.worstWeek != null ? `1 unit per pick · worst week ${units(rec.worstWeek)}` : '1 unit staked on every published pick'}
-          help="Profit if you’d staked 1 unit on every published prediction at the odds shown when it was published. Losses count in full." />
+          help="Profit if you’d staked 1 unit on every published prediction at the odds shown when it was published. Losses count in full."
+        />
       </section>
 
       <section className="filters" aria-label="Filters">
@@ -274,13 +458,16 @@ export default function Predictions() {
           <option value={1}>Any confidence</option><option value={3}>Medium+</option><option value={4}>High+</option>
         </select>
         <span className="grow" />
-        <span className="t3" style={{ fontSize: 12 }}>Rank by</span>
         <Seg label="Rank by" value={rank} onChange={setRank} options={[['edge', 'Edge'], ['conf', 'Confidence']]} />
+        <Seg<'cards' | 'table'> label="Layout" value={view} onChange={changeView} options={[
+          ['cards', <span key="c" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Icon d={ICONS.grid} size={13} />Cards</span>],
+          ['table', <span key="t" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Icon d={ICONS.list} size={13} />Table</span>],
+        ]} />
       </section>
 
       {!feed && !err ? (
-        <section className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {[0, 1, 2, 3].map((i) => <div key={i} className="sk" style={{ height: 44 }} />)}
+        <section className="mfeed-grid">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="sk" style={{ height: 220, borderRadius: 14 }} />)}
         </section>
       ) : !pub.length ? (
         <section className="card">
@@ -296,6 +483,18 @@ export default function Predictions() {
             <p>{pub.length} prediction{pub.length === 1 ? '' : 's'} published in this scan. Try another day, league or market.</p>
             <button className="btn" type="button" onClick={() => { setDay('all'); pickLeague('all'); setMarket('all'); setMinConf(1) }}>Clear filters</button>
           </EmptyState>
+        </section>
+      ) : view === 'cards' ? (
+        <section className="mfeed-grid stagger" aria-label="Predictions">
+          {rows.map((p, idx) => (
+            <MatchCard
+              key={p.eventId}
+              p={p}
+              topPick={rank === 'edge' && idx === 0 && (p.edge ?? 0) >= 0.08}
+              open={openId === p.eventId}
+              onToggle={() => setOpenId((o) => (o === p.eventId ? null : p.eventId))}
+            />
+          ))}
         </section>
       ) : (
         <>
@@ -313,7 +512,17 @@ export default function Predictions() {
               </div>
             </div>
           </section>
-          <section className="pcards stagger">{rows.map((p) => <PCard key={p.eventId} p={p} />)}</section>
+          <section className="pcards stagger">
+            {rows.map((p, idx) => (
+              <MatchCard
+                key={p.eventId}
+                p={p}
+                topPick={rank === 'edge' && idx === 0 && (p.edge ?? 0) >= 0.08}
+                open={openId === p.eventId}
+                onToggle={() => setOpenId((o) => (o === p.eventId ? null : p.eventId))}
+              />
+            ))}
+          </section>
         </>
       )}
 

@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from . import history
+from . import history, users
 from .history import HALF_LOST, HALF_WON, LOST, VOID, WON
 
 SETTLED_LEG = (WON, LOST, VOID, HALF_WON, HALF_LOST)
@@ -55,8 +55,8 @@ def _legs(path: Path | None) -> list[dict]:
     """Settled legs, one per distinct pick (event + market + line + outcome)."""
     with history._db(path) as con:
         rows = [dict(r) for r in con.execute(
-            "SELECT l.*, s.kind FROM legs l JOIN slips s ON s.id = l.slip_id "
-            f"WHERE l.result IN ({','.join('?' * len(SETTLED_LEG))}) ORDER BY l.start_ms, l.id", SETTLED_LEG)]
+            "SELECT l.*, s.kind FROM legs l JOIN slips s ON s.id = l.slip_id WHERE s.user_id = ? AND "
+            f"l.result IN ({','.join('?' * len(SETTLED_LEG))}) ORDER BY l.start_ms, l.id", (users.uid(), *SETTLED_LEG))]
     seen: set[tuple] = set()
     out = []
     for r in rows:
@@ -76,7 +76,13 @@ def _binom_two_sided(k: int, n: int, p: float) -> float:
     The normal shortcut (gap > 2 standard errors) breaks down on small samples: a single lost 90% pick
     is a 3-SE gap, yet a 90% pick loses one time in ten. The exact tail never flags that.
     """
-    pmf = [math.comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(n + 1)]
+    if n <= 0:
+        return 1.0
+    if p <= 0 or p >= 1:  # a certain pick: only the certain outcome has any chance
+        return 1.0 if k == (n if p >= 1 else 0) else 0.0
+    # In log space: math.comb times p**i overflows a float once n passes about a thousand.
+    lp, lq, lgn = math.log(p), math.log1p(-p), math.lgamma(n + 1)
+    pmf = [math.exp(lgn - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq) for i in range(n + 1)]
     lower, upper = sum(pmf[: k + 1]), sum(pmf[k:])
     return min(1.0, 2 * min(lower, upper))
 
@@ -122,7 +128,8 @@ def _group(legs: list[dict], key: Callable[[dict], tuple[int, str] | str], by_or
 def _slip_rows(path: Path | None) -> tuple[list[dict], list[dict]]:
     with history._db(path) as con:
         slips = [dict(r) for r in con.execute(
-            "SELECT * FROM slips WHERE status IN ('won','lost') ORDER BY COALESCE(settled_ms, created_ms), id")]
+            "SELECT * FROM slips WHERE user_id = ? AND status IN ('won','lost') ORDER BY COALESCE(settled_ms, created_ms),"
+            " id", (users.uid(),))]
     by_kind: dict[str, list[dict]] = {}
     for s in slips:
         by_kind.setdefault(s["kind"], []).append(s)

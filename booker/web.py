@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -430,6 +430,12 @@ def tickets_job(params: TicketParams) -> dict:
     # so without this a non-football request would cut tickets with no common target.
     if p.spec.total_odds is None:
         raise HTTPException(400, "Set the total odds per ticket (e.g. 3) so every ticket aims at the same target.")
+    if params.book:
+        from . import account
+
+        why = account.booking_block(None, require_stake=False)
+        if why:
+            raise HTTPException(403, why)
     return _start_job("tickets", lambda log: _tickets_payload(params, p, log))
 
 
@@ -589,7 +595,7 @@ def _settle_once() -> dict:
         _SETTLER.update(last={"at": int(time.time() * 1000), **r}, error=None)
         from . import alerts
 
-        alerts.after_settle()
+        alerts.for_everyone(alerts.after_settle)
     except Exception as exc:  # noqa: BLE001 - reported, and the next pass retries
         _SETTLER["error"] = repr(exc)
     if db.hosted():
@@ -894,9 +900,16 @@ def account_export() -> Response:
 
 @app.delete("/api/account")
 def account_delete() -> Response:
-    from . import account
+    """Delete this user's personal data; hosted, also their login, so the account itself is gone."""
+    from . import account, users
 
+    me = users.current()
     account.delete_personal_data()
+    if users.auth_enabled() and me is not None:
+        try:
+            users.delete_login(me.id)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, f"Your data is deleted, but the login couldn't be removed ({exc}). Try again.")
     return Response(status_code=204)
 
 
@@ -1036,6 +1049,7 @@ def price_view(eventId: str, marketId: str, outcomeId: str, specifier: str = "")
     info = live or {"fixture": feed["fixture"], "league": feed["league"], "pick": feed["pick"], "market": feed["market"],
                     "startTime": None, "marketId": marketId, "outcomeId": outcomeId, "specifier": specifier}
     pick_for_compare = {**info, "modelProb": win, "country": (live or {}).get("country"),
+                        "startMs": (feed or {}).get("start_ms") or (live or {}).get("startMs"),
                         "tournament": (live or {}).get("tournament")}
     return {
         "pick": info, "status": (feed or {}).get("status") or "live", "startMs": (feed or {}).get("start_ms"),
@@ -1110,7 +1124,7 @@ def ops_view() -> dict:
     settings = account.get_settings()
     day0 = int(time.mktime(time.localtime(now / 1000)[:3] + (0, 0, 0, 0, 0, -1)) * 1000)
     feed_today = [r for r in history.list_feed(0) if (r["at_ms"] or 0) >= day0]
-    slips = history.list_slips(500)
+    slips = history.list_slips(500, all_users=True)
     codes_today = sum(1 for s in slips if s["created_ms"] >= day0 and s.get("share_code"))
     unsettled = sum(1 for r in history.list_feed(now - 7 * 86_400_000)
                     if r["status"] == "published" and r["result"] == "pending" and (r["start_ms"] or now) < now - 3 * 3_600_000)
@@ -1169,9 +1183,8 @@ def ops_pause(req: PauseRequest) -> dict:
 # ------------------------------------------------------------------------------------------ hosting
 #
 # Hosted (see booker/db.py), there are no background threads: an outside scheduler calls /api/cron/tick every
-# few minutes with the CRON_SECRET, and that one request scans, settles and tidies the caches. Setting
-# BOOKER_ADMIN_PASSWORD puts the whole site behind a login, since anyone with the link could otherwise change
-# limits, pause publishing or book. Neither is needed on your own machine, where both stay off.
+# few minutes with the CRON_SECRET, and that one request scans, settles and tidies the caches. People sign in
+# with Supabase Auth (booker/users.py); the rules for who may call what are just below. Locally both stay off.
 
 KEEP_FILES = (".booker_cache/calibration.json", ".booker_cache/ai/quota.json", ".booker_cache/oddsapi/budget.json",
               _SETTLER_PATH)
@@ -1184,7 +1197,8 @@ def _cron_authorized(request: Request) -> bool:
     secret = os.environ.get("CRON_SECRET") or ""
     if not secret:
         return False
-    given = request.headers.get("authorization", "").removeprefix("Bearer ").strip() or request.query_params.get("key", "")
+    # Header only: a secret in the URL ends up in access logs.
+    given = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
     return hmac.compare_digest(given.encode(), secret.encode())
 
 
@@ -1207,83 +1221,77 @@ def cron_tick(request: Request) -> dict:
     return out
 
 
-def _admin_password() -> str:
-    import os
-
-    return os.environ.get("BOOKER_ADMIN_PASSWORD") or ""
-
-
-def _admin_token(password: str) -> str:
-    import hashlib
-    import hmac
-
-    return hmac.new(password.encode(), b"booker-admin-v1", hashlib.sha256).hexdigest()
+# Who may call what, once accounts are on (hosted with Supabase Auth). Reading is open: a visitor sees the
+# predictions, record, match and team pages, and anything personal raises PermissionError -> 401. Changing
+# anything needs a signed-in user, apart from the two read-only calculators below. The admin
+# (BOOKER_ADMIN_EMAILS) alone runs scans and backtests and sees the ops console.
+PUBLIC_WRITES = ("/api/accumulators", "/api/slip/check")
+ADMIN_ONLY = ("/api/ops", "/api/jobs/backtest", "/api/history/settle")
+ADMIN_ONLY_WRITES = ("/api/scan",)
+OPEN_PATHS = ("/api/cron/", "/api/session")
 
 
-ADMIN_COOKIE = "booker_admin"
-_OPEN_PATHS = ("/login", "/api/cron/", "/favicon")
+def _needs(request: Request) -> str:
+    """'admin', 'user' or 'none' for this request."""
+    path, method = request.url.path, request.method
+    if not path.startswith("/api/") or path.startswith(OPEN_PATHS):
+        return "none"
+    if path.startswith(ADMIN_ONLY) or (method != "GET" and path.startswith(ADMIN_ONLY_WRITES)):
+        return "admin"
+    if method in ("GET", "HEAD", "OPTIONS") or path in PUBLIC_WRITES:
+        return "none"
+    return "user"
 
 
 @app.middleware("http")
-async def admin_gate(request: Request, call_next):
-    import hmac
+async def auth_gate(request: Request, call_next):
+    from . import users
 
-    password = _admin_password()
-    path = request.url.path
-    if path.startswith(_OPEN_PATHS):
+    if not users.auth_enabled():
+        if db.hosted() and request.url.path.startswith("/api/") and not request.url.path.startswith(OPEN_PATHS):
+            # Fail closed: a hosted copy without Supabase Auth configured would be open to anyone with the link.
+            return JSONResponse({"detail": "Accounts aren't configured on this server (SUPABASE_URL)"}, status_code=503)
         return await call_next(request)
-    if not password:
-        if db.hosted():  # fail closed: a hosted copy with no password set would be open to anyone with the link
-            return JSONResponse({"detail": "Set BOOKER_ADMIN_PASSWORD to open this site"}, status_code=503)
+    auth = request.headers.get("authorization", "")
+    user = users.verify(auth[7:].strip()) if auth.lower().startswith("bearer ") else None
+    need = _needs(request)
+    if need != "none" and user is None:
+        return JSONResponse({"detail": "Sign in to use this"}, status_code=401)
+    if need == "admin" and not (user and user.admin):
+        return JSONResponse({"detail": "Only the admin can do this"}, status_code=403)
+    token = users.set_current(user)
+    try:
+        if user is not None:
+            try:
+                users.touch(user)
+            except Exception:  # noqa: BLE001 - never block a request on bookkeeping
+                pass
         return await call_next(request)
-    cookie = request.cookies.get(ADMIN_COOKIE, "")
-    if cookie and hmac.compare_digest(cookie, _admin_token(password)):
-        return await call_next(request)
-    if path.startswith("/api/"):
-        return JSONResponse({"detail": "Sign in first"}, status_code=401)
-    return RedirectResponse("/login", status_code=303)
+    finally:
+        users.reset_current(token)
 
 
-_LOGIN_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>booker · sign in</title>
-<style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8eaed;display:grid;place-items:center;
-min-height:100vh;margin:0}form{background:#181b22;padding:28px;border-radius:12px;width:min(320px,90vw)}
-h1{font-size:20px;margin:0 0 16px}input,button{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;
-font-size:15px}input{border:1px solid #333a46;background:#0f1115;color:inherit;margin-bottom:12px}
-button{border:0;background:#2f6fed;color:#fff;cursor:pointer}p{color:#f28b82;font-size:14px;margin:0 0 12px}</style>
-</head><body><form method="post" action="/login"><h1>booker</h1>{error}
-<input type="password" name="password" placeholder="Admin password" autofocus required>
-<button type="submit">Sign in</button></form></body></html>"""
+@app.exception_handler(PermissionError)
+async def _permission_error(request: Request, exc: PermissionError) -> JSONResponse:
+    from . import users
+
+    return JSONResponse({"detail": str(exc) or "Sign in to use this"},
+                        status_code=401 if users.current() is None else 403)
 
 
-@app.get("/login", include_in_schema=False)
-def login_page() -> HTMLResponse:
-    return HTMLResponse(_LOGIN_PAGE.replace("{error}", ""))
+@app.get("/api/session")
+def session() -> dict:
+    """What the page needs to show sign-in: whether accounts are on, the Supabase project to sign in with, and
+    who (if anyone) this request is from."""
+    from . import users
 
-
-@app.post("/login", include_in_schema=False)
-async def login(request: Request) -> Response:
-    import asyncio
-    import hmac
-    from urllib.parse import parse_qs
-
-    password = _admin_password()
-    form = parse_qs((await request.body()).decode("utf-8", "replace"))
-    given = (form.get("password") or [""])[0]
-    if not password or not hmac.compare_digest(given.encode(), password.encode()):
-        await asyncio.sleep(1)  # slows down guessing
-        return HTMLResponse(_LOGIN_PAGE.replace("{error}", "<p>Wrong password.</p>"), status_code=401)
-    resp = RedirectResponse("/", status_code=303)
-    resp.set_cookie(ADMIN_COOKIE, _admin_token(password), max_age=30 * 86400, httponly=True,
-                    secure=request.url.scheme == "https" or db.hosted(), samesite="lax")
-    return resp
-
-
-@app.get("/logout", include_in_schema=False)
-def logout() -> Response:
-    resp = RedirectResponse("/login", status_code=303)
-    resp.delete_cookie(ADMIN_COOKIE)
-    return resp
+    u = users.current()
+    on = users.auth_enabled()
+    return {
+        "auth": {"url": users.supabase_url(), "key": users.public_key()} if on else None,
+        "user": None if u is None else {"id": u.id, "email": u.email, "name": u.name, "avatar": u.avatar,
+                                        "admin": u.admin, "local": not on},
+    }
 
 
 def _scan_interval() -> int:

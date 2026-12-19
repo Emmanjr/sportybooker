@@ -170,16 +170,28 @@ export default function PlaySafe() {
         <section className="card safe-card">
           <h2>Talk to someone</h2>
           <p className="t2" style={{ fontSize: 13.5, margin: 0 }}>Free, confidential support, any time.</p>
-          <div className="placeholder-box">[Support line name] · [phone number]<br />[Support chat or WhatsApp line]<br /><span className="t3" style={{ fontSize: 12 }}>Add a real support service here before sharing booker with anyone.</span></div>
+          <ul className="t2 support-list">
+            <li><a href="https://gamblealert.org" target="_blank" rel="noopener noreferrer"><b>GambleAlert</b></a> · Nigerian non-profit: counselling, peer support and a helpline</li>
+            <li><a href="https://findahelpline.com/countries/ng/topics/gambling" target="_blank" rel="noopener noreferrer"><b>Find A Helpline</b></a> · free, confidential gambling support lines in Nigeria and other countries</li>
+          </ul>
           <p className="t3" style={{ fontSize: 12.5, margin: 0 }}>Blocking apps such as Gamban or BetBlocker can stop betting sites on your devices.</p>
         </section>
       </div>
 
-      <section className="card safe-card" style={{ maxWidth: 520 }}>
-        <span className="eyebrow">When a limit is reached</span>
-        <h3 style={{ margin: 0 }}>You’ve reached today’s stake limit</h3>
-        <p className="t2" style={{ fontSize: 13.5, margin: 0 }}>Booking codes are paused until midnight. You can still read predictions and results.</p>
-      </section>
+      {L?.daily_stake != null && (usage?.stakedToday ?? 0) >= L.daily_stake && (
+        <section className="card safe-card" style={{ maxWidth: 520 }}>
+          <span className="eyebrow">Limit reached</span>
+          <h3 style={{ margin: 0 }}>You’ve reached today’s stake limit</h3>
+          <p className="t2" style={{ fontSize: 13.5, margin: 0 }}>Booking codes are paused until midnight. You can still read predictions and results.</p>
+        </section>
+      )}
+      {L?.weekly_loss != null && (usage?.lossWeek ?? 0) >= L.weekly_loss && (
+        <section className="card safe-card" style={{ maxWidth: 520 }}>
+          <span className="eyebrow">Limit reached</span>
+          <h3 style={{ margin: 0 }}>You’ve reached this week’s loss limit</h3>
+          <p className="t2" style={{ fontSize: 13.5, margin: 0 }}>Booking codes are paused until Monday. You can still read predictions and results.</p>
+        </section>
+      )}
       {check && <SelfCheck onClose={() => setCheck(false)} />}
     </>
   )

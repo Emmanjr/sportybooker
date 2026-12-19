@@ -517,7 +517,7 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
             prices_mod.log_scan(snap, notes=_scan_notes(snap))
             from . import alerts
 
-            alerts.after_scan(snap, previous)
+            alerts.for_everyone(alerts.after_scan, snap, previous)
         except Exception as exc:  # noqa: BLE001
             _say(f"couldn't log the scan or alerts ({exc!r})")
     return snap

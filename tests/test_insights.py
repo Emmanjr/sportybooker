@@ -75,6 +75,9 @@ class PerformanceTests(unittest.TestCase):
         self.assertAlmostEqual(performance._binom_two_sided(0, 1, 0.9), 0.2)
         self.assertLess(performance._binom_two_sided(0, 2, 0.85), 0.05)
         self.assertEqual(performance._binom_two_sided(5, 10, 0.5), 1.0)
+        # Big samples used to overflow a float (math.comb(n, n // 2) past n ≈ 1,030).
+        self.assertEqual(performance._binom_two_sided(1500, 3000, 0.5), 1.0)
+        self.assertLess(performance._binom_two_sided(1700, 3000, 0.5), 1e-10)
 
     def test_losing_market_flagged_only_with_enough_picks(self):
         for i in range(25):

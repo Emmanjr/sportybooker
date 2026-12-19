@@ -115,6 +115,13 @@ def main(argv: list[str] | None = None) -> int:
                 print("No tickets could be built. Widen the time window, odds range or leagues.")
             return 1
 
+        if args.book:
+            from . import account
+
+            why = account.booking_block(None, require_stake=False)
+            if why:
+                _err(f"Not booked: {why}")
+                args.book = False
         for t, picks in zip(res["tickets"], res["_picks"]):
             if args.book and (not t["offTarget"] or args.force):
                 t["booking"] = service.book(client, [c.to_selection() for c in picks])

@@ -548,6 +548,25 @@ input.inp, select.inp { font: inherit; font-size: 14px; color: var(--tx); width:
 .onb-nums > div { display: flex; flex-direction: column; gap: 4px; } .onb-nums b { font: 700 26px var(--f-head); }
 .onb-nums i { font-style: normal; display: inline-flex; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); color: var(--oninv); font-size: 10px; align-items: center; justify-content: center; margin-left: 4px; }
 .onb-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.support-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+/* Sign in / create account */
+.onb.auth { max-width: 460px; }
+.auth-form { display: flex; flex-direction: column; gap: 14px; }
+.auth-form .btn.pri { width: 100%; justify-content: center; }
+.btn.google { width: 100%; justify-content: center; gap: 10px; background: var(--sf); border: 1px solid var(--bd); }
+.auth-or { display: flex; align-items: center; gap: 10px; color: var(--tx3); font-size: 12px; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--bd); }
+.auth-switch { margin: 0; text-align: center; font-size: 14px; }
+/* Account chip in the sidebar */
+.acct { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.acct .av { width: 30px; height: 30px; border-radius: 50%; background: var(--sf3); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; overflow: hidden; flex: none; }
+.acct .av img { width: 100%; height: 100%; object-fit: cover; }
+.acct .who { min-width: 0; flex: 1; display: flex; flex-direction: column; font-size: 13px; }
+.acct .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-cta { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.acct-cta .btn { width: 100%; justify-content: center; }
+.signin-wall { padding: 28px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; max-width: 560px; }
+.signin-wall h2 { margin: 0; }
 
 /* Public page and ops */
 .pub, .ops { max-width: 1160px; margin: 0 auto; padding: 0 24px 40px; display: flex; flex-direction: column; gap: 28px; }

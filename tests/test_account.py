@@ -3,6 +3,7 @@
 import os
 import tempfile
 import time
+from datetime import datetime
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -69,6 +70,52 @@ class LimitTests(Base):
         self.assertGreater(account.on_break(self.db, now), now + 6 * DAY)
         with self.assertRaises(ValueError):
             account.update_settings({"breakUntil": None}, self.db)
+
+
+class PlaySafeLoopholes(Base):
+    def test_deleting_or_reopening_bets_keeps_the_limits(self):
+        now = int(time.time() * 1000)
+        account.set_limits({"daily_stake": 5000, "weekly_loss": 1000}, self.db, now)
+        b = account.add_bet(4000, 2.0, label="x", path=self.db, now_ms=now)
+        account.settle_bet(b, "lost", path=self.db)
+        self.assertEqual(account.usage(self.db, now)["lossWeek"], 4000)
+        account.settle_bet(b, "open", path=self.db)  # changed back: still counts as the loss it was
+        self.assertEqual(account.usage(self.db, now)["lossWeek"], 4000)
+        self.assertTrue(account.delete_bet(b, self.db))
+        u = account.usage(self.db, now)
+        self.assertEqual((u["stakedToday"], u["lossWeek"]), (4000, 4000))
+        self.assertEqual(account.bets_report(30, self.db, now)["placed"], 0)  # gone from My bets
+        self.assertIn("loss limit", account.booking_block(100, self.db, now))
+
+    def test_a_stake_is_needed_once_a_stake_limit_is_set(self):
+        now = int(time.time() * 1000)
+        self.assertIsNone(account.booking_block(None, self.db, now))
+        account.set_limits({"max_slip": 2000}, self.db, now)
+        self.assertIn("Enter your stake", account.booking_block(None, self.db, now))
+        self.assertIsNone(account.booking_block(None, self.db, now, require_stake=False))
+
+    def test_deleting_local_data_keeps_break_and_limits(self):
+        now = int(time.time() * 1000)
+        account.set_limits({"daily_stake": 5000}, self.db, now)
+        account.take_break(7, self.db, now)
+        account.add_bet(3000, 2.0, label="x", path=self.db, now_ms=now)
+        account.update_settings({"bankroll": 1000}, self.db)
+        account.delete_personal_data(self.db, now)
+        u = account.usage(self.db, now)
+        self.assertIsNotNone(u["breakUntil"])
+        self.assertEqual((u["limits"]["daily_stake"], u["stakedToday"]), (5000, 3000))
+        self.assertIsNone(account.get_settings(self.db)["bankroll"])
+
+    def test_day_starts_at_the_users_midnight(self):
+        from zoneinfo import ZoneInfo
+
+        lagos = ZoneInfo("Africa/Lagos")  # UTC+1: 23:30 UTC is already tomorrow in Lagos
+        now = int(datetime(2026, 12, 18, 23, 30, tzinfo=ZoneInfo("UTC")).timestamp() * 1000)
+        start = account._start_of_day_ms(now, lagos)
+        self.assertEqual(datetime.fromtimestamp(start / 1000, lagos), datetime(2026, 12, 19, tzinfo=lagos))
+        account.update_settings({"timeZone": "Africa/Lagos"}, self.db)
+        with mock.patch.object(account.db, "hosted", return_value=False):
+            self.assertEqual(str(account.zone(self.db)), "Africa/Lagos")
 
 
 class BetTests(Base):
@@ -149,6 +196,10 @@ class OddsApiTests(unittest.TestCase):
     def test_team_matching(self):
         self.assertIsNotNone(oddsapi.find_event(self.EVENTS, "Brentford FC", "Nottingham Forest"))
         self.assertIsNone(oddsapi.find_event(self.EVENTS, "Arsenal", "Nottingham Forest"))
+        for a, b, same in [("Manchester City", "Manchester United", False), ("Man Utd", "Manchester United", True),
+                           ("Real Madrid", "Atletico Madrid", False), ("Atlético Madrid", "Atletico Madrid", True),
+                           ("Sheffield United", "Sheffield Wednesday", False), ("Paris SG", "Paris Saint Germain", True)]:
+            self.assertEqual(oddsapi._same_team(a, b), same, (a, b))
         self.assertEqual(oddsapi.sport_key("England", "Premier League"), "soccer_epl")
 
     def test_compare_same_line(self):

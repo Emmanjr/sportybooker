@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import users
 from .stats import MatchResult, StatsClient, sr_numeric_id
 
 # A match is looked up only once it has surely finished, and given up on after a week.
@@ -29,6 +30,7 @@ WON, LOST, VOID, HALF_WON, HALF_LOST, PENDING, UNKNOWN = (
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS slips (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL DEFAULT '',  -- whose slip (booker.users; '' on your own machine)
     created_ms INTEGER NOT NULL,
     kind TEXT NOT NULL,              -- 'slip' | 'rollover' | 'ticket' | 'tracked'
     region TEXT,
@@ -105,6 +107,7 @@ def _db(path: Path | None = None) -> Iterator[sqlite3.Connection]:
     ok = False
     try:
         db.ensure_schema(con, _SCHEMA)
+        _migrate(con, path)
         yield con
         con.commit()
         ok = True
@@ -115,6 +118,22 @@ def _db(path: Path | None = None) -> Iterator[sqlite3.Connection]:
             except Exception:  # noqa: BLE001 - a dead connection: drop it so the next call reconnects
                 db.reset_connection()
         con.close()
+
+
+_MIGRATED: set[str] = set()
+
+
+def _migrate(con: Any, path: Path | None) -> None:
+    """Slips from before accounts get a user_id column ('' = the local user, or the admin once claimed)."""
+    from . import db
+
+    key = "hosted" if db.hosted() else str(path or db_path())
+    if key in _MIGRATED:
+        return
+    if "user_id" not in db.columns(con, "slips"):
+        con.execute("ALTER TABLE slips ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
+    con.execute("CREATE INDEX IF NOT EXISTS slips_user ON slips(user_id, created_ms)")
+    _MIGRATED.add(key)
 
 
 def _iso_to_ms(iso: str | None) -> int | None:
@@ -136,9 +155,9 @@ def record(slip: dict, kind: str = "slip", stake: float | None = None, path: Pat
     booking = slip.get("booking") or {}
     with _db(path) as con:
         cur = con.execute(
-            "INSERT INTO slips (created_ms, kind, region, total_odds, model_prob, book_prob, stake, share_code, share_url)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
-            (int(time.time() * 1000), kind, slip.get("region"), slip.get("totalOdds"), slip.get("modelWinProb"),
+            "INSERT INTO slips (user_id, created_ms, kind, region, total_odds, model_prob, book_prob, stake, share_code,"
+            " share_url) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (users.uid(), int(time.time() * 1000), kind, slip.get("region"), slip.get("totalOdds"), slip.get("modelWinProb"),
              slip.get("bookWinProb"), stake, booking.get("shareCode"), booking.get("shareUrl")),
         )
         sid = cur.lastrowid
@@ -228,20 +247,27 @@ def list_research(path: Path | None = None) -> dict[tuple, dict]:
 
 def delete(slip_id: int, path: Path | None = None) -> bool:
     with _db(path) as con:
-        return con.execute("DELETE FROM slips WHERE id = ?", (slip_id,)).rowcount > 0
+        return con.execute("DELETE FROM slips WHERE id = ? AND user_id = ?", (slip_id, users.uid())).rowcount > 0
 
 
 def set_stake(slip_id: int, stake: float | None, path: Path | None = None) -> bool:
     with _db(path) as con:
-        return con.execute("UPDATE slips SET stake = ? WHERE id = ?", (stake, slip_id)).rowcount > 0
+        return con.execute("UPDATE slips SET stake = ? WHERE id = ? AND user_id = ?",
+                           (stake, slip_id, users.uid())).rowcount > 0
 
 
 # ------------------------------------------------------------------------------------------- read
 
 
-def list_slips(limit: int = 200, path: Path | None = None) -> list[dict]:
+def list_slips(limit: int = 200, path: Path | None = None, all_users: bool = False) -> list[dict]:
+    """The current user's slips, newest first (everyone's with all_users, for site-wide counts)."""
     with _db(path) as con:
-        slips = [dict(r) for r in con.execute("SELECT * FROM slips ORDER BY created_ms DESC LIMIT ?", (limit,))]
+        if all_users:
+            rows = con.execute("SELECT * FROM slips ORDER BY created_ms DESC LIMIT ?", (limit,))
+        else:
+            rows = con.execute("SELECT * FROM slips WHERE user_id = ? ORDER BY created_ms DESC LIMIT ?",
+                               (users.uid(), limit))
+        slips = [dict(r) for r in rows]
         if not slips:
             return []
         ids = [s["id"] for s in slips]
@@ -255,7 +281,8 @@ def list_slips(limit: int = 200, path: Path | None = None) -> list[dict]:
 
 
 def summary(path: Path | None = None) -> dict:
-    """Headline numbers: hit rate for slips and legs, and profit on slips that had a stake."""
+    """Headline numbers for the current user: hit rate for slips and legs, and profit on staked slips."""
+    me = users.uid()
     with _db(path) as con:
         s = con.execute(
             "SELECT COUNT(*) n,"
@@ -264,12 +291,12 @@ def summary(path: Path | None = None) -> dict:
             " SUM(CASE WHEN status IN ('won','lost') AND stake IS NOT NULL THEN stake END) staked,"
             " SUM(CASE WHEN status IN ('won','lost') AND stake IS NOT NULL THEN stake * payout_factor END) returned,"
             " AVG(CASE WHEN status IN ('won','lost') THEN model_prob END) avg_model_prob"
-            " FROM slips").fetchone()
+            " FROM slips WHERE user_id = ?", (me,)).fetchone()
         l = con.execute(
             "SELECT SUM(CASE WHEN result IN ('won','lost','half-won','half-lost') THEN 1 ELSE 0 END) settled,"
             " SUM(CASE WHEN result IN ('won','half-won') THEN 1 ELSE 0 END) won,"
-            " AVG(CASE WHEN result IN ('won','lost') THEN model_prob END) avg_model_prob"
-            " FROM legs").fetchone()
+            " AVG(CASE WHEN result IN ('won','lost') THEN legs.model_prob END) avg_model_prob"
+            " FROM legs JOIN slips ON slips.id = legs.slip_id WHERE slips.user_id = ?", (me,)).fetchone()
     staked, returned = s["staked"] or 0.0, s["returned"] or 0.0
     return {
         "slips": s["n"] or 0,
@@ -436,7 +463,8 @@ def settle(stats: StatsClient | None = None, now_ms: int | None = None, path: Pa
                 factor = 1.0
                 for l in legs:
                     factor *= leg_factor(l["result"], l["odds"])
-                status = WON if factor > 0 else LOST
+                # Every leg void: stakes come back, which is neither a win nor a loss.
+                status = VOID if all(r == VOID for r in results) else WON if factor > 0 else LOST
             con.execute("UPDATE slips SET status = ?, payout_factor = ?, settled_ms = ? WHERE id = ?",
                         (status, factor, now_ms, s["id"]))
             slips_done += 1

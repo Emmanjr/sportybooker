@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { PageHead, Seg } from '../components/bk'
 import { useAccount, type Settings as S } from '../lib/account'
-import { api, errorText } from '../lib/api'
+import { api, download, errorText } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { fmtOdds } from '../lib/format'
 import { useTheme, type Theme } from '../lib/theme'
 import { useToast } from '../lib/toast'
@@ -38,6 +39,7 @@ export default function Settings({ section }: { section?: string }) {
   const [footer, setFooter] = useState('')
   const [bank, setBank] = useState('')
   const [wipe, setWipe] = useState(false)
+  const { accounts, user, signOut } = useAuth()
   useEffect(() => { if (s) { setFooter(localStorage.getItem('booker.x.footer') ?? s.xFooter); setBank(s.bankroll?.toString() ?? '') } }, [s])
   useEffect(() => { if (section) document.getElementById(`set-${section}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [section])
   if (!s) return <PageHead title="Settings" />
@@ -51,12 +53,16 @@ export default function Settings({ section }: { section?: string }) {
     else toast('Notifications are blocked for this site in your browser settings', 'err')
   }
   async function wipeData() {
-    try { await api('/api/account', undefined, 'DELETE'); localStorage.removeItem('booker.basket'); location.hash = '#/predictions'; location.reload() } catch (e) { toast(errorText(e), 'err') }
+    try {
+      await api('/api/account', undefined, 'DELETE'); localStorage.removeItem('booker.basket')
+      if (accounts) await signOut().catch(() => {})
+      location.hash = '#/predictions'; location.reload()
+    } catch (e) { toast(errorText(e), 'err') }
   }
 
   return (
     <>
-      <PageHead eyebrow="This computer" title="Settings"><span className="t3" style={{ fontSize: 12 }}>Changes save automatically</span></PageHead>
+      <PageHead eyebrow={accounts ? (user?.email ?? 'Your account') : 'This computer'} title="Settings"><span className="t3" style={{ fontSize: 12 }}>Changes save automatically</span></PageHead>
       <div className="set-cols">
         <nav className="set-nav" aria-label="Settings sections">
           {SECTIONS.map(([id, l]) => <NavLink key={id} to={`/settings/${id}`} className={section === id ? 'on' : ''}>{l}</NavLink>)}
@@ -137,11 +143,13 @@ export default function Settings({ section }: { section?: string }) {
 
           <section className="card set-card" id="set-data">
             <h2>Your data</h2>
-            <p className="t2" style={{ margin: 0, fontSize: 13.5 }}>Download your slips, bets and settings, or delete your personal data from this computer. The public record (booker’s predictions and results) stays.</p>
+            <p className="t2" style={{ margin: 0, fontSize: 13.5 }}>{accounts
+              ? 'Download your slips, bets and settings, or delete your account and everything in it. The public record (booker’s predictions and results) stays.'
+              : 'Download your slips, bets and settings, or delete your personal data from this computer. The public record (booker’s predictions and results) stays.'}</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <a className="btn sm" href="/api/account/export.csv" download>Download CSV</a>
-              {!wipe ? <button className="btn sm danger" type="button" onClick={() => setWipe(true)}>Delete my data</button> : (
-                <span className="note-box neg" style={{ margin: 0 }}>This deletes your settings, limits, bets, alerts and watchlist. It can’t be undone.
+              <button className="btn sm" type="button" onClick={() => download('/api/account/export.csv', 'booker-my-data.csv').catch((e) => toast(errorText(e), 'err'))}>Download CSV</button>
+              {!wipe ? <button className="btn sm danger" type="button" onClick={() => setWipe(true)}>{accounts ? 'Delete my account' : 'Delete my data'}</button> : (
+                <span className="note-box neg" style={{ margin: 0 }}>{accounts ? 'This deletes your account, slips, settings, bets, alerts and watchlist.' : 'This deletes your slips, settings, bets, alerts and watchlist.'} It can’t be undone. Play safe stays in force: a running break, your limits and this week’s totals are kept{accounts ? ', and come back if this email signs up again' : ''}.
                   <span style={{ display: 'flex', gap: 8, marginTop: 8 }}><button className="btn sm danger" type="button" onClick={wipeData}>Delete permanently</button><button className="btn sm" type="button" onClick={() => setWipe(false)}>Cancel</button></span></span>
               )}
             </div>

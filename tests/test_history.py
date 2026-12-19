@@ -93,6 +93,15 @@ class HistoryDbTests(unittest.TestCase):
         self.assertEqual((s["slips"], s["slipsWon"], s["legsWon"]), (1, 1, 2))
         self.assertAlmostEqual(s["profit"], 1000 * (1.5 * 1.4 - 1))
 
+    def test_all_void_slip_is_void_not_won(self):
+        history.record(_slip(("11", "", "Home", 1.5)), stake=1000, path=self.db)  # draw no bet
+        start = history.list_slips(path=self.db)[0]["legs"][0]["start_ms"]
+        fake = FakeStats({100: [MatchResult(1, 100, 200, 1, 1, start // 1000)]})
+        history.settle(fake, now_ms=start + 3 * 3600_000, path=self.db)
+        slip = history.list_slips(path=self.db)[0]
+        self.assertEqual((slip["status"], slip["payout_factor"]), (VOID, 1.0))
+        self.assertEqual(history.summary(path=self.db)["slipsWon"], 0)
+
     def test_lost_leg_closes_slip_even_with_pending_ones(self):
         history.record(_slip(("1", "", "Home", 1.5), ("1", "", "Home", 1.5)), path=self.db)
         start = history.list_slips(path=self.db)[0]["legs"][0]["start_ms"]

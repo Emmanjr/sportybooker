@@ -332,14 +332,23 @@ The same app runs hosted with no code paths of its own beyond a few switches:
   `booker/store.py` keeps the small state files (calibration, last scan, caches, API budgets) in a `files`
   table. Locally, with neither variable set, everything stays SQLite and plain files.
 - **Schedule:** there are no background threads when hosted. Supabase's `pg_cron` calls `/api/cron/tick` every
-  15 minutes with the `CRON_SECRET`; that one request scans, settles finished games and prunes old cache rows.
+  15 minutes with the `CRON_SECRET` (as an `Authorization: Bearer` header only); that one request scans, settles finished games and prunes old cache rows.
   Jobs (build slip, rollover, backtest, check) run inside their request.
-- **Login:** `BOOKER_ADMIN_PASSWORD` puts the whole site behind a sign-in page. A hosted copy with no password
-  set refuses every page (503) rather than being open to anyone with the link.
-- **Environment variables (Vercel, Production):** the Supabase ones (added by the integration), `CRON_SECRET`,
-  `BOOKER_ADMIN_PASSWORD`, `BOOKER_SCAN_MINUTES`, and the optional API keys from `.env.example`.
+- **Accounts:** Supabase Auth (Google, or email + password with email confirmation and password reset). The
+  frontend gets the project URL and publishable key from `/api/session`; the server checks each request's access
+  token against the project's signing keys (`booker/users.py`). Anyone can browse Predictions, Record and How it
+  works; everything personal (slips, My bets, Play safe, alerts, settings) is per user. Emails listed in
+  `BOOKER_ADMIN_EMAILS` get Ops, manual scans, backtests and the publishing switch; the first admin to sign in
+  takes over the data from before accounts. A hosted copy without Supabase Auth configured refuses the API (503).
+- **Play safe across deletions:** deleting your data keeps a running break, limits, cool-offs and this week's
+  totals; hosted, they're also kept for 30 days (or the rest of the break) against a hash of the email and come
+  back if it signs up again. "Today" and "this week" follow the user's time zone (`BOOKER_TIME_ZONE`, default
+  Africa/Lagos, until the browser reports one).
+- **Environment variables (Vercel, Production):** the Supabase ones (added by the integration, including
+  `SUPABASE_SERVICE_ROLE_KEY` so "Delete my account" can remove the login), `CRON_SECRET`, `BOOKER_ADMIN_EMAILS`,
+  `BOOKER_SCAN_MINUTES`, and the optional API keys from `.env.example`.
 - **Moving local data up:** `BOOKER_DATABASE_URL=... python scripts/copy_to_postgres.py` (safe to re-run).
-- **Deploy:** `vercel deploy --prod` from the repo root (`.vercelignore` leaves out the frontend source, tests,
+- **Deploy:** pushing to `main` deploys production (other branches get preview links; `.vercelignore` leaves out the frontend source, tests,
   docs and local data; the built page in `booker/static/app` is what ships).
 
 ## Tests

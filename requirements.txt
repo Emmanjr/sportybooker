@@ -7,3 +7,5 @@ qrcode>=7.4
 httpx>=0.27
 # hosted database (Supabase / Postgres); unused when running locally on SQLite
 psycopg[binary]>=3.2
+# sign-in tokens from Supabase Auth (hosted only)
+PyJWT[crypto]>=2.8

@@ -6,10 +6,12 @@ import { Link, NavLink, Navigate, useLocation } from 'react-router-dom'
 import { Icon, ICONS, Logo, PageHead, ago, until } from './components/bk'
 import { BookingSlip, SlipSheetButton } from './components/BookingSlip'
 import { naira, useAccount } from './lib/account'
+import { askToSignIn, useAuth } from './lib/auth'
 import { useOptions } from './lib/options'
 import { useStatus } from './lib/status'
 import Accumulators from './pages/Accumulators'
 import Alerts from './pages/Alerts'
+import Auth, { type AuthMode } from './pages/Auth'
 import Check from './pages/Check'
 import HowItWorks from './pages/HowItWorks'
 import Lab from './pages/Lab'
@@ -49,7 +51,53 @@ const REDIRECTS: Record<string, string> = {
 }
 // Pages with the booking slip as a right-hand column on wide screens.
 const SLIP_PAGES = new Set(['predictions', 'match', 'price', 'team', 'leagues'])
-const STANDALONE = new Set(['how', 'ops'])
+const STANDALONE = new Set(['how', 'ops', 'auth'])
+// Sections that only make sense with an account: a visitor sees a "sign in to use this" card instead.
+const PERSONAL: Record<string, string> = {
+  mybets: 'Track the bets you place and see how you’re doing against booker’s picks.',
+  alerts: 'Get told when there’s value in your leagues, a price in your slip moves, or a slip settles.',
+  safe: 'Set daily and weekly limits that booker enforces, and take a break when you need one.',
+  settings: 'Your leagues, bankroll, odds format and notifications.',
+  rollover: 'Build a small daily rollover from the most likely picks.',
+  check: 'Paste any SportyBet code and have booker rate every leg.',
+}
+
+function SignInWall({ section }: { section: string }) {
+  const sec = SECTIONS.find((s) => s.id === section)
+  return (
+    <div className="card signin-wall">
+      <span className="eyebrow">{sec?.label}</span>
+      <h2>Create a free account to use this</h2>
+      <p className="t2" style={{ margin: 0 }}>{PERSONAL[section]}</p>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn pri" type="button" onClick={() => askToSignIn('signup')}>Create account</button>
+        <button className="btn" type="button" onClick={() => askToSignIn('signin')}>Sign in</button>
+      </div>
+    </div>
+  )
+}
+
+function AccountChip({ onClose }: { onClose: () => void }) {
+  const { accounts, user, signOut } = useAuth()
+  if (!accounts) return null
+  if (!user) {
+    return (
+      <div className="card acct-cta">
+        <b style={{ fontSize: 14 }}>Save slips, track bets, get alerts</b>
+        <button className="btn pri sm" type="button" onClick={() => { onClose(); askToSignIn('signup') }}>Create free account</button>
+        <button className="btn sm" type="button" onClick={() => { onClose(); askToSignIn('signin') }}>Sign in</button>
+      </div>
+    )
+  }
+  const label = user.name || user.email || 'Your account'
+  return (
+    <div className="card acct">
+      <span className="av">{user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : label.slice(0, 1).toUpperCase()}</span>
+      <span className="who"><b><span>{label}</span></b>{user.name && user.email && <span className="t3">{user.email}</span>}{user.admin && <span className="t3">Admin</span>}</span>
+      <button className="btn ghost sm" type="button" onClick={() => { onClose(); signOut() }}>Sign out</button>
+    </div>
+  )
+}
 
 function StakeCard() {
   const { usage } = useAccount()
@@ -68,6 +116,7 @@ function StakeCard() {
 
 function StatusCard() {
   const { status, error, startScan } = useStatus()
+  const admin = !!useAuth().user?.admin
   const [, tick] = useState(0)
   useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 30000); return () => window.clearInterval(id) }, [])
   const scan = status?.scan
@@ -85,10 +134,10 @@ function StatusCard() {
           ? `Scanning: ${scan.stages[scan.stage]?.label.toLowerCase() ?? ''}`
           : `Last scan ${ago(status?.lastScanMs)}${next ? ` · next in ${next}` : scan?.intervalMin === 0 ? ' · auto-scan off' : ''}`}
       </div>
-      <button className="btn sm" type="button" style={{ width: '100%' }} disabled={!!scan?.running || !!error}
+      {admin && <button className="btn sm" type="button" style={{ width: '100%' }} disabled={!!scan?.running || !!error}
         onClick={() => { startScan(); location.hash = '#/predictions' }}>
         {scan?.running ? 'Scanning…' : <>Run a scan <span className="kbd">⌘↵</span></>}
-      </button>
+      </button>}
     </div>
   )
 }
@@ -111,6 +160,7 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
         <a className="logo-link" href="#/predictions" onClick={onClose}><Logo /><span className="logo-word">booker</span></a>
         <nav className="snav" aria-label="Sections">{visible.filter((x) => !x.lower).map(item)}</nav>
         <nav className="snav lower" aria-label="You">{visible.filter((x) => x.lower).map(item)}</nav>
+        <AccountChip onClose={onClose} />
         <StakeCard />
         <StatusCard />
         <p className="side-foot">18+ · Predictions are not guarantees · Gamble responsibly</p>
@@ -156,6 +206,9 @@ export default function App() {
   const { error } = useOptions()
   const { startScan, status } = useStatus()
   const { settings, onBreak } = useAccount()
+  const auth = useAuth()
+  const admin = !!auth.user?.admin
+  const visitor = auth.accounts && !auth.user
   const [menu, setMenu] = useState(false)
   const [search, setSearch] = useState(false)
   const parts = pathname.slice(1).split('/')
@@ -168,6 +221,13 @@ export default function App() {
     requestAnimationFrame(() => window.scrollTo({ top: 0 }))
   }, [current, section, sub])
 
+  // A visitor tried to change something that needs an account (book a code, save a slip...).
+  useEffect(() => {
+    const ask = () => askToSignIn('signup')
+    window.addEventListener('booker:signin-needed', ask)
+    return () => window.removeEventListener('booker:signin-needed', ask)
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return
@@ -176,14 +236,20 @@ export default function App() {
       // Cmd/Ctrl + Enter: run the visible page's form, or start a scan on the predictions page.
       const form = [...document.querySelectorAll<HTMLFormElement>('main form, .modal form')].find((f) => f.offsetParent !== null)
       if (form) { e.preventDefault(); form.requestSubmit(); return }
-      if (section === 'predictions' && !status?.scan.running) { e.preventDefault(); startScan() }
+      if (section === 'predictions' && admin && !status?.scan.running) { e.preventDefault(); startScan() }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [startScan, status?.scan.running, section])
+  }, [startScan, status?.scan.running, section, admin])
 
+  if (!auth.ready) return <div className="onb" aria-busy="true" />
+  if (auth.recovering) return <Auth mode="reset" />
+  if (section === 'auth') {
+    const mode = (['signin', 'signup', 'forgot', 'reset'] as const).includes(sub as AuthMode) ? (sub as AuthMode) : 'signin'
+    return <Auth mode={mode} />
+  }
   if (section === 'how') return <HowItWorks />
-  if (section === 'ops') return <Ops />
+  if (section === 'ops') return admin ? <Ops /> : <Navigate to="/predictions" replace />
   if (settings && !settings.onboarded && !STANDALONE.has(section)) return <Onboarding />
   const known = current || ['match', 'price', 'team'].includes(section)
   if (section in REDIRECTS || !known) return <Navigate to={`/${REDIRECTS[section] ?? 'predictions'}`} replace />
@@ -199,9 +265,10 @@ export default function App() {
           <a className="logo-link" href="#/predictions"><Logo size={24} /><span className="logo-word" style={{ fontSize: 18 }}>booker</span></a>
           <span className="grow" />
           <button className="btn ghost icon" type="button" aria-label="Search" onClick={() => setSearch(true)}><Icon d={ICONS.search} /></button>
-          <button className="btn sm pri" type="button" disabled={!!status?.scan.running} onClick={() => { startScan(); location.hash = '#/predictions' }}>
+          {admin && <button className="btn sm pri" type="button" disabled={!!status?.scan.running} onClick={() => { startScan(); location.hash = '#/predictions' }}>
             {status?.scan.running ? 'Scanning…' : 'Scan'}
-          </button>
+          </button>}
+          {auth.accounts && !auth.user && <button className="btn sm pri" type="button" onClick={() => askToSignIn('signin')}>Sign in</button>}
         </div>
         <main className="main">
           {error && <div className="note-box neg">Couldn't reach the booker server: {error}</div>}
@@ -211,21 +278,22 @@ export default function App() {
             specifier={parts[4] && parts[4] !== '-' ? decodeURIComponent(parts[4]) : ''} />}
           <div {...show('accumulators')}>{onBreak && <BreakNote />}<Accumulators tab={section === 'accumulators' ? sub : undefined} /></div>
           {section === 'live' && <Live />}
-          {section === 'mybets' && <MyBets />}
+          {visitor && section in PERSONAL && <SignInWall section={section} />}
+          {!visitor && section === 'mybets' && <MyBets />}
           {section === 'record' && <Record tab={sub} />}
-          <div {...show('check')}>
+          {!visitor && <div {...show('check')}>
             <PageHead title="Check a code" sub="Paste any SportyBet booking code. booker rates every leg against the model and suggests safer or riskier swaps, then re-books it for you if you want." />
             <Check />
-          </div>
-          <div {...show('rollover')}>
+          </div>}
+          {!visitor && <div {...show('rollover')}>
             <PageHead title="Rollover" sub="A small daily accumulator built from the most likely picks, with the chance of surviving each day of a ladder." />
             {onBreak ? <BreakNote /> : <Rollover />}
-          </div>
+          </div>}
           {(section === 'leagues' || section === 'team') && <Teams sub={section === 'leagues' ? sub : undefined} id={section === 'team' ? decodeURIComponent(sub ?? '') : undefined} />}
           <div {...show('lab')}><Lab active={section === 'lab'} /></div>
-          {section === 'alerts' && <Alerts />}
-          {section === 'safe' && <PlaySafe />}
-          {section === 'settings' && <Settings section={sub} />}
+          {!visitor && section === 'alerts' && <Alerts />}
+          {!visitor && section === 'safe' && <PlaySafe />}
+          {!visitor && section === 'settings' && <Settings section={sub} />}
           <p className="legal">18+ · Predictions are not guarantees · Gamble responsibly. booker reads SportyBet's public odds; a booking code only reserves a betslip, it never places a bet. <Link to="/how">How booker works</Link></p>
         </main>
       </div>

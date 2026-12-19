@@ -10,7 +10,20 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from . import account, history
+from . import account, history, users
+
+
+def for_everyone(fn, *args, **kwargs) -> int:
+    """Run an alert pass once per user (each with their own settings, slips and watchlist). One user's failure
+    doesn't stop the others."""
+    n = 0
+    for uid in users.all_ids():
+        try:
+            with users.acting_as(users.as_background(uid)):
+                n += fn(*args, **kwargs)
+        except Exception:  # noqa: BLE001 - alerts are best effort
+            continue
+    return n
 
 
 def _short(fixture: str) -> str:

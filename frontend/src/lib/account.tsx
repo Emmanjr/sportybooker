@@ -2,12 +2,13 @@
 // tab is visible), the reality-check reminder, and browser notifications for new alerts when you turn them on.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from './api'
+import { useAuth } from './auth'
 import { setDisplayPrefs } from './format'
 
 export interface Settings {
   onboarded: boolean; adultConfirmedMs: number | null
   bankroll: number | null; risk: 'conservative' | 'balanced' | 'aggressive'; slipMode: 'acca' | 'singles'; warnPriceMoved: boolean
-  oddsFormat: 'decimal' | 'fractional' | 'american'; timeZone: string; reduceMotion: boolean
+  oddsFormat: 'decimal' | 'fractional' | 'american'; timeZone: string; deviceTimeZone: string; reduceMotion: boolean
   leagues: string[]
   notify: { value: boolean; odds: boolean; lineups: boolean; goals: boolean; results: boolean }
   push: boolean; quiet: { on: boolean; start: string; end: string }
@@ -19,7 +20,7 @@ export interface Limits { daily_stake: number | null; weekly_loss: number | null
 export interface PendingChange { id: number; field: keyof Limits; value: number | null; requested_ms: number; effective_ms: number }
 export interface Usage {
   stakedToday: number; codesToday: number; netWeek: number; lossWeek: number; minutesToday: number
-  limits: Limits; pending: PendingChange[]; breakUntil: number | null; resetsMs: number
+  limits: Limits; pending: PendingChange[]; breakUntil: number | null; resetsMs: number; weekResetsMs?: number
 }
 export interface Alert { id: number; at_ms: number; kind: string; title: string; body: string; link: string | null; read: number }
 
@@ -49,6 +50,10 @@ function inQuietHours(q: Settings['quiet'], d = new Date()): boolean {
 }
 
 export function AccountProvider({ children }: { children: ReactNode }) {
+  // Personal data only exists for someone signed in (or the local user on your own machine).
+  const { user } = useAuth()
+  const who = user?.id ?? null
+  const signedIn = user !== null
   const [settings, setSettings] = useState<Settings | null>(null)
   const [usage, setUsage] = useState<Usage | null>(null)
   const [alerts, setAlerts] = useState<Alert[]>([])
@@ -58,15 +63,22 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   settingsRef.current = settings
 
   const refresh = useCallback(async () => {
+    if (!signedIn) { setSettings(null); setUsage(null); return }
     try {
       const d = await api<{ settings: Settings; usage: Usage }>('/api/account')
       setSettings(d.settings); setUsage(d.usage)
       setDisplayPrefs(d.settings.oddsFormat, d.settings.timeZone)
       document.documentElement.toggleAttribute('data-reduce-motion', !!d.settings.reduceMotion)
+      // Tell the server this device's time zone, so "today" for Play safe limits ends at your midnight.
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+      if (tz && d.settings.deviceTimeZone !== tz) {
+        api<Settings>('/api/account/settings', { deviceTimeZone: tz }, 'PATCH').then(setSettings).catch(() => {})
+      }
     } catch { /* the server banner already shows connection problems */ }
-  }, [])
+  }, [signedIn, who])
 
   const refreshAlerts = useCallback(async () => {
+    if (!signedIn) { setAlerts([]); setUnread(0); seen.current = null; return }
     try {
       const d = await api<{ alerts: Alert[]; unread: number }>('/api/alerts')
       setAlerts(d.alerts); setUnread(d.unread)
@@ -80,7 +92,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       }
       seen.current = newest
     } catch { /* optional */ }
-  }, [])
+  }, [signedIn, who])
 
   useEffect(() => {
     refresh(); refreshAlerts()
@@ -91,6 +103,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   // Time on booker: count a minute for each minute the tab is visible.
   useEffect(() => {
+    if (!signedIn) return
     const id = window.setInterval(async () => {
       if (document.visibilityState !== 'visible') return
       try {
@@ -99,7 +112,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       } catch { /* optional */ }
     }, 60000)
     return () => window.clearInterval(id)
-  }, [])
+  }, [signedIn, who])
 
   const update = useCallback(async (patch: Partial<Settings>) => {
     const s = await api<Settings>('/api/account/settings', patch, 'PATCH')

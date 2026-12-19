@@ -151,26 +151,60 @@ def league_odds(key: str, force: bool = False) -> tuple[list[dict] | None, str |
     return events, None
 
 
+# Words that say nothing about which club it is. "City", "United", "Real" and "Town" are NOT here: they're what
+# tells Manchester City from Manchester United, or Real Madrid from Atletico Madrid.
 _NOISE = {"fc", "sc", "cf", "ac", "as", "sv", "cd", "ud", "sd", "rc", "afc", "ca", "sl", "sk", "fk", "bk", "if",
-          "the", "club", "de", "city", "united", "utd", "town", "1.", "real", "calcio", "1899", "1846", "04", "05"}
+          "the", "club", "de", "1", "calcio", "1899", "1846", "04", "05"}
+_SAME = {"utd": "united", "man": "manchester", "atl": "atletico", "st": "saint", "wolves": "wolverhampton"}
+# Short names that share no word with the full one.
+_ALIASES = {"psg": "paris saint germain", "paris sg": "paris saint germain", "spurs": "tottenham hotspur",
+            "inter": "inter milan", "internazionale": "inter milan", "gladbach": "borussia monchengladbach"}
 
 
 def _tokens(name: str) -> set[str]:
-    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
-    toks = set(re.findall(r"[a-z0-9]+", s))
+    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower().strip()
+    s = _ALIASES.get(s, s)
+    toks = {_SAME.get(t, t) for t in re.findall(r"[a-z0-9]+", s)}
     core = toks - _NOISE
     return core or toks
 
 
+def _match(t: str, others: set[str]) -> bool:
+    """A word matches if it's the same, or one is an abbreviation (prefix of 3+ letters) of the other."""
+    return any(t == o or (min(len(t), len(o)) >= 3 and (t.startswith(o) or o.startswith(t))) for o in others)
+
+
 def _same_team(a: str, b: str) -> bool:
     ta, tb = _tokens(a), _tokens(b)
-    return bool(ta & tb) and (len(ta & tb) / min(len(ta), len(tb)) >= 0.5)
+    only_a = {t for t in ta if not _match(t, tb)}
+    only_b = {t for t in tb if not _match(t, ta)}
+    shared = len(ta) - len(only_a)
+    if not shared:
+        return False
+    # Each side has a word the other lacks ("city" vs "united", "real" vs "atletico"): two different clubs.
+    if only_a and only_b:
+        return False
+    return shared / min(len(ta), len(tb)) >= 0.5
 
 
-def find_event(events: list[dict], home: str, away: str) -> dict | None:
+def _kickoff_ms(e: dict) -> int | None:
+    from datetime import datetime
+
+    try:
+        return int(datetime.fromisoformat(str(e.get("commence_time")).replace("Z", "+00:00")).timestamp() * 1000)
+    except (TypeError, ValueError):
+        return None
+
+
+def find_event(events: list[dict], home: str, away: str, start_ms: int | None = None) -> dict | None:
+    """The bookmaker event for this fixture: both team names match and, when known, kick-off is within 3 hours."""
     for e in events:
-        if _same_team(e.get("home_team", ""), home) and _same_team(e.get("away_team", ""), away):
-            return e
+        if not (_same_team(e.get("home_team", ""), home) and _same_team(e.get("away_team", ""), away)):
+            continue
+        ko = _kickoff_ms(e)
+        if start_ms and ko and abs(ko - start_ms) > 3 * 3_600_000:
+            continue
+        return e
     return None
 
 
@@ -192,7 +226,7 @@ def compare(pick: dict) -> dict:
     if events is None:
         return {"books": [], "note": why}
     home, _, away = (pick.get("fixture") or "").partition(" vs ")
-    ev = find_event(events, home, away)
+    ev = find_event(events, home, away, pick.get("startMs"))
     if not ev:
         return {"books": [], "note": "This match wasn't found at other bookmakers yet."}
     oid = str(pick.get("outcomeId"))

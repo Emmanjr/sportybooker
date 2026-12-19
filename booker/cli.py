@@ -237,6 +237,12 @@ def main(argv: list[str] | None = None) -> int:
             return 3
 
         if picks and args.book:
+            from . import account
+
+            why = account.booking_block(None, require_stake=False)
+            if why:
+                _err(f"Not booked: {why}")
+                return 4
             result["booking"] = service.book(client, [c.to_selection() for c in picks])
             from . import history
 

@@ -13,6 +13,7 @@ import '@fontsource/jetbrains-mono/latin-600.css'
 import './index.css'
 import './design.css'
 import { AccountProvider } from './lib/account'
+import { AuthProvider } from './lib/auth'
 import { applySavedTheme } from './lib/theme'
 import { OptionsProvider } from './lib/options'
 import { StatusProvider } from './lib/status'
@@ -26,9 +27,11 @@ createRoot(document.getElementById('root') as HTMLElement).render(
       <OptionsProvider>
         <ToastProvider>
           <StatusProvider>
-            <AccountProvider>
-              <App />
-            </AccountProvider>
+            <AuthProvider>
+              <AccountProvider>
+                <App />
+              </AccountProvider>
+            </AuthProvider>
           </StatusProvider>
         </ToastProvider>
       </OptionsProvider>

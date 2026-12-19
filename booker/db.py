@@ -239,6 +239,15 @@ def ensure_schema(con: Any, script: str) -> None:
             _schemas_done.add(key)
 
 
+def columns(con: Any, table: str) -> list[str]:
+    """A table's column names in order ([] if it doesn't exist), on either engine."""
+    if isinstance(con, PgConnection):
+        rows = con.execute("SELECT column_name FROM information_schema.columns WHERE table_name = ?"
+                           " AND table_schema = current_schema() ORDER BY ordinal_position", (table,)).fetchall()
+        return [r[0] for r in rows]
+    return [r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()]
+
+
 def reset_connection() -> None:
     """Drop this thread's Postgres connection (after a network error, so the next call reconnects)."""
     raw = getattr(_local, "raw", None)

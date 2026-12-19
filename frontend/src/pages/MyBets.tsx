@@ -88,7 +88,7 @@ export default function MyBets() {
     try { await api(`/api/bets/${b.id}`, { status }, 'PATCH'); await load(); refresh() } catch (e) { toast(errorText(e), 'err') }
   }
   async function remove(b: Bet) {
-    try { await api(`/api/bets/${b.id}`, undefined, 'DELETE'); await load(); refresh(); toast('Bet removed', 'ok') } catch (e) { toast(errorText(e), 'err') }
+    try { await api(`/api/bets/${b.id}`, undefined, 'DELETE'); await load(); refresh(); toast('Bet removed. It still counts toward this week’s Play safe limits.', 'ok') } catch (e) { toast(errorText(e), 'err') }
   }
 
   const bets = (r?.bets ?? []).filter((b) => filter === 'all' || (filter === 'open' ? b.status === 'open' : b.status !== 'open'))

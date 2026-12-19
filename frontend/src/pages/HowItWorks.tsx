@@ -38,7 +38,11 @@ export default function HowItWorks() {
     <div className="pub">
       <header className="pub-top">
         <Link to="/how" className="logo-link"><Logo /><span className="logo-word">booker</span></Link>
-        <nav><a href="#how-steps">How it works</a><Link to="/record">Track record</Link><a href="#faq">FAQ</a></nav>
+        <nav>
+          <a href="#how-steps" onClick={(e) => { e.preventDefault(); document.getElementById('how-steps')?.scrollIntoView({ behavior: 'smooth' }) }}>How it works</a>
+          <Link to="/record">Track record</Link>
+          <a href="#faq" onClick={(e) => { e.preventDefault(); document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth' }) }}>FAQ</a>
+        </nav>
         <Link className="btn pri sm" to="/predictions">Get started</Link>
       </header>
       <section className="pub-hero">

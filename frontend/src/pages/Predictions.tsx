@@ -1,14 +1,16 @@
 // Home: the autonomous scan's published value predictions, each with its reasoning, plus what was held back.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ConfBars, EmptyState, FormSquares, Icon, ICONS, Legend, ModelBook, PageHead, Q, Seg, StatCard,
   ago, kickoff, pct0, signedPct, splitFixture, units,
 } from '../components/bk'
+import { NumberRoll, SmoothCollapse } from '../components/motion'
 import { PostToX } from '../components/PostToX'
 import { ResearchPanel } from '../components/Research'
 import { ScanPanel } from '../components/ScanPanel'
 import { api, errorText } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { fmtOdds } from '../lib/format'
 import { basket, useBasket } from '../lib/basket'
 import { useStatus } from '../lib/status'
@@ -40,10 +42,15 @@ export const priceHref = (p: { eventId: string; marketId: string; outcomeId: str
 export function Price({ p }: { p: FeedPick }) {
   const from = p.publishedOdds
   const moved = from != null && Math.abs(from - p.odds) >= 0.005
+  const down = moved && p.odds < (from as number)
   return (
     <Link to={priceHref(p)} className="price-cell" onClick={(e) => e.stopPropagation()} title="Price history and other bookmakers">
       <span className="mono">@ {fmtOdds(p.odds)}</span>
-      {moved ? <span className={p.odds < (from as number) ? 'wrn' : 'pos'}>{p.odds < (from as number) ? '▼' : '▲'} from {fmtOdds(from)}</span> : <span className="t3">steady</span>}
+      {moved ? (
+        <span className={`price-move ${down ? 'down' : 'up'}`}>
+          {down ? '▼' : '▲'} {fmtOdds(from)}
+        </span>
+      ) : <span className="t3">steady</span>}
     </Link>
   )
 }
@@ -84,16 +91,18 @@ export const singleTicket = (p: Pick): Ticket => ({
   avgEdge: p.edge, expectedReturn: p.winProb != null ? p.winProb * p.odds - 1 : null, selections: [p], booking: null,
 })
 
-function Row({ p, open, onToggle }: { p: FeedPick; open: boolean; onToggle: () => void }) {
+function Row({ p, open, topPick, onToggle }: { p: FeedPick; open: boolean; topPick?: boolean; onToggle: () => void }) {
   const ko = kickoff(p.startTime)
   return (
-    <div className={`pred-row${open ? ' open' : ''}`}>
-      <div className="pred-grid" onClick={onToggle} role="button" tabIndex={0} aria-expanded={open}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle() } }}>
+    <div className={`pred-row${open ? ' open' : ''}${topPick ? ' top-pick' : ''}`}>
+      <div className="pred-grid" onClick={onToggle}>
         <div className="ko"><b className="tnum">{ko.time}</b><span>{ko.day}</span><span className="lg">{p.league}</span></div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
           <Link className="fx-name" to={`/match/${encodeURIComponent(p.eventId)}`} onClick={(e) => e.stopPropagation()}>{p.fixture.replace(' vs ', ' v ')}</Link>
-          <span className="t2" style={{ fontSize: 13 }}>{p.pick} <span className="t3">· {marketName(p.market)}</span></span>
+          <span className="t2" style={{ fontSize: 13 }}>
+            {p.pick} <span className="t3">· {marketName(p.market)}</span>
+            {topPick && <span className="badge b-pos" style={{ marginLeft: 6, height: 18, fontSize: 11 }}>Top edge</span>}
+          </span>
         </div>
         <Price p={p} />
         <ModelBook model={p.modelProb} book={p.bookProb} blended={null} />
@@ -102,9 +111,12 @@ function Row({ p, open, onToggle }: { p: FeedPick; open: boolean; onToggle: () =
           <ConfBars level={p.confidence} /><span className="t2" style={{ fontSize: 12 }}>{p.confidenceLabel}</span>
         </div>
         <AddButton p={p} />
-        <span className="btn ghost sm icon" aria-hidden><Icon d={ICONS.chevron} size={16} className="chev" /></span>
+        <button type="button" className="btn ghost sm icon" aria-expanded={open} aria-label={open ? 'Hide reasoning' : 'Why this pick?'}
+          onClick={(e) => { e.stopPropagation(); onToggle() }}>
+          <Icon d={ICONS.chevron} size={16} className="chev" />
+        </button>
       </div>
-      {open && <Why p={p} />}
+      <SmoothCollapse open={open}><Why p={p} /></SmoothCollapse>
     </div>
   )
 }
@@ -153,22 +165,38 @@ function PCard({ p }: { p: FeedPick }) {
         </button>
         <AddButton p={p} />
       </div>
-      {open && <Why p={p} />}
+      <SmoothCollapse open={open}><Why p={p} /></SmoothCollapse>
     </div>
   )
 }
 
 export default function Predictions() {
   const { scanVersion, startScan, status } = useStatus()
+  const admin = !!useAuth().user?.admin
+  const [searchParams, setSearchParams] = useSearchParams()
   const [feed, setFeed] = useState<Feed | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [day, setDay] = useState<Day>('all')
-  const [league, setLeague] = useState('all')
+  const [league, setLeague] = useState(() => searchParams.get('league') || 'all')
   const [market, setMarket] = useState('all')
   const [minConf, setMinConf] = useState(1)
   const [rank, setRank] = useState<'edge' | 'conf'>('edge')
   const [openId, setOpenId] = useState<string | null>(null)
   const toast = useToast()
+
+  useEffect(() => {
+    const q = searchParams.get('league')
+    if (q) setLeague(q)
+  }, [searchParams])
+
+  const pickLeague = (next: string) => {
+    setLeague(next)
+    if (next === 'all') {
+      if (searchParams.has('league')) { const p = new URLSearchParams(searchParams); p.delete('league'); setSearchParams(p, { replace: true }) }
+    } else {
+      setSearchParams({ league: next }, { replace: true })
+    }
+  }
 
   const load = useCallback(async () => {
     try { setFeed(await api<Feed>('/api/predictions')); setErr(null) } catch (e) { setErr(errorText(e)) }
@@ -205,9 +233,11 @@ export default function Predictions() {
           const text = `booker value predictions, ${today}\n` + rows.slice(0, 5).map((p) => `${p.fixture}: ${p.pick} @ ${fmtOdds(p.odds)} (edge ${signedPct(p.edge)})`).join('\n')
           try { await navigator.clipboard.writeText(text); toast('Top predictions copied to share', 'ok') } catch { toast('Couldn’t copy', 'err') }
         }}><Icon d={ICONS.share} size={16} />Share</button>
-        <button className="btn pri" type="button" disabled={running} onClick={() => startScan()}>
-          {running ? 'Scanning…' : <>Run a scan <span className="kbd">⌘↵</span></>}
-        </button>
+        {admin && (
+          <button className="btn pri" type="button" disabled={running} onClick={() => startScan()}>
+            {running ? 'Scanning…' : <>Run a scan <span className="kbd">⌘↵</span></>}
+          </button>
+        )}
       </PageHead>
 
       {err && <div className="note-box neg">{err}</div>}
@@ -216,14 +246,14 @@ export default function Predictions() {
       {status?.scan.error && !running && <div className="note-box neg">The last scan failed: {status.scan.error}. The previous predictions are still shown.</div>}
 
       <section className="grid-stats stagger" aria-label="Summary">
-        <StatCard k="Published" v={<>{rows.length} <small>of {feed?.fixtures ?? 0} scanned</small></>}
+        <StatCard k="Published" v={<><NumberRoll value={rows.length} format={(n) => String(Math.round(n))} ms={380} /> <small>of {feed?.fixtures ?? 0} scanned</small></>}
           s={`${held.length} held back by the caution rules`} />
-        <StatCard k="Average edge" tone="pos" v={avgEdge == null ? '–' : signedPct(avgEdge)} s="Model price vs bookmaker price"
+        <StatCard k="Average edge" tone="pos" v={avgEdge == null ? '–' : <NumberRoll value={avgEdge} format={(n) => signedPct(n)} ms={420} />} s="Model price vs bookmaker price"
           help="Edge = the model’s win chance × the odds − 1. +6% means that, if the model is right, every ₦100 staked returns ₦106 on average." />
-        <StatCard k="Hit rate · last 30 days" v={rec?.hitRate == null ? '–' : <>{pct0(rec.hitRate)} <small>vs {pct0(rec.expected)} expected</small></>}
+        <StatCard k="Hit rate · last 30 days" v={rec?.hitRate == null ? '–' : <><NumberRoll value={rec.hitRate} format={pct0} ms={480} /> <small>vs {pct0(rec.expected)} expected</small></>}
           s={rec?.settled ? `${rec.won} won · ${rec.lost} lost · all settled picks` : 'No settled predictions yet'} />
         <StatCard k="Profit · last 30 days" tone={rec && rec.profit < 0 ? 'neg' : rec?.settled ? 'pos' : ''}
-          v={rec?.settled ? <>{units(rec.profit)} <small>units</small></> : '–'}
+          v={rec?.settled ? <><NumberRoll value={rec.profit} format={(n) => units(n)} ms={480} /> <small>units</small></> : '–'}
           s={rec?.worstWeek != null ? `1 unit per pick · worst week ${units(rec.worstWeek)}` : '1 unit staked on every published pick'}
           help="Profit if you’d staked 1 unit on every published prediction at the odds shown when it was published. Losses count in full." />
       </section>
@@ -231,8 +261,11 @@ export default function Predictions() {
       <section className="filters" aria-label="Filters">
         <Seg<Day> label="Day" value={day} onChange={setDay} options={[['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['weekend', 'Weekend']]} />
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button type="button" className={`chip${league === 'all' ? ' on' : ''}`} onClick={() => setLeague('all')}>All leagues</button>
-          {leagues.map((l) => <button key={l} type="button" className={`chip${league === l ? ' on' : ''}`} onClick={() => setLeague(l)}>{l}</button>)}
+          <button type="button" className={`chip${league === 'all' ? ' on' : ''}`} onClick={() => pickLeague('all')}>All leagues</button>
+          {leagues.map((l) => <button key={l} type="button" className={`chip${league === l ? ' on' : ''}`} onClick={() => pickLeague(l)}>{l}</button>)}
+          {league !== 'all' && !leagues.includes(league) && (
+            <button type="button" className="chip on" onClick={() => pickLeague('all')}>{league} ×</button>
+          )}
         </div>
         <select className="pick-sel" value={market} onChange={(e) => setMarket(e.target.value)} aria-label="Market">
           {MARKETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -251,17 +284,17 @@ export default function Predictions() {
         </section>
       ) : !pub.length ? (
         <section className="card">
-          <EmptyState title={running ? 'The first scan is running' : 'No predictions yet'}>
+          <EmptyState scene="radar" title={running ? 'The first scan is running' : 'No predictions yet'}>
             <p>{running ? 'Predictions appear here as soon as it finishes, usually within a minute.'
               : 'booker scans every upcoming top-league match, prices it, and publishes only the picks with clear value. Run a scan to see today’s.'}</p>
-            {!running && <button className="btn pri" type="button" onClick={() => startScan()}>Run a scan</button>}
+            {!running && admin && <button className="btn pri" type="button" onClick={() => startScan()}>Run a scan</button>}
           </EmptyState>
         </section>
       ) : !rows.length ? (
         <section className="card">
           <EmptyState title="Nothing matches these filters">
             <p>{pub.length} prediction{pub.length === 1 ? '' : 's'} published in this scan. Try another day, league or market.</p>
-            <button className="btn" type="button" onClick={() => { setDay('all'); setLeague('all'); setMarket('all'); setMinConf(1) }}>Clear filters</button>
+            <button className="btn" type="button" onClick={() => { setDay('all'); pickLeague('all'); setMarket('all'); setMinConf(1) }}>Clear filters</button>
           </EmptyState>
         </section>
       ) : (
@@ -273,8 +306,9 @@ export default function Predictions() {
                 <span>Edge</span><span>Confidence</span><span /><span />
               </div>
               <div className="stagger">
-                {rows.map((p) => (
-                  <Row key={p.eventId} p={p} open={openId === p.eventId} onToggle={() => setOpenId((o) => (o === p.eventId ? null : p.eventId))} />
+                {rows.map((p, idx) => (
+                  <Row key={p.eventId} p={p} topPick={rank === 'edge' && idx === 0 && (p.edge ?? 0) >= 0.08}
+                    open={openId === p.eventId} onToggle={() => setOpenId((o) => (o === p.eventId ? null : p.eventId))} />
                 ))}
               </div>
             </div>

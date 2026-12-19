@@ -2,7 +2,8 @@
 // record on the team and its next fixtures, the watchlist, and the league tables.
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { EmptyState, FormSquares, ICONS, Icon, PageHead, StatCard, initials, kickoff, signedPct, units } from '../components/bk'
+import { EmptyState, FormSquares, ICONS, Icon, PageHead, StatCard, kickoff, signedPct, units } from '../components/bk'
+import { TeamShield } from '../components/motion'
 import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
 import { useToast } from '../lib/toast'
@@ -36,7 +37,7 @@ export function SearchBox({ autoFocus, onPick }: { autoFocus?: boolean; onPick?:
     const id = window.setTimeout(() => api<Hit[]>(`/api/search?q=${encodeURIComponent(q)}`).then((h) => { if (on) { setHits(h); setSel(0) } }).catch(() => {}), 150)
     return () => { on = false; window.clearTimeout(id) }
   }, [q])
-  const go = (h: Hit) => { nav(h.type === 'league' ? '/predictions' : hitHref(h)); setQ(''); setHits([]); onPick?.() }
+  const go = (h: Hit) => { nav(hitHref(h)); setQ(''); setHits([]); onPick?.() }
   return (
     <div className="search">
       <label className="inp search-inp"><Icon d={ICONS.search} size={16} />
@@ -97,7 +98,7 @@ function TeamPage({ id, onFollow }: { id: string; onFollow: () => void }) {
   return (
     <>
       <section className="card team-head">
-        <span className="team-mark">{initials(t.name)}</span>
+        <TeamShield name={t.name} size={56} />
         <div style={{ flex: 1, minWidth: 0 }}><h1 style={{ margin: 0 }}>{t.name}</h1><span className="t2">{t.league ?? 'League not in this scan'}</span></div>
         <button className={`btn ${t.following ? 'inv' : ''}`} type="button" onClick={follow}><Icon d={ICONS.star} size={15} />{t.following ? 'Following' : 'Follow'}</button>
       </section>

@@ -100,7 +100,7 @@ export function OutcomeWhy({ leg }: { leg: { fixture: string; start_ms?: number;
   if (typeof state === 'string') return <span className="neg sub">{state}</span>
   if (!state.reason) return <span className="sub">{state.note ?? 'No clear explanation found.'}</span>
   return (
-    <span className="why" title={state.sources.map((s) => s.title).join('\n')}>
+    <span className="outcome-why" title={state.sources.map((s) => s.title).join('\n')}>
       <span className={`badge ${state.reason === 'disrupted' ? 'weak' : state.reason === 'expected' ? 'value' : ''}`}>{REASON[state.reason]}</span>
       {state.confidence != null && <span className="sub"> {Math.round(state.confidence * 100)}%</span>}
       {state.sources[0] && <> <a className="sub" href={state.sources[0].url} target="_blank" rel="noopener noreferrer">source</a></>}

@@ -3,8 +3,10 @@
 // hidden, so switching sections never loses it.
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, useLocation } from 'react-router-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import { Icon, ICONS, Logo, PageHead, ago, until } from './components/bk'
 import { BookingSlip, SlipSheetButton } from './components/BookingSlip'
+import { BookerMotionProvider, EASE_OUT, SPRING_SNAPPY } from './components/motion'
 import { naira, useAccount } from './lib/account'
 import { askToSignIn, useAuth } from './lib/auth'
 import { useOptions } from './lib/options'
@@ -28,13 +30,13 @@ import Rollover from './pages/Rollover'
 import Settings from './pages/Settings'
 import Teams, { SearchBox } from './pages/Teams'
 
-interface Section { id: string; label: string; icon: string; title: string; lower?: boolean; risky?: boolean }
+interface Section { id: string; label: string; mobileLabel?: string; icon: string; title: string; lower?: boolean; risky?: boolean }
 export const SECTIONS: Section[] = [
   { id: 'predictions', label: 'Predictions', icon: ICONS.predictions, title: 'Value predictions' },
-  { id: 'accumulators', label: 'Accumulators', icon: ICONS.accumulators, title: 'Accumulators' },
+  { id: 'accumulators', label: 'Accumulators', mobileLabel: 'Accas', icon: ICONS.accumulators, title: 'Accumulators' },
   { id: 'live', label: 'Live', icon: ICONS.live, title: 'Live' },
-  { id: 'mybets', label: 'My bets', icon: ICONS.mybets, title: 'My bets' },
-  { id: 'record', label: 'Results & record', icon: ICONS.record, title: 'Results & record' },
+  { id: 'mybets', label: 'My bets', mobileLabel: 'My bets', icon: ICONS.mybets, title: 'My bets' },
+  { id: 'record', label: 'Results & record', mobileLabel: 'Results', icon: ICONS.record, title: 'Results & record' },
   { id: 'check', label: 'Check a code', icon: ICONS.check, title: 'Check a code' },
   { id: 'rollover', label: 'Rollover', icon: ICONS.rollover, title: 'Rollover', risky: true },
   { id: 'leagues', label: 'Teams & leagues', icon: ICONS.teams, title: 'Teams & leagues' },
@@ -142,9 +144,15 @@ function StatusCard() {
   )
 }
 
-function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+function Sidebar({ open, onClose, onSearch }: { open: boolean; onClose: () => void; onSearch: () => void }) {
   const { liveCount } = useStatus()
   const { unread, settings } = useAccount()
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
   const item = (sec: Section) => (
     <NavLink key={sec.id} to={`/${sec.id}`} onClick={onClose}>
       <Icon d={sec.icon} /><span className="grow">{sec.label}</span>
@@ -157,7 +165,14 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
     <>
       {open && <div className="scrim" onClick={onClose} aria-hidden />}
       <aside className={`side${open ? ' open' : ''}`} aria-label="Main">
-        <a className="logo-link" href="#/predictions" onClick={onClose}><Logo /><span className="logo-word">booker</span></a>
+        <div className="side-top">
+          <a className="logo-link" href="#/predictions" onClick={onClose}><Logo /><span className="logo-word">booker</span></a>
+          <button type="button" className="side-search" onClick={() => { onClose(); onSearch() }} aria-label="Search teams, leagues or fixtures">
+            <Icon d={ICONS.search} size={15} />
+            <span className="grow">Search…</span>
+            <span className="kbd">⌘K</span>
+          </button>
+        </div>
         <nav className="snav" aria-label="Sections">{visible.filter((x) => !x.lower).map(item)}</nav>
         <nav className="snav lower" aria-label="You">{visible.filter((x) => x.lower).map(item)}</nav>
         <AccountChip onClose={onClose} />
@@ -169,42 +184,63 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   )
 }
 
+function BreakNote() {
+  return <div className="note-box"><b>You’re on a break.</b> Accumulators, rollover and booking codes are off until it ends. <Link to="/safe">Play safe</Link></div>
+}
+
 function RealityCheck() {
   const { usage, settings } = useAccount()
   const [shown, setShown] = useState(() => +(sessionStorage.getItem('booker.reality') ?? 0))
   const every = settings?.realityMinutes ?? 0
   const due = every > 0 && usage ? Math.floor(usage.minutesToday / every) : 0
-  if (!usage || !every || due <= shown || due === 0) return null
+  const open = !!usage && !!every && due > shown && due > 0
   const close = () => { sessionStorage.setItem('booker.reality', String(due)); setShown(due) }
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
   return (
-    <div className="modal-wrap" role="dialog" aria-modal="true" aria-label="Reality check">
-      <div className="scrim" aria-hidden />
-      <div className="card modal" style={{ maxWidth: 420 }}>
-        <span className="eyebrow">Reality check</span>
-        <h2 style={{ margin: 0 }}>You’ve been on booker for {usage.minutesToday} min today</h2>
-        <p className="t2" style={{ margin: 0 }}>Staked today {naira(usage.stakedToday)} · {usage.codesToday} booking code{usage.codesToday === 1 ? '' : 's'} · net this week {usage.netWeek >= 0 ? '+' : '−'}{naira(Math.abs(usage.netWeek))}</p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn" type="button" onClick={close}>Keep going</button>
-          <Link className="btn inv" to="/safe" onClick={close}>Take a break</Link>
+    <AnimatePresence>
+      {open && usage && (
+        <div className="modal-wrap" role="dialog" aria-modal="true" aria-label="Reality check">
+          <motion.div className="scrim" aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} />
+          <motion.div className="card modal" style={{ maxWidth: 420 }}
+            initial={{ opacity: 0, y: 18, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.97 }} transition={SPRING_SNAPPY}>
+            <span className="eyebrow">Reality check</span>
+            <h2 style={{ margin: 0 }}>You’ve been on booker for {usage.minutesToday} min today</h2>
+            <p className="t2" style={{ margin: 0 }}>Staked today {naira(usage.stakedToday)} · {usage.codesToday} booking code{usage.codesToday === 1 ? '' : 's'} · net this week {usage.netWeek >= 0 ? '+' : '−'}{naira(Math.abs(usage.netWeek))}</p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn" type="button" onClick={close}>Keep going</button>
+              <Link className="btn inv" to="/safe" onClick={close}>Take a break</Link>
+            </div>
+          </motion.div>
         </div>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   )
 }
 
-function SearchModal({ onClose }: { onClose: () => void }) {
+function SearchModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <div className="modal-wrap top" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
-      <div className="scrim" onClick={onClose} aria-hidden />
-      <div className="modal-search"><SearchBox autoFocus onPick={onClose} /></div>
-    </div>
+    <AnimatePresence>
+      {open && (
+        <div className="modal-wrap top" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+          <motion.div className="scrim" onClick={onClose} aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} />
+          <motion.div className="modal-search" initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }} transition={{ duration: 0.2, ease: EASE_OUT }}>
+            <SearchBox autoFocus onPick={onClose} />
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   )
 }
 
 export default function App() {
   const { pathname } = useLocation()
   const { error } = useOptions()
-  const { startScan, status } = useStatus()
+  const { startScan, status, liveCount } = useStatus()
   const { settings, onBreak } = useAccount()
   const auth = useAuth()
   const admin = !!auth.user?.admin
@@ -243,71 +279,74 @@ export default function App() {
   }, [startScan, status?.scan.running, section, admin])
 
   if (!auth.ready) return <div className="onb" aria-busy="true" />
-  if (auth.recovering) return <Auth mode="reset" />
+  if (auth.recovering) return <BookerMotionProvider forceReduced={settings?.reduceMotion}><Auth mode="reset" /></BookerMotionProvider>
   if (section === 'auth') {
     const mode = (['signin', 'signup', 'forgot', 'reset'] as const).includes(sub as AuthMode) ? (sub as AuthMode) : 'signin'
-    return <Auth mode={mode} />
+    return <BookerMotionProvider forceReduced={settings?.reduceMotion}><Auth mode={mode} /></BookerMotionProvider>
   }
-  if (section === 'how') return <HowItWorks />
-  if (section === 'ops') return admin ? <Ops /> : <Navigate to="/predictions" replace />
-  if (settings && !settings.onboarded && !STANDALONE.has(section)) return <Onboarding />
+  if (section === 'how') return <BookerMotionProvider forceReduced={settings?.reduceMotion}><HowItWorks /></BookerMotionProvider>
+  if (section === 'ops') return admin ? <BookerMotionProvider forceReduced={settings?.reduceMotion}><Ops /></BookerMotionProvider> : <Navigate to="/predictions" replace />
+  if (settings && !settings.onboarded && !STANDALONE.has(section)) return <BookerMotionProvider forceReduced={settings?.reduceMotion}><Onboarding /></BookerMotionProvider>
   const known = current || ['match', 'price', 'team'].includes(section)
   if (section in REDIRECTS || !known) return <Navigate to={`/${REDIRECTS[section] ?? 'predictions'}`} replace />
   const show = (id: string) => ({ hidden: section !== id, className: 'page' })
   const slipCol = SLIP_PAGES.has(section)
-  const BreakNote = () => <div className="note-box"><b>You’re on a break.</b> Accumulators, rollover and booking codes are off until it ends. <Link to="/safe">Play safe</Link></div>
   return (
-    <div className={`shell${slipCol ? ' has-slip' : ''}`}>
-      <Sidebar open={menu} onClose={() => setMenu(false)} />
-      <div style={{ minWidth: 0 }}>
-        <div className="topbar">
-          <button className="btn ghost icon" type="button" aria-label="Open menu" onClick={() => setMenu(true)}><Icon d={ICONS.menu} /></button>
-          <a className="logo-link" href="#/predictions"><Logo size={24} /><span className="logo-word" style={{ fontSize: 18 }}>booker</span></a>
-          <span className="grow" />
-          <button className="btn ghost icon" type="button" aria-label="Search" onClick={() => setSearch(true)}><Icon d={ICONS.search} /></button>
-          {admin && <button className="btn sm pri" type="button" disabled={!!status?.scan.running} onClick={() => { startScan(); location.hash = '#/predictions' }}>
-            {status?.scan.running ? 'Scanning…' : 'Scan'}
-          </button>}
-          {auth.accounts && !auth.user && <button className="btn sm pri" type="button" onClick={() => askToSignIn('signin')}>Sign in</button>}
+    <BookerMotionProvider forceReduced={settings?.reduceMotion}>
+      <div className={`shell${slipCol ? ' has-slip' : ''}`}>
+        <Sidebar open={menu} onClose={() => setMenu(false)} onSearch={() => setSearch(true)} />
+        <div style={{ minWidth: 0 }}>
+          <div className="topbar">
+            <button className="btn ghost icon" type="button" aria-label="Open menu" onClick={() => setMenu(true)}><Icon d={ICONS.menu} /></button>
+            <a className="logo-link" href="#/predictions"><Logo size={24} /><span className="logo-word" style={{ fontSize: 18 }}>booker</span></a>
+            <span className="grow" />
+            <button className="btn ghost icon" type="button" aria-label="Search" onClick={() => setSearch(true)}><Icon d={ICONS.search} /></button>
+            {admin && <button className="btn sm pri" type="button" disabled={!!status?.scan.running} onClick={() => { startScan(); location.hash = '#/predictions' }}>
+              {status?.scan.running ? 'Scanning…' : 'Scan'}
+            </button>}
+            {auth.accounts && !auth.user && <button className="btn sm pri" type="button" onClick={() => askToSignIn('signin')}>Sign in</button>}
+          </div>
+          <main className="main">
+            {error && <div className="note-box neg">Couldn't reach the booker server: {error}</div>}
+            {section === 'predictions' && <Predictions />}
+            {section === 'match' && <Match eventId={decodeURIComponent(sub ?? '')} />}
+            {section === 'price' && <Price eventId={decodeURIComponent(parts[1] ?? '')} marketId={parts[2] ?? ''} outcomeId={parts[3] ?? ''}
+              specifier={parts[4] && parts[4] !== '-' ? decodeURIComponent(parts[4]) : ''} />}
+            <div {...show('accumulators')}>{onBreak && <BreakNote />}<Accumulators tab={section === 'accumulators' ? sub : undefined} /></div>
+            {section === 'live' && <Live />}
+            {visitor && section in PERSONAL && <SignInWall section={section} />}
+            {!visitor && section === 'mybets' && <MyBets />}
+            {section === 'record' && <Record tab={sub} />}
+            {!visitor && <div {...show('check')}>
+              <PageHead title="Check a code" sub="Paste any SportyBet booking code. booker rates every leg against the model and suggests safer or riskier swaps, then re-books it for you if you want." />
+              <Check />
+            </div>}
+            {!visitor && <div {...show('rollover')}>
+              <PageHead title="Rollover" sub="A small daily accumulator built from the most likely picks, with the chance of surviving each day of a ladder." />
+              {onBreak ? <BreakNote /> : <Rollover />}
+            </div>}
+            {(section === 'leagues' || section === 'team') && <Teams sub={section === 'leagues' ? sub : undefined} id={section === 'team' ? decodeURIComponent(sub ?? '') : undefined} />}
+            <div {...show('lab')}><Lab active={section === 'lab'} /></div>
+            {!visitor && section === 'alerts' && <Alerts />}
+            {!visitor && section === 'safe' && <PlaySafe />}
+            {!visitor && section === 'settings' && <Settings section={sub} />}
+            <p className="legal">18+ · Predictions are not guarantees · Gamble responsibly. booker reads SportyBet's public odds; a booking code only reserves a betslip, it never places a bet. <Link to="/how">How booker works</Link></p>
+          </main>
         </div>
-        <main className="main">
-          {error && <div className="note-box neg">Couldn't reach the booker server: {error}</div>}
-          {section === 'predictions' && <Predictions />}
-          {section === 'match' && <Match eventId={decodeURIComponent(sub ?? '')} />}
-          {section === 'price' && <Price eventId={decodeURIComponent(parts[1] ?? '')} marketId={parts[2] ?? ''} outcomeId={parts[3] ?? ''}
-            specifier={parts[4] && parts[4] !== '-' ? decodeURIComponent(parts[4]) : ''} />}
-          <div {...show('accumulators')}>{onBreak && <BreakNote />}<Accumulators tab={section === 'accumulators' ? sub : undefined} /></div>
-          {section === 'live' && <Live />}
-          {visitor && section in PERSONAL && <SignInWall section={section} />}
-          {!visitor && section === 'mybets' && <MyBets />}
-          {section === 'record' && <Record tab={sub} />}
-          {!visitor && <div {...show('check')}>
-            <PageHead title="Check a code" sub="Paste any SportyBet booking code. booker rates every leg against the model and suggests safer or riskier swaps, then re-books it for you if you want." />
-            <Check />
-          </div>}
-          {!visitor && <div {...show('rollover')}>
-            <PageHead title="Rollover" sub="A small daily accumulator built from the most likely picks, with the chance of surviving each day of a ladder." />
-            {onBreak ? <BreakNote /> : <Rollover />}
-          </div>}
-          {(section === 'leagues' || section === 'team') && <Teams sub={section === 'leagues' ? sub : undefined} id={section === 'team' ? decodeURIComponent(sub ?? '') : undefined} />}
-          <div {...show('lab')}><Lab active={section === 'lab'} /></div>
-          {!visitor && section === 'alerts' && <Alerts />}
-          {!visitor && section === 'safe' && <PlaySafe />}
-          {!visitor && section === 'settings' && <Settings section={sub} />}
-          <p className="legal">18+ · Predictions are not guarantees · Gamble responsibly. booker reads SportyBet's public odds; a booking code only reserves a betslip, it never places a bet. <Link to="/how">How booker works</Link></p>
-        </main>
+        {slipCol && <div className="slip-col"><BookingSlip /></div>}
+        <SlipSheetButton showOnDesktop={!slipCol} />
+        <nav className="tabbar" aria-label="Mobile sections">
+          {SECTIONS.filter((s) => MOBILE_TABS.includes(s.id)).map((s) => (
+            <NavLink key={s.id} to={`/${s.id}`}>
+              <Icon d={s.icon} size={20} />
+              {s.id === 'live' && liveCount > 0 && <span className="dotc live-dot" aria-hidden="true" />}
+              {s.mobileLabel ?? s.label}
+            </NavLink>
+          ))}
+        </nav>
+        <SearchModal open={search} onClose={() => setSearch(false)} />
+        <RealityCheck />
       </div>
-      {slipCol && <div className="slip-col"><BookingSlip /></div>}
-      <SlipSheetButton />
-      <nav className="tabbar" aria-label="Sections">
-        {SECTIONS.filter((s) => MOBILE_TABS.includes(s.id)).map((s) => (
-          <NavLink key={s.id} to={`/${s.id}`}>
-            <Icon d={s.icon} size={20} />{s.label.split(' ')[0]}
-          </NavLink>
-        ))}
-      </nav>
-      {search && <SearchModal onClose={() => setSearch(false)} />}
-      <RealityCheck />
-    </div>
+    </BookerMotionProvider>
   )
 }

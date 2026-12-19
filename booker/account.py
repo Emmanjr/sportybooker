@@ -104,6 +104,10 @@ def _migrate(con: Any) -> None:
     if not con.execute(f"SELECT 1 FROM settings WHERE user_id = ? AND k IN ({keys})", (users.SYSTEM_ID, *SYSTEM_KEYS)).fetchone():
         con.execute(f"UPDATE settings SET user_id = ? WHERE user_id = '' AND k IN ({keys})", (users.SYSTEM_ID, *SYSTEM_KEYS))
 
+# The default sign-off on posts to X. It used to carry #BettingTips; booker shouldn't advertise for gambling.
+X_FOOTER = "18+ · Gamble responsibly · Odds can change"
+OLD_X_FOOTER = "#SportyBet #BettingTips · 18+"
+
 DEFAULT_SETTINGS: dict[str, Any] = {
     "onboarded": False, "adultConfirmedMs": None,
     "bankroll": None, "risk": "balanced", "slipMode": "acca", "warnPriceMoved": True,
@@ -111,7 +115,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "leagues": [],
     "notify": {"value": True, "odds": True, "lineups": False, "goals": True, "results": True},
     "push": False, "quiet": {"on": True, "start": "23:00", "end": "07:00"},
-    "xFooter": "#SportyBet #BettingTips · 18+", "imageTheme": "dark",
+    "xFooter": X_FOOTER, "imageTheme": "dark",
     "realityMinutes": 60, "hideRisky": False, "breakUntil": None,
     "publishingPaused": False, "pauseReason": "",
 }
@@ -145,6 +149,8 @@ def get_settings(path: Path | None = None) -> dict:
     stored = {r["k"]: json.loads(r["v"]) for r in rows
               if (r["user_id"] == users.SYSTEM_ID) == (r["k"] in SYSTEM_KEYS)}
     out = {**DEFAULT_SETTINGS, **{k: v for k, v in stored.items() if k in DEFAULT_SETTINGS}}
+    if out.get("xFooter") == OLD_X_FOOTER:  # never chosen by the user, just the old default
+        out["xFooter"] = X_FOOTER
     for k in ("notify", "quiet"):  # a bad stored value falls back to the defaults instead of breaking every page
         out[k] = {**DEFAULT_SETTINGS[k], **(stored[k] if isinstance(stored.get(k), dict) else {})}
     return out
@@ -399,6 +405,14 @@ def add_bet(stake: float, odds: float | None, slip_id: int | None = None, code: 
                           (users.uid(), now_ms or _now(), label or code or "Bet", source or "own", code, slip_id, legs,
                            odds, stake, suggested))
         return int(cur.lastrowid)
+
+
+def placed_slip_ids(path: Path | None = None) -> set[int]:
+    """Saved slips this user has marked as placed (a live bet points at them)."""
+    with _db(path) as con:
+        return {int(r["slip_id"]) for r in con.execute(
+            "SELECT DISTINCT slip_id FROM bets WHERE user_id = ? AND slip_id IS NOT NULL AND deleted_ms IS NULL",
+            (users.uid(),))}
 
 
 def _sync_bet_results(path: Path | None = None) -> None:

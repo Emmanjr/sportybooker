@@ -3,7 +3,9 @@
 import type { Ticket } from './types'
 
 export const X_LIMIT = 280
-export const DEFAULT_FOOTER = '#SportyBet #BettingTips · 18+'
+export const DEFAULT_FOOTER = '18+ · Gamble responsibly · Odds can change'
+/** The old default; a remembered copy of it is treated as unset. */
+export const OLD_FOOTER = '#SportyBet #BettingTips · 18+'
 const URL_RE = /https?:\/\/\S+/g
 const URL_WEIGHT = 23 // X counts every link as 23 characters, whatever its length
 

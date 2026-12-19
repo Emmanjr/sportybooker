@@ -17,6 +17,8 @@ export interface Pick {
   formHome?: string
   formAway?: string
   winProb?: number
+  /** Why this leg wouldn't make booker's published feed (builders can go outside the rules). */
+  rulesNote?: string | null
   why?: string
   [extra: string]: unknown
 }
@@ -99,6 +101,7 @@ export interface PerfRow {
   expected: number | null
   diff: number | null
   significant: boolean
+  watch?: boolean
   avgOdds: number | null
   units: number
   roi: number | null

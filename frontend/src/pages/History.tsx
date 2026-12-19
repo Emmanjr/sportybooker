@@ -5,8 +5,8 @@ import { api, errorText } from '../lib/api'
 import { KIND, money, pct, sgn, tone, when } from '../lib/format'
 
 interface Leg { result: string; fixture: string; league?: string; start_ms?: number; pick: string; market: string; odds: number | null; score?: string; model_prob?: number | null }
-interface SlipRow { id: number; status: string; kind: string; created_ms: number; total_odds?: number; share_code?: string; stake?: number | null; payout_factor?: number | null; legs: Leg[] }
-interface Summary { slips: number; slipsSettled: number; slipsWon: number; slipHitRate: number | null; slipModelExpected: number | null; legsSettled: number; legsWon: number; legHitRate: number | null; legModelExpected: number | null; staked: number; profit: number; roi: number | null }
+interface SlipRow { id: number; status: string; kind: string; created_ms: number; total_odds?: number; share_code?: string; stake?: number | null; payout_factor?: number | null; placed?: boolean; legs: Leg[] }
+interface Summary { slips: number; slipsSettled: number; slipsWon: number; slipHitRate: number | null; slipModelExpected: number | null; legsSettled: number; legsWon: number; legHitRate: number | null; legModelExpected: number | null; staked: number; openStaked?: number; profit: number; roi: number | null }
 interface HistoryData { summary: Summary; slips: SlipRow[]; db: string }
 
 const vs = (a: number | null, b: number | null) => (a == null || b == null ? '' : `· model expected ${pct(b, 0)}`)
@@ -36,7 +36,16 @@ export default function History({ active }: { active: boolean }) {
   }, [])
   useEffect(() => { if (active) load() }, [active, load])
 
-  if (!data) return <section className="full"><div className="results">{error && <Msg tone="err">{error}</Msg>}</div></section>
+  if (!data) return (
+    <section className="full"><div className="results">
+      {error ? <Msg tone="err">{error}</Msg> : (
+        <>
+          <span className="t3" style={{ fontSize: 13 }}>Loading your tickets…</span>
+          {[0, 1, 2].map((i) => <div key={i} className="sk" style={{ height: 96, borderRadius: 12 }} />)}
+        </>
+      )}
+    </div></section>
+  )
   const s = data.summary
   return (
     <section className="full">
@@ -59,7 +68,8 @@ export default function History({ active }: { active: boolean }) {
           <Stat k="Slips won" v={pct(s.slipHitRate, 0)} s={`${s.slipsWon}/${s.slipsSettled} ${vs(s.slipHitRate, s.slipModelExpected)}`} />
           <Stat k="Legs won" v={pct(s.legHitRate, 0)} s={`${s.legsWon}/${s.legsSettled} ${vs(s.legHitRate, s.legModelExpected)}`} />
           <Stat k="Profit" v={s.staked ? (s.profit >= 0 ? '+' : '') + money(s.profit) : '–'} vClass={s.staked ? tone(s.profit) : ''}
-            s={s.staked ? `staked ${money(s.staked)} · ROI ${sgn(s.roi)}` : 'add stakes to track profit'} />
+            s={s.staked ? `staked ${money(s.staked)} · ROI ${sgn(s.roi)}${s.openStaked ? ` · ${money(s.openStaked)} still in play` : ''}`
+              : s.openStaked ? `${money(s.openStaked)} staked on slips still in play · profit shows when they settle` : 'add a stake to a slip to track profit'} />
         </div>
         {data.slips.length ? data.slips.map((sl, i) => (
           <div key={sl.id} className="panel rise" style={{ '--i': Math.min(i, 8) } as React.CSSProperties}>
@@ -71,6 +81,16 @@ export default function History({ active }: { active: boolean }) {
               {sl.share_code && <CopyButton className="chip" text={sl.share_code} />}
               <span className="grow" />
               <StakeInput slip={sl} onSaved={load} />
+              {sl.placed ? <span className="badge won" title="Counted on My bets and in your Play safe limits">Placed</span>
+                : sl.status === 'pending' && (
+                  <button className="ghost" type="button" disabled={!sl.stake}
+                    title={sl.stake ? 'Add this slip to My bets so it counts towards your limits' : 'Enter the stake you placed first'}
+                    onClick={async () => {
+                      try { await api('/api/bets', { slipId: sl.id, stake: sl.stake }); setMsg({ tone: 'ok', text: `Slip #${sl.id} added to My bets.` }) }
+                      catch (e) { setMsg({ tone: 'err', text: errorText(e) }) }
+                      load()
+                    }}>I placed this</button>
+                )}
               {sl.payout_factor != null && sl.stake ? (
                 <span className={sl.payout_factor >= 1 ? 'pos' : 'neg'}>{sl.payout_factor >= 1 ? '+' : ''}{money(sl.stake * sl.payout_factor - sl.stake)}</span>
               ) : null}

@@ -81,7 +81,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(body["totalOdds"], 3.0)
         self.assertEqual(body["log"][-1], "scanned")
         self.assertEqual(body["resolved"]["strategy"], "rollover")  # football stats-first default
-        self.assertEqual(body["selections"][0]["league"], "Premier League")
+        self.assertEqual(body["selections"][0]["league"], "England Premier League")
 
     def test_book_posts_selections(self):
         fake = Booking("ABC123", "https://www.sportybet.com/ng/?shareCode=ABC123", None, {"unavailableOutcomes": [1]})
@@ -153,6 +153,17 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.client.delete(f"/api/history/{sid}").status_code, 204)
         self.assertEqual(self.client.delete(f"/api/history/{sid}").status_code, 404)
         self.assertEqual(self.client.post("/api/history/settle").json()["checked"], 0)
+
+    def test_placing_a_saved_slip_marks_it_and_counts_open_stakes(self):
+        sel = service.pick_to_dict(_cand("sr:match:1", 1.5))
+        sid = self.client.post("/api/history", json={"selections": [sel], "totalOdds": 1.5, "stake": 400}).json()["id"]
+        h = self.client.get("/api/history").json()
+        self.assertFalse(h["slips"][0]["placed"])
+        self.assertEqual(h["summary"]["openStaked"], 400)  # still being played, so no profit yet
+        self.assertEqual(self.client.post("/api/bets", json={"slipId": sid, "stake": 400}).status_code, 200)
+        self.assertTrue(self.client.get("/api/history").json()["slips"][0]["placed"])
+        self.assertIn("rulesNote", sel)
+        self.assertIn("winProb", sel)
 
 
 if __name__ == "__main__":

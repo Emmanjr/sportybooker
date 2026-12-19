@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { Icon, ICONS, PageHead, Q, StatCard, ago } from '../components/bk'
 import { PerfTable } from '../components/PerfTable'
 import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import type { PerfRow } from '../lib/types'
 import { useStatus } from '../lib/status'
 import Backtest from './Backtest'
@@ -25,6 +26,7 @@ const RULES: [string, string][] = [
 
 export default function Lab({ active }: { active: boolean }) {
   const { status } = useStatus()
+  const admin = !!useAuth().user?.admin
   const [perf, setPerf] = useState<Perf | null>(null)
   useEffect(() => { if (active) api<Perf>('/api/performance').then(setPerf).catch(() => setPerf(null)) }, [active])
   const cal = status?.calibration
@@ -33,11 +35,11 @@ export default function Lab({ active }: { active: boolean }) {
     <>
       <PageHead title="Model lab" sub="How the model prices a match, the rules that decide what gets published, and the tests that keep it honest.">
         <Link className="btn" to="/how">How booker works</Link>
-        <Link className="btn" to="/ops">Ops console</Link>
+        {admin && <Link className="btn" to="/ops">Ops console</Link>}
       </PageHead>
       <section className="grid-stats">
         <StatCard k="Model" v={<>Poisson <small>+ ratings</small></>} s="Recent form, opponent-adjusted team ratings and a low-score correction, blended with the bookmaker’s price"
-          help="Each team’s expected goals come from its last 10 games and season ratings that account for opponent strength. Every market is priced from those, then blended 70/30 with the bookmaker." />
+          help="Each team’s expected goals come from its last 10 games and season ratings that account for opponent strength. Every market is priced from those, then blended with the bookmaker’s de-vigged price: 40% model, 60% bookmaker, less when the data is thin." />
         <StatCard k="Calibration fitted" v={cal?.fitted ? ago(Date.parse(cal.fitted)) : 'never'}
           s={cal?.matches ? `${cal.matches.toLocaleString()} matches · a ${cal.a?.toFixed(2)}, b ${cal.b?.toFixed(3)}` : 'Run a backtest with Save to fit one'}
           help="A small correction fitted on past matches so the model’s 70% means 70%. a = 1 and b = 0 would mean no correction needed." />

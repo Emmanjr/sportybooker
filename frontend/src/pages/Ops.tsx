@@ -10,7 +10,8 @@ import { useToast } from '../lib/toast'
 interface Source { name: string; status: string; latencyMs: number | null; error: string | null; okMs: number | null; note?: string | null }
 interface ScanRow { started_ms: number; finished_ms: number | null; fixtures: number | null; prices: number | null; rated: number | null; published: number | null; held: number | null; notes: string | null; error: string | null }
 interface OpsView {
-  paused: boolean; pauseReason: string; scan: { running: boolean; nextMs: number | null; intervalMin: number }
+  paused: boolean; pauseReason: string; scan: { running: boolean; nextMs: number | null; intervalMin: number; scheduled?: string }
+  budget?: string[]; published?: number; held?: number; fixtures?: number | null
   lastScan: ScanRow | null; publishedToday: number; heldToday: number; rated: number | null; codesToday: number; unsettled: number
   sources: Source[]; scans: ScanRow[]; jobs: { name: string; detail: string; ok: boolean }[]
 }
@@ -36,9 +37,11 @@ export default function Ops() {
       <header className="pub-top">
         <Link to="/lab" className="logo-link"><Logo /><span className="logo-word">booker ops</span></Link><span className="badge b-wrn">Internal</span>
         <span className="grow" />
+        <Link to="/lab" className="btn sm">← Back to booker</Link>
         <span className="mono t3" style={{ fontSize: 12 }}>{new Date().toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
       </header>
       {err && <div className="note-box neg">{err}</div>}
+      {(d?.budget ?? []).map((b) => <div key={b} className="note-box wrn"><b>Running low.</b> {b}</div>)}
       <section className="card ops-pub">
         <div>
           <span className="eyebrow">Publishing</span>
@@ -51,8 +54,8 @@ export default function Ops() {
         </div>
       </section>
       <section className="grid-stats">
-        <StatCard k="Last scan" v={last ? <>{hhmm(last.started_ms)} <small>· {dur(last)}</small></> : '–'} s={d?.scan.running ? 'Scanning now…' : d?.scan.nextMs ? `Next ${hhmm(d.scan.nextMs)}` : 'Auto-scan off'} />
-        <StatCard k="Published today" v={<>{d?.publishedToday ?? '–'} <small>+{d?.heldToday ?? 0} held</small></>} s={`${d?.rated ?? '–'} matches rated in the last scan`} />
+        <StatCard k="Last scan" v={last ? <>{hhmm(last.started_ms)} <small>· {dur(last)}</small></> : '–'} s={d?.scan.running ? 'Scanning now…' : d?.scan.nextMs ? `Next about ${hhmm(d.scan.nextMs)} · every ${d.scan.intervalMin} min` : d?.scan.intervalMin ? `Every ${d.scan.intervalMin} min` : 'Manual scans only'} />
+        <StatCard k="Published now" v={<>{d?.published ?? '–'} <small>+{d?.held ?? 0} held back</small></>} s={`Latest scan, same as Predictions · ${d?.fixtures ?? '–'} fixtures, ${d?.rated ?? '–'} rated`} />
         <StatCard k="Codes created today" v={d?.codesToday ?? '–'} s="Booking codes saved with a slip" />
         <StatCard k="Unsettled after full time" tone={(d?.unsettled ?? 0) > 0 ? 'wrn' : ''} v={d?.unsettled ?? '–'} s="Published picks 3 h+ after kick-off, waiting on results" />
       </section>

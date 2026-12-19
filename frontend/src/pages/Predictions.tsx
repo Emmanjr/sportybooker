@@ -31,6 +31,7 @@ export interface FeedPick extends Pick {
   factors?: { k: string; v: string }[]
   guard?: string
   reason?: string
+  newsRisk?: number | null
 }
 interface Feed {
   finishedMs?: number; fixtures?: number; leagues?: string[]; prices?: number; rated?: number; hoursAhead?: number
@@ -104,7 +105,9 @@ export const singleTicket = (p: Pick): Ticket => ({
 function MatchdayHero({ picks }: { picks: FeedPick[] }) {
   const reduced = useBookerReducedMotion()
   const [idx, setIdx] = useState(0)
-  const top = picks.slice(0, 3)
+  // The spotlight is for picks nothing argues against: a briefing that flagged news risk (50%+) keeps a pick
+  // in the list but out of the hero.
+  const top = picks.filter((p) => !(p.newsRisk != null && p.newsRisk >= 0.5)).slice(0, 3)
   useEffect(() => { if (idx >= top.length) setIdx(0) }, [idx, top.length])
   const p = top[idx]
   if (!p) return null
@@ -153,7 +156,7 @@ function MatchdayHero({ picks }: { picks: FeedPick[] }) {
                 <div className="hero-forms">
                   <span>{p.confidenceLabel} confidence</span>
                   <span>·</span>
-                  <span>Model {pct0(p.modelProb)} vs bookmaker {pct0(p.bookProb)}</span>
+                  <span>Win chance {pct0(p.winProb)} · model {pct0(p.modelProb)}, bookmaker {pct0(p.bookProb)}</span>
                   {p.fair != null && <><span>·</span><span className="mono">Fair {fmtOdds(p.fair)}</span></>}
                 </div>
               </div>
@@ -176,7 +179,7 @@ function MatchdayHero({ picks }: { picks: FeedPick[] }) {
             </div>
           </div>
 
-          <HeroGauge model={p.modelProb} book={p.bookProb} edge={p.edge} />
+          <HeroGauge model={p.modelProb} book={p.bookProb} blended={p.winProb} edge={p.edge} />
         </motion.div>
       </AnimatePresence>
     </section>
@@ -211,7 +214,6 @@ function Why({ p }: { p: FeedPick }) {
 function MatchCard({ p, open, topPick, onToggle }: { p: FeedPick; open: boolean; topPick?: boolean; onToggle: () => void }) {
   const [home, away] = splitFixture(p.fixture)
   const ko = kickoff(p.startTime)
-  const heat = Math.max(12, Math.min(100, ((p.edge ?? 0) / 0.18) * 100))
   return (
     <article className={`card mcard${topPick ? ' top-pick' : ''}`}>
       <div className="mcard-head">
@@ -245,15 +247,11 @@ function MatchCard({ p, open, topPick, onToggle }: { p: FeedPick; open: boolean;
       </div>
 
       <div className="mcard-metrics">
-        <ModelBook model={p.modelProb} book={p.bookProb} blended={null} />
+        <ModelBook model={p.modelProb} book={p.bookProb} blended={p.winProb} />
         <div className="mcard-conf">
           <ConfBars level={p.confidence} />
           <span>{p.confidenceLabel}</span>
         </div>
-      </div>
-
-      <div className="edge-heat" title={`Edge strength ${signedPct(p.edge)}`}>
-        <span style={{ width: `${heat}%` }} />
       </div>
 
       <div className="mcard-foot">
@@ -288,7 +286,7 @@ function Row({ p, open, topPick, onToggle }: { p: FeedPick; open: boolean; topPi
           </span>
         </div>
         <Price p={p} />
-        <ModelBook model={p.modelProb} book={p.bookProb} blended={null} />
+        <ModelBook model={p.modelProb} book={p.bookProb} blended={p.winProb} />
         <span className="edge-big tnum pos">{signedPct(p.edge)}</span>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           <ConfBars level={p.confidence} /><span className="t2" style={{ fontSize: 12 }}>{p.confidenceLabel}</span>
@@ -408,7 +406,7 @@ export default function Predictions() {
 
       {rows.length > 0 && <MatchdayHero picks={rows} />}
 
-      <section className="grid-stats stagger" aria-label="Summary">
+      <section className="grid-stats four stagger" aria-label="Summary">
         <StatCard
           k="Published"
           icon={ICONS.zap}
@@ -559,7 +557,7 @@ export default function Predictions() {
               <Link key={p.eventId} className="held" to={`/match/${encodeURIComponent(p.eventId)}`} style={{ textDecoration: 'none', color: 'var(--tx)' }}>
                 <span className="t3" style={{ fontSize: 12 }}>{kickoff(p.startTime).day} · {kickoff(p.startTime).time} · {p.league}</span>
                 <b>{p.fixture}</b>
-                <span className="t2" style={{ fontSize: 13 }}>{p.pick} @ <span className="mono">{fmtOdds(p.odds)}</span> · model {pct0(p.modelProb)} vs book {pct0(p.bookProb)}</span>
+                <span className="t2" style={{ fontSize: 13 }}>{p.pick} @ <span className="mono">{fmtOdds(p.odds)}</span> · win chance {pct0(p.winProb)} (model {pct0(p.modelProb)}, book {pct0(p.bookProb)})</span>
                 <span className="why-l">{p.reason}</span>
               </Link>
             ))}

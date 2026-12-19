@@ -166,14 +166,14 @@ class ExplainOutcomeTests(AiTestCase):
 class LongOddsTests(unittest.TestCase):
     def test_required_edge_rises_with_odds(self):
         self.assertEqual(min_edge_for_odds(0.02, 1.5), 0.02)
-        self.assertAlmostEqual(min_edge_for_odds(0.02, 4.0), 0.04)
+        self.assertAlmostEqual(min_edge_for_odds(0.02, 4.0), 0.08)  # +3 points per point of odds, as published
 
     def test_filter(self):
         def cand(odds, edge):
             return Candidate("e", "A", "B", "L", 0, "1", "1X2", "", "1", "Home", odds, 1 / odds, edge=edge)
         logs = []
-        kept = filter_long_odds([cand(1.8, 0.021), cand(4.0, 0.03), cand(4.0, 0.05)], 0.02, logs.append)
-        self.assertEqual([c.edge for c in kept], [0.021, 0.05])
+        kept = filter_long_odds([cand(1.8, 0.021), cand(4.0, 0.05), cand(4.0, 0.09)], 0.02, logs.append)
+        self.assertEqual([c.edge for c in kept], [0.021, 0.09])
         self.assertTrue(logs)
 
 

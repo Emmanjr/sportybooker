@@ -104,10 +104,13 @@ class Candidate:
 
     @property
     def league_label(self) -> str:
-        """Tournament name, prefixed with the country when the name alone is too generic ("Cup")."""
-        if len(self.tournament) <= 10 and self.category:
-            return f"{self.category} {self.tournament}"
-        return self.tournament
+        """Country + tournament ("England Championship", "Indonesia Championship"): names like Premier League
+        and Championship exist in many countries, so the country is always shown unless the name already
+        carries it or the competition is international (UEFA, CAF, friendlies)."""
+        cat, tour = (self.category or "").strip(), self.tournament.strip()
+        if not cat or cat.lower().startswith("international") or cat.lower() in tour.lower():
+            return tour
+        return f"{cat} {tour}"
 
     @property
     def fixture(self) -> str:

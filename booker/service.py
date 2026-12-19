@@ -60,7 +60,7 @@ def configure_pick_mode(args: argparse.Namespace, sport_id: str) -> bool:
         if args.strategy is None:
             args.strategy = "rollover"
         if args.min_edge is None:
-            args.min_edge = 0.02
+            args.min_edge = PUBLISHED_MIN_EDGE
         if args.min_prob is None:
             args.min_prob = 0.55
         if args.min_book_prob is None:
@@ -228,6 +228,22 @@ def fmt_time(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).astimezone().strftime("%a %d %b %H:%M")
 
 
+PUBLISHED_MIN_EDGE = 0.05  # scanner.MIN_EDGE: builders start from the same bar as the public feed
+
+
+def rules_note(c: Candidate) -> str | None:
+    """Why this leg wouldn't be published on the feed, or None. Builders let people go outside the rules, but
+    the leg should say so."""
+    if c.edge is None or c.model_prob is None:
+        return "Not rated by the model: there isn't enough data on these teams"
+    from .scanner import MIN_EDGE, held_reason  # late import: scanner imports this module
+
+    if c.edge < MIN_EDGE:
+        return f"Edge {c.edge * 100:+.1f}% is below the {MIN_EDGE:+.0%} booker publishes"
+    why = held_reason(c)
+    return why.replace("Weak market: ", "") if why else None
+
+
 def pick_to_dict(c: Candidate) -> dict:
     return {
         "eventId": c.event_id,
@@ -245,6 +261,8 @@ def pick_to_dict(c: Candidate) -> dict:
         "bookProb": c.market_prob,
         "modelProb": c.model_prob,
         "edge": c.edge,
+        "winProb": c.win_prob if c.blended_prob is not None else None,
+        "rulesNote": rules_note(c),
         "formHome": c.form_home or None,
         "formAway": c.form_away or None,
         "sportId": c.sport_id or None,
@@ -423,11 +441,18 @@ def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
                 log(stale)
         max_matches = None if args.max_matches <= 0 else args.max_matches
         log(f"Pulling form + head-to-head for {min(max_matches or n_matches, n_matches)} fixtures...")
-        cands, summary = rate_candidates(cands, stats, cfg, max_matches=max_matches)
+        info: dict[str, dict] = {}
+        cands, summary = rate_candidates(cands, stats, cfg, max_matches=max_matches, details=info)
         log(f"Model rated {summary['rated']} fixtures ({summary['unrated']} without enough stats)")
         log_rated(cands, log)
         if not args.allow_unrated:
             cands = [c for c in cands if c.edge is not None]
+            no_ratings = {eid for eid, d in info.items() if d.get("ratings") is None}
+            if no_ratings:
+                before = len(cands)
+                cands = [c for c in cands if c.event_id not in no_ratings]
+                if len(cands) < before:
+                    log(f"Left out {before - len(cands)} pick(s) from leagues the model has no team ratings for")
         cands = drop_anomalies(cands, log)
         if args.min_edge is not None:
             cands = [c for c in cands if c.edge is not None and c.edge >= args.min_edge]

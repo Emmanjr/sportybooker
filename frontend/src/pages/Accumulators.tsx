@@ -1,5 +1,6 @@
 // Accumulators cut from the latest scan's value picks (one ticket, or several that share no match), the
 // picks you added yourself, and the older fully custom builders under their own tabs.
+import { LongShot } from '../components/LongShot'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { ConfBars, EmptyState, Icon, ICONS, PageHead, Q, Seg, ago, kickoff, pct0, signedPct } from '../components/bk'
@@ -81,7 +82,7 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
                 <div className="meta">{ko.day} {ko.time} · {p.league}</div>
                 <div style={{ marginTop: 4, fontSize: 13 }}><b>{p.pick}</b> <span className="t3">· {marketName(p.market)}</span></div>
                 <div style={{ marginTop: 3, display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, flexWrap: 'wrap' }}>
-                  <span className="tnum">model <b>{pct0(p.modelProb)}</b> · book <span className="t2">{pct0(p.bookProb)}</span></span>
+                  <span className="tnum">win <b>{pct0(pickWin(p))}</b> · model {pct0(p.modelProb)} · book <span className="t2">{pct0(p.bookProb)}</span></span>
                   {conf != null && <ConfBars level={conf} />}
                 </div>
               </div>
@@ -99,6 +100,7 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
         <div><span className="k">Avg edge</span><span className="v tnum">{signedPct(t.avgEdge, 1)}</span></div>
         <div><span className="k">Stake <Q>A fraction of the Kelly stake for your risk setting, capped at a share of your bankroll. Set your bankroll on the left.</Q></span><span className="v tnum">{advice ? `₦${advice.stake.toLocaleString()}` : '–'}</span></div>
       </div>
+      <LongShot odds={t.totalOdds} win={t.modelWinProb} legs={t.selections.length} />
       {t.booking ? <BookingCode b={t.booking} /> : t.bookingError ? <div className="note-box neg">{t.bookingError}</div> : null}
       <div className="acts">
         {!t.booking && <button className="btn pri sm" type="button" disabled={busy} onClick={book}>{busy ? 'Booking…' : 'Get booking code'}</button>}
@@ -120,6 +122,8 @@ function FromPredictions() {
   const mine = useBasket()
   const [mineTicket, setMineTicket] = useState<Ticket | null>(null)
   const account = useAccount()
+  const [bankDraft, setBankDraft] = useState('')
+  useEffect(() => { setBankDraft(account.settings?.bankroll != null ? String(account.settings.bankroll) : '') }, [account.settings?.bankroll])
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }))
   useEffect(() => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)) }, [s])
   useEffect(() => { setMineTicket((t) => (t?.booking ? t : mine.length ? fromPicks(mine) : null)) }, [mine])
@@ -136,7 +140,8 @@ function FromPredictions() {
   // Build once there's a scan, and again whenever a new scan lands.
   useEffect(() => { if (scanVersion) void run() }, [scanVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const bankroll = +s.bankroll || account.settings?.bankroll || 0
+  const bankroll = account.settings?.bankroll || 0
+  const risk = account.settings?.risk || 'balanced'
   return (
     <div className="acc-cols">
       <form className="card acc-panel" onSubmit={run}>
@@ -161,11 +166,13 @@ function FromPredictions() {
           </div>
         </div>
         <label className="fld">Bankroll (for stake suggestions)
-          <span className="inp"><span className="unit">₦</span><input inputMode="numeric" value={s.bankroll} placeholder="e.g. 10000"
-            onChange={(e) => set('bankroll', e.target.value.replace(/[^\d.]/g, ''))} /></span>
+          <span className="inp"><span className="unit">₦</span><input inputMode="numeric" value={bankDraft} placeholder="e.g. 10000"
+            onChange={(e) => setBankDraft(e.target.value.replace(/[^\d.]/g, ''))}
+            onBlur={() => { const v = bankDraft.trim() ? +bankDraft : null; if (v !== (account.settings?.bankroll ?? null)) void account.update({ bankroll: v }) }} /></span>
+          <span className="t3" style={{ fontSize: 12, fontWeight: 400 }}>Same bankroll as in Settings</span>
         </label>
         <div className="fld">Risk
-          <Seg label="Risk" value={s.risk} onChange={(v) => set('risk', v)} options={Object.entries(RISK_PROFILES).map(([k, r]) => [k, r.label] as [string, string])} />
+          <Seg label="Risk" value={risk} onChange={(v) => void account.update({ risk: v as 'conservative' | 'balanced' | 'aggressive' })} options={Object.entries(RISK_PROFILES).map(([k, r]) => [k, r.label] as [string, string])} />
         </div>
         <button className="btn pri" type="submit" disabled={busy || !status?.lastScanMs}>{busy ? 'Building…' : <>Rebuild accumulators <span className="kbd">⌘↵</span></>}</button>
         <span className="t3" style={{ fontSize: 12 }}>
@@ -179,7 +186,7 @@ function FromPredictions() {
             <div className="sec-h"><h2>Your picks</h2>
               <button className="btn ghost sm" type="button" onClick={() => { basket.clear(); setMineTicket(null) }}>Clear</button></div>
             <div className="acc-tickets">
-              <TicketCard t={mineTicket} bankroll={bankroll} risk={s.risk} onChange={setMineTicket}
+              <TicketCard t={mineTicket} bankroll={bankroll} risk={risk} onChange={setMineTicket}
                 onRemove={(p) => basket.remove(p.eventId)} />
             </div>
           </section>
@@ -197,7 +204,7 @@ function FromPredictions() {
               <span className="t3" style={{ fontSize: 13 }}>From {res.poolSize} matches with value · ring = model’s win chance, faint ring = bookmaker’s</span></div>
             <div className="acc-tickets stagger">
               {res.tickets.map((t, i) => (
-                <TicketCard key={t.selections.map((p) => p.eventId).join()} t={t} i={i} bankroll={bankroll} risk={s.risk}
+                <TicketCard key={t.selections.map((p) => p.eventId).join()} t={t} i={i} bankroll={bankroll} risk={risk}
                   onChange={(nt) => setRes((r) => r && { ...r, tickets: r.tickets.map((x, j) => (j === i ? { ...x, ...nt } : x)) })} />
               ))}
             </div>

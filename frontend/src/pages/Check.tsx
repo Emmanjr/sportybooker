@@ -18,7 +18,7 @@ import { useOptions } from '../lib/options'
 import { pickWin } from '../lib/slip'
 import { useToast } from '../lib/toast'
 import type { Booking, Pick } from '../lib/types'
-import { useJob } from '../lib/useJob'
+import { useElapsed, useJob } from '../lib/useJob'
 
 const DEFAULTS = { code: '', region: 'ng' }
 
@@ -178,7 +178,7 @@ function CheckView({ d }: { d: CheckResult }) {
                 </div>
 
                 <div className="leg-card-nums">
-                  <div style={{ width: 150 }}><ModelBook model={active.modelProb} book={active.bookProb} /></div>
+                  <div style={{ width: 210 }}><ModelBook model={active.modelProb} book={active.bookProb} blended={active.winProb ?? null} /></div>
                   <div style={{ textAlign: 'right' }}>
                     <div className="mono" style={{ fontSize: 16, fontWeight: 700 }}>@ {fmtOdds(active.odds)}</div>
                     <div className={`tnum ${(active.edge ?? 0) >= 0 ? 'pos' : 'neg'}`} style={{ fontSize: 12.5, fontWeight: 600 }}>
@@ -258,6 +258,7 @@ export default function Check() {
   const form = useStoredForm('f-check', DEFAULTS)
   const { options } = useOptions()
   const job = useJob<CheckResult>()
+  const elapsed = useElapsed(job.running)
   const [runId, setRunId] = useState(0)
   const regions = options?.regions ?? ['ng', 'gh', 'ke', 'tz', 'ug', 'zm']
 
@@ -309,7 +310,7 @@ export default function Check() {
               <span className="ok-dot scan-pulse" />
               <b>{typeof job.state.progress === 'string' ? job.state.progress : job.state.progress.title}</b>
             </span>
-            {typeof job.state.progress !== 'string' && <span className="mono t3" style={{ fontSize: 12 }}>{Math.round(job.state.progress.elapsed)}s</span>}
+            <span className="mono t3" style={{ fontSize: 12 }}>{elapsed}s</span>
           </div>
           <p className="t2" style={{ fontSize: 13 }}>
             {typeof job.state.progress === 'string'

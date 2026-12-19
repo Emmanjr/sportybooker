@@ -1,6 +1,7 @@
 // The booking slip (docs/design-features: Main, PhoneSlip, SlipCard). Picks added from Predictions or a match
 // page collect here. Before a code is made booker re-checks every price, shows any that moved (Accept or remove),
 // checks your Play safe limits, then books it on SportyBet. booker only makes a code: you place the bet there.
+import { LongShot } from './LongShot'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
@@ -290,7 +291,7 @@ export function BookingSlip({ sheet = false, onClose }: { sheet?: boolean; onClo
                     <div className="r1"><b>{p.pick}</b><span className="mono">{fmtOdds(p.odds)}</span>
                       <button className="btn ghost sm icon" type="button" aria-label={`Remove ${p.fixture}`} onClick={() => basket.remove(p.eventId)}><Icon d={ICONS.x} size={13} /></button></div>
                     <span className="t3" style={{ fontSize: 12 }}>{p.fixture.replace(' vs ', ' v ')} · {kickoff(p.startTime).time}</span>
-                    <div className="r2"><span>Model <b>{pct0(p.modelProb)}</b> · Book {pct0(p.bookProb)}</span><span className={(p.edge ?? 0) >= 0 ? 'pos' : 'neg'}>Edge {signedPct(p.edge)}</span></div>
+                    <div className="r2"><span>Win <b>{pct0(pickWin(p))}</b> · model {pct0(p.modelProb)} · book {pct0(p.bookProb)}</span><span className={(p.edge ?? 0) >= 0 ? 'pos' : 'neg'}>Edge {signedPct(p.edge)}</span></div>
                     {c?.started && <div className="bs-warn neg">Kicked off: it can’t be booked any more. Remove it.</div>}
                     {c?.moved && c.now != null && !c.started && (
                       <div className="bs-warn">
@@ -309,11 +310,12 @@ export function BookingSlip({ sheet = false, onClose }: { sheet?: boolean; onClo
               <>
                 <div className="bs-total"><span className="t2">Total odds</span><b className="mono"><NumberRoll value={total} format={fmtTotal} ms={380} /></b></div>
                 <div className="bs-bars">
-                  <div><span>Model</span><span className="trk"><span className="fm" style={{ width: `${(win ?? 0) * 100}%` }} /></span><b>{pct0(win)}</b></div>
+                  <div><span>Win chance</span><span className="trk"><span className="fm" style={{ width: `${(win ?? 0) * 100}%` }} /></span><b>{pct0(win)}</b></div>
                   <div><span>Bookmaker</span><span className="trk"><span className="fb" style={{ width: `${(book ?? 0) * 100}%` }} /></span><span>{pct0(book)}</span></div>
                 </div>
                 <span className="t3" style={{ fontSize: 12 }}>Chance all {legs.length} legs win · expected return <b className={(expRet ?? 0) >= 0 ? 'pos' : 'neg'}>{signedPct(expRet)}</b>
                   <Q>If the model is right, the average return per ₦1 over many slips like this. Most single slips still lose.</Q></span>
+                <LongShot odds={total} win={win} legs={legs.length} />
               </>
             )}
             <label className="fld" style={{ marginTop: 6 }}>

@@ -32,7 +32,7 @@ function ModelSection({ m }: { m: ModelReport }) {
             so this is an unbiased test of the model rather than of the picks you chose.</p>
           {!m.settled ? <p className="sub">No results yet. They arrive a few hours after the games.</p> : (
             <div className="stats">
-              <Stat k="Rated picks won" v={pct(o.hitRate, 0)} s={`model said ${pct(o.expected, 0)}${o.significant ? ' · real gap' : ' · within normal luck'}`} />
+              <Stat k="Rated picks won" v={pct(o.hitRate, 0)} s={`model said ${pct(o.expected, 0)}${o.significant ? ' · real gap' : o.watch ? ' · worth watching' : ' · within normal luck'}`} />
               {a && <Stat k="Set aside as too good to trust" v={pct(a.hitRate, 0)} s={`${a.n} picks · model said ${pct(a.expected, 0)}`} />}
             </div>
           )}
@@ -65,7 +65,7 @@ export default function Performance({ active }: { active: boolean }) {
   else if (!r) body = <Progress p="Loading…" />
   else if (!r.overall.n) body = (
     <>
-      <Empty title="No settled picks yet">
+      <Empty title="None of your legs have settled yet">
         Book or track slips, then come back after the games. Finished games are settled automatically while the app is running,
         or press <b>Check results</b> on the History tab.
         {!!r.history.slips && <p>{r.history.slips} slip(s) in History, {r.history.slipsSettled} settled so far.</p>}
@@ -77,10 +77,11 @@ export default function Performance({ active }: { active: boolean }) {
     const o = r.overall, s = r.slips
     body = (
       <>
+        <p className="t2" style={{ margin: 0, fontSize: 13.5 }}>These are the legs on <b>your</b> slips, picks you chose or kept. booker’s own published record is on the Results tab.</p>
         <div className="stats">
-          <Stat k="Settled picks" v={o.n} s={`${o.won} won`} />
-          <Stat k="Picks won" v={pct(o.hitRate, 0)} s={`model expected ${pct(o.expected, 0)}${o.significant ? ' · real gap' : ' · within normal luck'}`} />
-          <Stat k="Profit per pick" v={sgn(o.roi)} vClass={tone(o.roi)} s={`${signed(o.units)} units at 1 unit each`} />
+          <Stat k="Your settled legs" v={o.n} s={`${o.won} won`} />
+          <Stat k="Legs won" v={pct(o.hitRate, 0)} s={`model expected ${pct(o.expected, 0)}${o.significant ? ' · real gap' : o.watch ? ' · worth watching' : ' · within normal luck'}`} />
+          <Stat k="Profit per leg" v={sgn(o.roi)} vClass={tone(o.roi)} s={`${signed(o.units)} units at 1 unit each`} />
           <Stat k="Settled slips" v={s.n ? `${s.won}/${s.n}` : '–'} s={s.n ? `${signed(s.units)} units at 1 unit per slip` : 'none settled yet'} />
         </div>
         {r.insights.map((i, k) => <Msg key={k} tone={insightTone(i.tone)}>{i.text}</Msg>)}

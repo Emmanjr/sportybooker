@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { LongShot } from '../components/LongShot'
 import {
   AsyncButton, Check, CopyButton, Empty, Field, Presets, LeagueChips, Msg, Progress, RegionSelect, Select, SportSelect, Spinner,
   Stat, StrategySelect, TierSelect, PercentField } from '../components/ui'
@@ -61,10 +62,12 @@ function TicketCard({ t, autoBooked, onBook, i }: { t: Ticket; autoBooked: boole
       <ul className="t-legs">{t.selections.map((p) => (
         <li key={`${p.eventId}-${p.outcomeId}`}>
           <div><div className="fx">{p.fixture}</div><div>{p.pick} <span className="sub">· {p.market}</span></div>
-            <div className="sub">{p.league} · {when(p.startTime)}</div></div>
+            <div className="sub">{p.league} · {when(p.startTime)}</div>
+            {p.rulesNote && <div className="sub wrn">Outside booker’s rules: {p.rulesNote}</div>}</div>
           <div className="o">{p.odds.toFixed(2)}</div>
         </li>
       ))}</ul>
+      <LongShot odds={t.totalOdds} win={t.modelWinProb} legs={t.selections.length} />
       <div className="t-meta">
         <span>Win chance <b>{pct(t.modelWinProb)}</b> (book {pct(t.bookWinProb)})</span>
         {t.avgEdge != null && <span>Avg edge <b className={tone(t.avgEdge)}>{sgn(t.avgEdge)}</b></span>}

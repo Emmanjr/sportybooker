@@ -1,5 +1,6 @@
 // Settings (docs/design-features/Settings). booker runs on this computer for one person, so there's no account
 // or sign-in: everything here is stored locally and saves as you change it.
+import { OLD_FOOTER } from '../lib/social'
 import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { PageHead, Seg } from '../components/bk'
@@ -17,16 +18,24 @@ function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
   return <button type="button" role="switch" aria-checked={on} aria-label={label} className={`switch${on ? ' on' : ''}`} disabled={disabled} onClick={() => onChange(!on)}><i /></button>
 }
 
+// League names gained their country ("Premier League" -> "England Premier League"); a league saved under the
+// old name still counts as chosen.
+const sameLeague = (saved: string, label: string) => saved === label || label.toLowerCase().endsWith(' ' + saved.toLowerCase())
+
 export function LeaguePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const [all, setAll] = useState<string[]>([])
-  useEffect(() => { api<{ leagues?: string[] }>('/api/predictions').then((d) => setAll(d.leagues ?? [])).catch(() => {}) }, [])
-  const list = [...new Set([...all, ...value])].sort()
-  if (!list.length) return <span className="t3" style={{ fontSize: 13 }}>Leagues appear after the first scan.</span>
+  const [all, setAll] = useState<string[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => { api<{ leagues?: string[] }>('/api/predictions').then((d) => setAll(d.leagues ?? [])).catch(() => setFailed(true)) }, [])
+  if (all == null) return <span className="t3" style={{ fontSize: 13 }}>{failed ? 'Couldn’t load the league list. Try again in a moment.' : 'Loading leagues…'}</span>
+  const orphans = value.filter((v) => !all.some((l) => sameLeague(v, l)))
+  const list = [...new Set([...all, ...orphans])].sort()
+  if (!list.length) return <span className="t3" style={{ fontSize: 13 }}>No leagues in the latest scan yet. They appear once a scan finds fixtures.</span>
   return (
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
       {list.map((l) => {
-        const on = value.includes(l)
-        return <button key={l} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on} onClick={() => onChange(on ? value.filter((x) => x !== l) : [...value, l])}>{l}</button>
+        const on = value.some((v) => sameLeague(v, l))
+        return <button key={l} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on}
+          onClick={() => onChange(on ? value.filter((v) => !sameLeague(v, l)) : [...value, l])}>{l}</button>
       })}
     </div>
   )
@@ -40,7 +49,7 @@ export default function Settings({ section }: { section?: string }) {
   const [bank, setBank] = useState('')
   const [wipe, setWipe] = useState(false)
   const { accounts, user, signOut } = useAuth()
-  useEffect(() => { if (s) { setFooter(localStorage.getItem('booker.x.footer') ?? s.xFooter); setBank(s.bankroll?.toString() ?? '') } }, [s])
+  useEffect(() => { if (s) { setFooter(((f) => (f == null || f === OLD_FOOTER ? s.xFooter : f))(localStorage.getItem('booker.x.footer'))); setBank(s.bankroll?.toString() ?? '') } }, [s])
   useEffect(() => { if (section) document.getElementById(`set-${section}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [section])
   if (!s) return <PageHead title="Settings" />
   const set = async (patch: Partial<S>) => { try { await update(patch) } catch (e) { toast(errorText(e), 'err') } }
@@ -80,8 +89,8 @@ export default function Settings({ section }: { section?: string }) {
               <div className="fld"><span className="lab">New slips start as</span>
                 <Seg<S['slipMode']> label="Slip type" value={s.slipMode} onChange={(v) => set({ slipMode: v })} options={[['acca', 'Accumulator'], ['singles', 'Singles']]} /></div>
               <div className="fld"><span className="lab">Compare prices from</span>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><span className="chip on">SportyBet</span><span className="chip on">UK bookmakers (The Odds API)</span></div>
-                <span className="t3" style={{ fontWeight: 400 }}>Up to 10 league lookups a day, to keep the API allowance.</span></div>
+                <span style={{ fontSize: 13.5 }}>SportyBet, plus UK bookmakers where available</span>
+                <span className="t3" style={{ fontWeight: 400 }}>Comparisons are limited each day, so some matches show SportyBet only.</span></div>
             </div>
             <label className="check-row"><input type="checkbox" checked={s.warnPriceMoved} onChange={(e) => set({ warnPriceMoved: e.target.checked })} />Warn me before booking if any price moved since I added it</label>
             <div className="fld"><span className="lab">Your leagues <span className="t3" style={{ fontWeight: 400 }}>(alerts only for these; none = all)</span></span>
@@ -95,7 +104,7 @@ export default function Settings({ section }: { section?: string }) {
                 <Seg<Theme> label="Theme" value={theme} onChange={setTheme} options={[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]} /></div>
               <div className="fld"><span className="lab">Odds format</span>
                 <Seg<S['oddsFormat']> label="Odds format" value={s.oddsFormat} onChange={(v) => set({ oddsFormat: v })}
-                  options={[['decimal', 'Decimal 2.05'], ['fractional', 'Fractional 21/20'], ['american', 'American +105']]} /></div>
+                  options={[['decimal', 'Decimal'], ['fractional', 'Fractional'], ['american', 'American']]} /></div>
               <label className="fld"><span className="lab">Time zone</span>
                 <select className="inp" value={s.timeZone} onChange={(e) => set({ timeZone: e.target.value })}>
                   {ZONES.map((z) => <option key={z} value={z}>{z || `This device (${Intl.DateTimeFormat().resolvedOptions().timeZone})`}</option>)}
@@ -124,7 +133,6 @@ export default function Settings({ section }: { section?: string }) {
                 <input className="inp" type="time" style={{ width: 110 }} value={s.quiet.end} onChange={(e) => set({ quiet: { ...s.quiet, end: e.target.value } })} aria-label="Quiet until" />
                 <Toggle on={s.quiet.on} label="Quiet hours" onChange={(v) => set({ quiet: { ...s.quiet, on: v } })} />
               </span></div>
-            <p className="t3" style={{ fontSize: 12, margin: 0 }}>Telegram and email alerts aren’t set up. They’d need a bot token or an email service key.</p>
           </section>
 
           <section className="card set-card" id="set-sharing">

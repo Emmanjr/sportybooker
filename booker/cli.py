@@ -103,7 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--edge", action="store_true", help="Rate picks with the stats model and show edge")
     e.add_argument("--min-edge", type=float, default=None,
                    help="Drop picks whose edge is below this (e.g. 0.02 = +2%%). Implies --edge. "
-                        "Football stats mode defaults to +2%%")
+                        "Football stats mode defaults to +5%%, the published bar")
     e.add_argument("--model-weight", type=float, default=0.40,
                    help="Share of the stats model vs the bookmaker's own probability in the blend")
     e.add_argument("--form-games", type=int, default=10, help="Recent matches per team to feed the model")

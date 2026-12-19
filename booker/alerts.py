@@ -30,6 +30,13 @@ def _short(fixture: str) -> str:
     return fixture.replace(" vs ", " v ")
 
 
+def same_league(saved: str, label: str) -> bool:
+    """A saved league still matches after labels gained their country ("Premier League" -> "England Premier
+    League")."""
+    saved, label = saved.strip().lower(), label.strip().lower()
+    return bool(saved) and (saved == label or label.endswith(" " + saved))
+
+
 def after_scan(snap: dict, previous: dict | None, path: Path | None = None, now_ms: int | None = None) -> int:
     settings = account.get_settings(path)
     notify = settings.get("notify") or {}
@@ -41,15 +48,16 @@ def after_scan(snap: dict, previous: dict | None, path: Path | None = None, now_
              if (p["eventId"], p["marketId"], p.get("specifier") or "", p["outcomeId"]) not in prev_keys]
     leagues = set(settings.get("leagues") or [])
     if notify.get("value", True) and fresh:
-        mine = [p for p in fresh if not leagues or p.get("league") in leagues]
+        mine = [p for p in fresh if not leagues or any(same_league(s, p.get("league") or "") for s in leagues)]
         if mine:
             by: dict[str, int] = {}
             for p in mine:
                 by[p.get("league") or "Other"] = by.get(p.get("league") or "Other", 0) + 1
-            body = " · ".join(f"{k} {v}" for k, v in sorted(by.items(), key=lambda kv: -kv[1]))
+            names = [k for k, _ in sorted(by.items(), key=lambda kv: -kv[1])]
+            title = f"{len(mine)} new value pick{'s' if len(mine) != 1 else ''}: " + ", ".join(names[:3]) + (
+                f" and {len(names) - 3} more" if len(names) > 3 else "")
             top = max(mine, key=lambda p: p.get("edge") or 0)
-            title = f"{len(mine)} new value pick{'s' if len(mine) != 1 else ''}"
-            body += f". Best: {_short(top['fixture'])} · {top['pick']} @ {top['odds']:.2f}, edge +{top['edge'] * 100:.0f}%"
+            body = f"Best: {_short(top['fixture'])} · {top['pick']} @ {top['odds']:.2f}, edge +{top['edge'] * 100:.0f}%"
             n += account.add_alert("value", title, body, "#/predictions", f"value:{snap.get('startedMs')}", path, now_ms)
     # Followed teams with a value pick
     follow = {w["name"].lower(): w for w in account.watchlist(path)}

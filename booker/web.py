@@ -116,7 +116,7 @@ class RolloverParams(BaseModel):
     legs: str = Field("1-3", pattern=r"^\d+(-\d+)?$")
     min_odds: float = Field(1.25, gt=1.0)
     max_odds: float = Field(2.10, gt=1.0)
-    min_edge: float = 0.02
+    min_edge: float = 0.05  # the published bar (scanner.MIN_EDGE)
     min_prob: float = Field(0.55, gt=0, lt=1)
     min_book_prob: float = Field(0.50, ge=0, lt=1)
     markets: str | None = None
@@ -624,7 +624,13 @@ def _settle_loop() -> None:
 
 @app.get("/api/history")
 def history_list(limit: int = 200) -> dict:
-    return {"summary": history.summary(), "slips": history.list_slips(limit), "db": str(history.db_path())}
+    from . import account
+
+    slips = history.list_slips(limit)
+    placed = account.placed_slip_ids()
+    for sl in slips:  # "I placed this" turns a saved slip into a bet on My bets
+        sl["placed"] = sl["id"] in placed
+    return {"summary": history.summary(), "slips": slips, "db": str(history.db_path())}
 
 
 @app.post("/api/history")
@@ -671,6 +677,10 @@ def _feed_payload() -> dict:
         out["published"] = []
     else:
         out["published"], out["withdrawn"] = _with_movement(out.get("published") or [], snap)
+        from . import ai
+
+        for r in out["published"]:  # a briefing that flagged news risk keeps the pick out of the spotlight
+            r["newsRisk"] = ai.cached_news_risk(r.get("fixture") or "", r.get("startTime"), r.get("market"), r.get("pick"))
     out["scan"] = scanner.STATE.to_dict()
     try:
         out["record"] = record.summary()
@@ -1112,6 +1122,10 @@ def _probe_sportybet() -> dict:
         return {"status": "Down", "latencyMs": None, "error": type(exc).__name__, "okMs": None}
 
 
+CRON_EVERY_MIN = 15  # the Supabase pg_cron schedule for /api/cron/tick
+ODDS_CREDITS_WARN = 300
+
+
 @app.get("/api/ops")
 def ops_view() -> dict:
     from . import account, ai, oddsapi, prices, scanner
@@ -1150,9 +1164,28 @@ def ops_view() -> dict:
     from .edge import calibration_staleness
 
     calib = scanner._calibration_meta(service.CACHE_DIR)
+    last_scan = prices.scans(1)[0] if prices.scans(1) else None
+    scan = scanner.STATE.to_dict()
+    if db.hosted():
+        # No scan thread on Vercel: Supabase's scheduler calls /api/cron/tick every 15 minutes.
+        scan.update(intervalMin=CRON_EVERY_MIN, scheduled="cron",
+                    nextMs=(last_scan["started_ms"] + CRON_EVERY_MIN * 60_000) if last_scan else None)
+    budget = []
+    try:  # the API sends its credit count as a header string
+        credits = float(odds["remaining"]) if odds.get("remaining") not in (None, "") else None
+    except (TypeError, ValueError):
+        credits = None
+    if credits is not None and credits < ODDS_CREDITS_WARN:
+        budget.append(f"The Odds API has {int(credits)} credits left. Bookmaker comparisons stop when it hits 0.")
+    if ai_s.get("dailyLimit") and (ai_s.get("usedToday") or 0) >= 0.8 * ai_s["dailyLimit"]:
+        budget.append(f"News search has used {ai_s.get('usedToday', 0)} of {ai_s['dailyLimit']} searches today. "
+                      f"AI briefings stop at the limit until midnight.")
     return {
         "paused": bool(settings.get("publishingPaused")), "pauseReason": settings.get("pauseReason") or "",
-        "scan": scanner.STATE.to_dict(), "lastScan": prices.scans(1)[0] if prices.scans(1) else None,
+        "scan": scan, "lastScan": last_scan, "budget": budget,
+        # Same source as the Predictions page: the latest scan's snapshot.
+        "published": len(snap.get("published") or []), "held": len(snap.get("held") or []),
+        "fixtures": snap.get("fixtures"),
         "publishedToday": sum(r["status"] == "published" for r in feed_today),
         "heldToday": sum(r["status"] == "held" for r in feed_today), "rated": snap.get("rated"),
         "codesToday": codes_today, "unsettled": unsettled, "sources": sources, "scans": prices.scans(20),
@@ -1161,7 +1194,8 @@ def ops_view() -> dict:
             {"name": "Calibration", "detail": f"fitted {str(calib.get('fitted', ''))[:10]} · {calib.get('matches')} matches" if calib else "not fitted yet",
              "ok": bool(calib) and not calibration_staleness(service.CACHE_DIR, "football")},
             {"name": "Settlement sweep", "detail": f"every {SETTLE_EVERY_S // 60} min · {unsettled} waiting", "ok": not settle["error"]},
-            {"name": "Scan", "detail": f"every {scanner.STATE.interval_min} min" if scanner.STATE.interval_min else "manual only",
+            {"name": "Scan", "detail": f"every {CRON_EVERY_MIN} min (scheduled)" if db.hosted()
+             else f"every {scanner.STATE.interval_min} min" if scanner.STATE.interval_min else "manual only",
              "ok": not scanner.STATE.error},
         ],
     }

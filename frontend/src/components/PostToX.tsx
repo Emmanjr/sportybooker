@@ -1,7 +1,7 @@
 // "Post on X": preview and edit the post, copy the ticket image, then open X's compose page to send it.
 import { useEffect, useRef, useState } from 'react'
 import { ticketCanvas, toBlob } from '../lib/ticketImage'
-import { DEFAULT_FOOTER, X_LIMIT, canCopyImage, copyImage, ticketPost, xIntentUrl, xLength } from '../lib/social'
+import { DEFAULT_FOOTER, OLD_FOOTER, X_LIMIT, canCopyImage, copyImage, ticketPost, xIntentUrl, xLength } from '../lib/social'
 import { useToast } from '../lib/toast'
 import type { Ticket } from '../lib/types'
 
@@ -16,7 +16,7 @@ export function XLogo() {
 export function PostToX({ t }: { t: Ticket }) {
   const ref = useRef<HTMLDialogElement>(null)
   const toast = useToast()
-  const [footer, setFooter] = useState(() => localStorage.getItem(FOOTER_KEY) ?? DEFAULT_FOOTER)
+  const [footer, setFooter] = useState(() => { const f = localStorage.getItem(FOOTER_KEY); return f == null || f === OLD_FOOTER ? DEFAULT_FOOTER : f })
   const [text, setText] = useState('')
   const [edited, setEdited] = useState(false)
   const [withImage, setWithImage] = useState(canCopyImage())
@@ -24,7 +24,10 @@ export function PostToX({ t }: { t: Ticket }) {
 
   useEffect(() => { if (!edited) setText(ticketPost(t, footer)) }, [t, footer, edited])
 
-  const open = () => { setEdited(false); setText(ticketPost(t, footer)); ref.current?.showModal() }
+  // The dialog's contents exist only while it's open, so a page with ten tickets doesn't carry ten hidden forms.
+  const [shown, setShown] = useState(false)
+  const open = () => { setEdited(false); setText(ticketPost(t, footer)); setShown(true) }
+  useEffect(() => { if (shown && ref.current && !ref.current.open) ref.current.showModal() }, [shown])
   const len = xLength(text)
 
   async function post() {
@@ -44,8 +47,8 @@ export function PostToX({ t }: { t: Ticket }) {
   return (
     <>
       <button type="button" className="x-btn" onClick={open}><XLogo />Post on X</button>
-      <dialog ref={ref} className="x-dialog" onClick={(e) => { if (e.target === ref.current) ref.current?.close() }}>
-        <form method="dialog" onSubmit={(e) => { e.preventDefault(); void post() }}>
+      <dialog ref={ref} className="x-dialog" onClose={() => setShown(false)} onClick={(e) => { if (e.target === ref.current) ref.current?.close() }}>
+        {shown && <form method="dialog" onSubmit={(e) => { e.preventDefault(); void post() }}>
           <h3><XLogo /> Post {(t.label ?? `ticket ${t.number}`).toLowerCase()} on X</h3>
           {!booked && <p className="x-warn">This {t.label ? t.label.toLowerCase() : 'ticket'} has no booking code yet, so followers can’t load it. Book it first to include one.</p>}
           <textarea value={text} rows={11} onChange={(e) => { setText(e.target.value); setEdited(true) }} aria-label="Post text" />
@@ -66,7 +69,7 @@ export function PostToX({ t }: { t: Ticket }) {
             <button type="button" onClick={() => ref.current?.close()}>Cancel</button>
             <button type="submit" className="primary" disabled={len > X_LIMIT || !text.trim()}>Open X to post</button>
           </div>
-        </form>
+        </form>}
       </dialog>
     </>
   )

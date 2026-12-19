@@ -143,7 +143,7 @@ const LEAGUE_CHOICES: [string, string][] = [['', 'Top leagues'], ['epl', 'Premie
 
 /** First-run guide on the Build tab: three clickable steps that fill the form and run it. */
 function GettingStarted({ form, onBuild }: { form: ReturnType<typeof useStoredForm>; onBuild: () => void }) {
-  const odds = String(form.values.parlay || '3'), league = String(form.values.league ?? '')
+  const odds = String(form.values.parlay || '2'), league = String(form.values.league ?? '')
   return (
     <div className="panel guide">
       <h2>Build your first slip in three taps</h2>

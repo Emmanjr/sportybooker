@@ -290,7 +290,8 @@ def summary(path: Path | None = None) -> dict:
             " SUM(CASE WHEN status = 'won' THEN 1 ELSE 0 END) won,"
             " SUM(CASE WHEN status IN ('won','lost') AND stake IS NOT NULL THEN stake END) staked,"
             " SUM(CASE WHEN status IN ('won','lost') AND stake IS NOT NULL THEN stake * payout_factor END) returned,"
-            " AVG(CASE WHEN status IN ('won','lost') THEN model_prob END) avg_model_prob"
+            " AVG(CASE WHEN status IN ('won','lost') THEN model_prob END) avg_model_prob,"
+            " SUM(CASE WHEN status = 'pending' AND stake IS NOT NULL THEN stake END) open_staked"
             " FROM slips WHERE user_id = ?", (me,)).fetchone()
         l = con.execute(
             "SELECT SUM(CASE WHEN result IN ('won','lost','half-won','half-lost') THEN 1 ELSE 0 END) settled,"
@@ -309,6 +310,7 @@ def summary(path: Path | None = None) -> dict:
         "legHitRate": (l["won"] / l["settled"]) if l["settled"] else None,
         "legModelExpected": l["avg_model_prob"],
         "staked": staked,
+        "openStaked": s["open_staked"] or 0.0,  # on slips still being played: profit shows once they settle
         "returned": returned,
         "profit": returned - staked,
         "roi": ((returned - staked) / staked) if staked else None,

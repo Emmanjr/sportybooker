@@ -85,35 +85,34 @@ export function ConfBars({ level }: { level: number }) {
 const p0 = (x: number | null | undefined) => (x == null ? '–' : `${Math.round(x * 100)}%`)
 
 /** Model then bookmaker, as two bars (the design's core comparison), growing smoothly into place. */
+/** The chance a pick wins. booker's blended number leads (it's the one edge, fair price and tickets use);
+ *  the raw model and the bookmaker's de-vigged price sit underneath, labelled, so the gap is visible. */
 export function ModelBook({ model, book, blended }: { model: number | null; book: number | null; blended?: number | null }) {
   const reduced = useBookerReducedMotion()
+  const bar = (cls: string, v: number | null, delay: number) => (
+    <div className="trk">
+      <motion.span
+        className={cls}
+        style={{ width: `${(v ?? 0) * 100}%`, transformOrigin: 'left' }}
+        initial={reduced ? false : { scaleX: 0 }}
+        animate={{ scaleX: 1 }}
+        transition={{ duration: 0.45, delay, ease: EASE_OUT }}
+      />
+    </div>
+  )
   return (
-    <div className="pbars">
-      <div className="r">
-        <div className="trk">
-          <motion.span
-            className="fm"
-            style={{ width: `${(model ?? 0) * 100}%`, transformOrigin: 'left' }}
-            initial={reduced ? false : { scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            transition={{ duration: 0.48, ease: EASE_OUT }}
-          />
+    <div className={`pbars${blended != null ? ' has-lead' : ''}`}>
+      {blended != null && (
+        <div className="r lead" title="booker’s win chance: the model blended with the bookmaker’s price">
+          <span className="lab">Win chance</span>{bar('fw', blended, 0)}<b className="tnum">{p0(blended)}</b>
         </div>
-        <b className="tnum">{p0(model)}</b>
+      )}
+      <div className="r" title="The stats model on its own">
+        <span className="lab">Model</span>{bar('fm', model, 0.04)}<span className="tnum t2">{p0(model)}</span>
       </div>
-      <div className="r">
-        <div className="trk">
-          <motion.span
-            className="fb"
-            style={{ width: `${(book ?? 0) * 100}%`, transformOrigin: 'left' }}
-            initial={reduced ? false : { scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            transition={{ duration: 0.42, delay: 0.05, ease: EASE_OUT }}
-          />
-        </div>
-        <span className="tnum t2">{p0(book)}</span>
+      <div className="r" title="The bookmaker’s price, with its margin taken out">
+        <span className="lab">Bookmaker</span>{bar('fb', book, 0.08)}<span className="tnum t2">{p0(book)}</span>
       </div>
-      {blended != null && <span className="t3">Blended win chance <b className="tnum" style={{ color: 'var(--tx)' }}>{p0(blended)}</b></span>}
     </div>
   )
 }
@@ -121,6 +120,7 @@ export function ModelBook({ model, book, blended }: { model: number | null; book
 export function Legend({ short }: { short?: boolean }) {
   return (
     <span style={{ display: 'inline-flex', gap: 10, alignItems: 'center' }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="legend-sq fw" />{short ? 'Win' : 'Win chance'}</span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="legend-sq fm" />Model</span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><span className="legend-sq fb" />{short ? 'Book' : 'Bookmaker'}</span>
     </span>

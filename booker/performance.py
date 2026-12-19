@@ -106,6 +106,9 @@ def _row(key: str, legs: list[dict], order: int = 0) -> dict:
         "expected": exp,
         "diff": diff,
         "significant": bool(diff is not None and se and _binom_two_sided(won, len(decided), exp) < 0.05),
+        # Not proven yet, but more than a standard deviation and a half off: say so instead of "normal luck".
+        "watch": bool(diff is not None and se and abs(diff) >= 1.5 * se
+                      and _binom_two_sided(won, len(decided), exp) >= 0.05),
         "avgOdds": sum(l["odds"] or 0 for l in legs) / len(legs) if legs else None,
         "units": units,
         "roi": units / len(legs) if legs else None,
@@ -168,15 +171,25 @@ def _insights(overall: dict, markets: list[dict], leagues: list[dict], edges: li
     """Plain-language takeaways, only where the sample is big enough to mean something."""
     out: list[dict] = []
     n = overall["n"]
+    exp = overall.get("expected")
+    band = math.sqrt(exp * (1 - exp) / max(n, 1)) if exp is not None and 0 < exp < 1 else math.sqrt(0.25 / max(n, 1))
     if n < 50:
-        out.append({"tone": "note", "text": f"Only {n} settled pick(s) so far. Differences under about "
-                    f"{2 * math.sqrt(0.25 / max(n, 1)):.0%} are within normal luck; keep booking and check back."})
-    if overall["diff"] is not None and n >= MIN_ROWS_FOR_INSIGHT:
+        out.append({"tone": "note", "text": f"Only {n} settled pick(s) so far. At the model's own odds, gaps under "
+                    f"about {band:.0%} are normal luck; anything past {1.5 * band:.0%} is worth watching."})
+    # A drift this size is worth flagging early (from 10 picks), even before the 20 needed for other takeaways.
+    flagged = overall.get("watch") or overall["significant"]
+    if overall["diff"] is not None and (n >= MIN_ROWS_FOR_INSIGHT or (flagged and n >= 10)):
         if overall["significant"]:
             word = "better" if overall["diff"] > 0 else "worse"
             out.append({"tone": "good" if overall["diff"] > 0 else "bad",
                         "text": f"Picks are landing {abs(overall['diff']):.0%} {word} than the model expected "
                                 f"({overall['hitRate']:.0%} vs {overall['expected']:.0%})."})
+        elif overall.get("watch"):
+            word = "more" if overall["diff"] > 0 else "less"
+            out.append({"tone": "bad" if overall["diff"] < 0 else "note",
+                        "text": f"Picks are winning {word} often than the model said ({overall['hitRate']:.0%} vs "
+                                f"{overall['expected']:.0%}). That's more than normal luck usually explains, so treat "
+                                f"the model's percentages with caution until more results come in."})
         else:
             out.append({"tone": "note", "text": f"Picks land about as often as the model said "
                         f"({overall['hitRate']:.0%} vs {overall['expected']:.0%}), so its probabilities look honest."})
@@ -311,7 +324,7 @@ def _print_model(m: dict) -> None:
     o = m["overall"]
     if o["n"]:
         print(f"  won {o['hitRate']:.0%} vs model {o['expected']:.0%}"
-              f"{' (real gap)' if o['significant'] else ' (within normal luck)'}")
+              f"{' (real gap)' if o['significant'] else ' (worth watching)' if o.get('watch') else ' (within normal luck)'}")
     _print_rows("  By model edge (higher bands should return more)", m["byEdge"])
     _print_rows("  Is the model honest?", m["calibration"])
     if m["setAside"]:

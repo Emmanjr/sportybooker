@@ -40,6 +40,25 @@ class RulesTests(unittest.TestCase):
         self.assertIn("Low confidence", scanner.held_reason(cand("4"), 2))
         self.assertIsNone(scanner.held_reason(cand("5"), 3))
 
+    def test_match_with_mostly_untrustworthy_markets_is_held_whole(self):
+        # Over 2.5 squeaks under the limits, but four other goal lines on the same match are far off the book.
+        ok = cand("m", odds=1.44, model=0.80, book=0.68, mid="18", oid="12", desc="Over", spec="total=2.5")
+        wild = [cand("m", odds=o, model=0.9, book=0.3, mid="18", oid="12", desc="Over", spec=f"total={t}")
+                for o, t in ((3.0, 3.5), (5.0, 4.5), (8.0, 5.5))]
+        reasons = scanner.distrusted_matches([ok, *wild, cand("n")])
+        self.assertIn("3 of 4 markets", reasons["m"])
+        self.assertNotIn("n", reasons)
+        self.assertEqual(scanner.distrusted_matches([ok, wild[0]]), {})  # too few markets to judge
+
+    def test_league_labels_always_carry_the_country(self):
+        self.assertEqual(cand("1", tour="Championship").league_label, "England Championship")
+        c = cand("2", tour="Premier League")
+        self.assertEqual(c.league_label, "England Premier League")
+        from dataclasses import replace
+        self.assertEqual(replace(c, category="International Clubs", tournament="UEFA Champions League").league_label,
+                         "UEFA Champions League")
+        self.assertEqual(replace(c, category="Spain", tournament="Spain LaLiga").league_label, "Spain LaLiga")
+
     def test_scan_window_runs_to_sunday(self):
         from datetime import datetime
 

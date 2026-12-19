@@ -135,8 +135,8 @@ def drop_anomalies(cands: list[Candidate], log: Callable[[str], None]) -> list[C
 
 # Winner's-curse guard (from E Correct's edgeDetection.js): the edge a pick must show rises with its odds.
 # Longer odds mean thinner markets where ordinary model error passes for value, and scanning many markets
-# for the biggest edge favours exactly those errors. +1 point of required edge per point of odds above 2.0.
-EDGE_PER_ODDS_POINT = 0.01
+# for the biggest edge favours exactly those errors. +3 points of required edge per point of odds above 2.0.
+EDGE_PER_ODDS_POINT = 0.03  # same rule the feed publishes with (scanner.LONG_ODDS_EDGE_PER_POINT)
 
 
 def min_edge_for_odds(base: float, odds: float) -> float:

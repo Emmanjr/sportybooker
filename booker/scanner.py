@@ -39,7 +39,7 @@ MIN_ODDS, MAX_ODDS = 1.15, 5.0
 # The feed only publishes clear value. Small edges (2-5%) are within the model's noise: with five markets per
 # match almost every fixture shows one, so they stay in the prediction log but don't make the feed.
 MIN_EDGE = 0.05
-LONG_ODDS_EDGE_PER_POINT = 0.03  # above 2.00 odds, each point of odds needs 3 more points of edge
+LONG_ODDS_EDGE_PER_POINT = 0.03  # above 2.00 odds, each point of odds needs 3 more points of edge (edge.py too)
 MIN_CONFIDENCE = 3  # Low and Very low confidence picks are held back (still logged and graded)
 MAX_MATCHES = 250
 MAX_PAGES = 30
@@ -114,6 +114,27 @@ def held_reason(c: Candidate, conf: int | None = None) -> str | None:
     if conf is not None and conf < MIN_CONFIDENCE:
         return f"{CONFIDENCE_LABELS[conf]} confidence: thin recent data or a wide gap from the bookmaker"
     return None
+
+
+# When most of a match's markets look "too good to trust", the model has misread the match itself (a goals
+# estimate far from the bookmaker's, say), and the one line that slipped under the limits is no safer.
+MATCH_DISTRUST_SHARE = 0.5
+MATCH_DISTRUST_MIN_MARKETS = 3
+
+
+def distrusted_matches(rated: list[Candidate]) -> dict[str, str]:
+    """event id -> hold reason, for matches where at least half of the rated markets trip the anomaly check."""
+    by: dict[str, list[Candidate]] = {}
+    for c in rated:
+        if c.model_prob is not None and c.market_prob is not None:
+            by.setdefault(c.event_id, []).append(c)
+    out: dict[str, str] = {}
+    for eid, cs in by.items():
+        bad = sum(1 for c in cs if anomaly(c))
+        if len(cs) >= MATCH_DISTRUST_MIN_MARKETS and bad / len(cs) >= MATCH_DISTRUST_SHARE:
+            out[eid] = (f"Too good to trust: {bad} of {len(cs)} markets on this match are far from the bookmaker, "
+                        f"so the model has likely misread the match")
+    return out
 
 
 def _pct1(x: float) -> str:
@@ -446,10 +467,11 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
     # 4. caution rules
     STATE.stage = 3
     value = [c for c in rated if c.edge is not None and c.edge >= MIN_EDGE and c.model_prob is not None]
+    distrusted = distrusted_matches(rated)
     held_by_event: dict[str, list[tuple[Candidate, str]]] = {}
     clean: list[Candidate] = []
     for c in value:
-        why = held_reason(c, confidence(c, info.get(c.event_id)))
+        why = distrusted.get(c.event_id) or held_reason(c, confidence(c, info.get(c.event_id)))
         if why:
             held_by_event.setdefault(c.event_id, []).append((c, why))
         else:

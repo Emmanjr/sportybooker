@@ -279,7 +279,7 @@ export default function Record({ tab }: { tab?: string }) {
         <NavLink to="/record" end className={t === 'published' ? 'on' : ''}>Results</NavLink>
         <NavLink to="/record/closing" className={t === 'closing' ? 'on' : ''}>Closing price</NavLink>
         <NavLink to="/record/tickets" className={t === 'tickets' ? 'on' : ''}>Your tickets</NavLink>
-        <NavLink to="/record/yours" className={t === 'yours' ? 'on' : ''}>Your performance</NavLink>
+        <NavLink to="/record/yours" className={t === 'yours' ? 'on' : ''}>Your legs</NavLink>
       </nav>
       {t === 'published' && <Published />}
       {t === 'closing' && <Closing />}

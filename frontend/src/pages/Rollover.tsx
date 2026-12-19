@@ -19,7 +19,7 @@ import { POPULAR_LEAGUES, useOptions } from '../lib/options'
 import { bookBody, recalc } from '../lib/slip'
 import { useToast } from '../lib/toast'
 import type { Booking, Slip, Ticket } from '../lib/types'
-import { useJob } from '../lib/useJob'
+import { useElapsed, useJob } from '../lib/useJob'
 
 const DEFAULTS = {
   odds: '3', legs: '1-3', stake: '', days: '7', day: 'today', time: '', region: 'ng', sport: 'football', league: '',
@@ -103,13 +103,21 @@ function RolloverResult({ slip, onChange, days }: { slip: Slip; onChange: (s: Sl
       {(slip.warnings ?? []).map((w, i) => <div key={i} className="note-box wrn">{w}</div>)}
       {(slip.notes ?? []).map((n, i) => <div key={i} className="note-box">{n}</div>)}
 
+      <div className="note-box wrn" role="note">
+        <b>Read this first.</b> A rollover only pays if every day lands, and each day you stake everything you won the day before.
+        One miss loses the lot. Most rollovers end in the first few days.
+      </div>
+
       <section className="grid-stats four stagger">
-        <StatCard
-          k="Daily odds"
-          icon={ICONS.rollover}
-          v={<NumberRoll value={slip.totalOdds} format={fmtTotal} ms={380} />}
-          s={`${slip.legs} leg${slip.legs === 1 ? '' : 's'}${slip.targetOdds ? ` · target ${fmtTotal(slip.targetOdds)}` : ''}`}
-        />
+        {ladder.length > 0 && (
+          <StatCard
+            k={`Chance of lasting ${ladder[ladder.length - 1].day} days`}
+            icon={ICONS.shield}
+            tone="wrn"
+            v={survivalPct(ladder[ladder.length - 1].survive)}
+            s={oneIn(ladder[ladder.length - 1].survive)}
+          />
+        )}
         <StatCard
           k="Day 1 win chance"
           icon={ICONS.target}
@@ -117,21 +125,17 @@ function RolloverResult({ slip, onChange, days }: { slip: Slip; onChange: (s: Sl
           s={`Bookmaker implies ${pct0(slip.bookWinProb)}`}
         />
         <StatCard
-          k="Expected return"
-          icon={ICONS.trendUp}
-          tone={(slip.expectedReturn ?? 0) >= 0 ? 'pos' : 'neg'}
-          v={<NumberRoll value={slip.expectedReturn} format={(n) => signedPct(n)} ms={420} />}
-          s={`Avg edge ${signedPct(slip.avgEdge)}`}
+          k="Daily odds"
+          icon={ICONS.rollover}
+          v={<NumberRoll value={slip.totalOdds} format={fmtTotal} ms={380} />}
+          s={`${slip.legs} leg${slip.legs === 1 ? '' : 's'}${slip.targetOdds ? ` · target ${fmtTotal(slip.targetOdds)}` : ''}`}
         />
-        {ladder.length > 0 && (
-          <StatCard
-            k={`Day ${ladder[ladder.length - 1].day} survival`}
-            icon={ICONS.shield}
-            tone="wrn"
-            v={survivalPct(ladder[ladder.length - 1].survive)}
-            s={oneIn(ladder[ladder.length - 1].survive)}
-          />
-        )}
+        <StatCard
+          k="Expected return, day 1"
+          icon={ICONS.trendUp}
+          v={<NumberRoll value={slip.expectedReturn} format={(n) => signedPct(n)} ms={420} />}
+          s="Only if the model is right, averaged over many days"
+        />
       </section>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -159,7 +163,7 @@ function RolloverResult({ slip, onChange, days }: { slip: Slip; onChange: (s: Sl
                   </div>
                 </div>
                 <div className="leg-card-nums">
-                  <div style={{ width: 150 }}><ModelBook model={p.modelProb} book={p.bookProb} /></div>
+                  <div style={{ width: 210 }}><ModelBook model={p.modelProb} book={p.bookProb} blended={p.winProb ?? null} /></div>
                   <div style={{ textAlign: 'right' }}>
                     <div className="mono" style={{ fontSize: 16, fontWeight: 700 }}>@ {fmtOdds(p.odds)}</div>
                     <div className={`tnum ${(p.edge ?? 0) >= 0 ? 'pos' : 'neg'}`} style={{ fontSize: 12.5, fontWeight: 600 }}>
@@ -237,6 +241,7 @@ export default function Rollover() {
   const form = useStoredForm('f-rollover', DEFAULTS)
   const { options } = useOptions()
   const job = useJob<Slip>()
+  const elapsed = useElapsed(job.running)
   const v = form.values
   const regions = options?.regions ?? ['ng', 'gh', 'ke', 'tz', 'ug', 'zm']
   const currentLeagues = String(v.league ?? '').split(',').map((s) => s.trim()).filter(Boolean)
@@ -348,7 +353,7 @@ export default function Rollover() {
                 <span className="ok-dot scan-pulse" />
                 <b>{typeof job.state.progress === 'string' ? job.state.progress : job.state.progress.title}</b>
               </span>
-              {typeof job.state.progress !== 'string' && <span className="mono t3" style={{ fontSize: 12 }}>{Math.round(job.state.progress.elapsed)}s</span>}
+              <span className="mono t3" style={{ fontSize: 12 }}>{elapsed}s</span>
             </div>
             <p className="t2" style={{ fontSize: 13 }}>
               {typeof job.state.progress === 'string'

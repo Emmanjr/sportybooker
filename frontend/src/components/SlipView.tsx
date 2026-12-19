@@ -1,4 +1,5 @@
 // Results of a slip build (Build tab) or a rollover leg (Rollover tab): stats, picks table, ladder, book bar.
+import { LongShot } from './LongShot'
 import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, errorText } from '../lib/api'
@@ -160,6 +161,7 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
         <Stat k={<>Avg edge <Help>How far the model's chance beats the bookmaker's price, per pick. Edge = chance × odds − 1.</Help></>}
           v={<CountUp value={slip.avgEdge} format={(n) => (n >= 0 ? '+' : '') + (n * 100).toFixed(1) + '%'} />} s={`${slip.poolSize} matches in pool`} />
       </div>
+      <LongShot odds={slip.totalOdds} win={slip.modelWinProb} legs={slip.selections.length} />
       {msgs}
       {undoBar}
       <div className="panel tablewrap"><table>
@@ -174,7 +176,8 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
             <td>{i + 1}</td>
             <td className="ko">{when(p.startTime)}</td>
             <td className="wrap"><div className="fx">{p.fixture}</div><div className="sub">{p.league}</div><div className="sub m-only">{when(p.startTime)}</div></td>
-            <td className="wrap"><div>{p.pick}</div><div className="sub">{p.market}</div></td>
+            <td className="wrap"><div>{p.pick}</div><div className="sub">{p.market}</div>
+              {p.rulesNote && <div className="sub wrn" title="booker wouldn't publish this leg on its own feed">Outside booker’s rules: {p.rulesNote}</div>}</td>
             <td className="num"><b>{p.odds.toFixed(2)}</b></td>
             {slip.useEdge ? (
               <>

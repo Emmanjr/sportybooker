@@ -128,9 +128,9 @@ export default function Match({ eventId }: { eventId: string }) {
       {pick ? (
         <section className="bpick spotlight-card" aria-label="booker's pick">
           <div><div className="k">booker’s pick</div><div className="v">{pick.pick} <span className="mono t2" style={{ fontSize: 15 }}>@ {fmtOdds(pick.odds)}</span></div><div className="t3" style={{ fontSize: 12 }}>{pick.market}</div></div>
-          <div><div className="k">Model</div><div className="v tnum">{pct0(pick.modelProb)}</div></div>
+          <div><div className="k">Win chance</div><div className="v tnum">{pct0(pick.winProb)}</div><div className="t3" style={{ fontSize: 11.5 }}>model + bookmaker</div></div>
+          <div><div className="k">Model alone</div><div className="v tnum t2">{pct0(pick.modelProb)}</div></div>
           <div><div className="k">Bookmaker</div><div className="v tnum t2">{pct0(pick.bookProb)}</div></div>
-          <div><div className="k">Blended</div><div className="v tnum">{pct0(pick.winProb)}</div></div>
           <div><div className="k">Edge</div><span className="badge b-pos tnum" style={{ fontSize: 14, height: 26 }}>{signedPct(pick.edge)}</span></div>
           <div><div className="k">Confidence</div><span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><ConfBars level={pick.confidence} />{pick.confidenceLabel}</span></div>
           <span style={{ flex: 1 }} />

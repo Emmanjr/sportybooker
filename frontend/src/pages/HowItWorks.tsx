@@ -43,7 +43,7 @@ export default function HowItWorks() {
           <Link to="/record">Track record</Link>
           <a href="#faq" onClick={(e) => { e.preventDefault(); document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth' }) }}>FAQ</a>
         </nav>
-        <Link className="btn pri sm" to="/predictions">Get started</Link>
+        <Link className="btn pri sm" to="/predictions">Open booker</Link>
       </header>
       <section className="pub-hero">
         <div>

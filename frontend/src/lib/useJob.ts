@@ -1,5 +1,5 @@
 // State for one long-running server job (scan + rate, backtest...): idle -> running (with live log) -> done | error.
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { errorText, runJob, type JobProgress } from './api'
 
 export type JobState<T> =
@@ -23,4 +23,18 @@ export function useJob<T>() {
   }, [])
   const set = useCallback((data: T) => setState({ status: 'done', data }), [])
   return { state, run, set, running: state.status === 'running' }
+}
+
+/** Seconds since `running` turned on, counted here in the browser. Hosted jobs run inside one request and
+ *  send no progress, so the server's own elapsed time would sit at 0s the whole time. */
+export function useElapsed(running: boolean): number {
+  const [start, setStart] = useState<number | null>(null)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!running) { setStart(null); return }
+    setStart(Date.now())
+    const id = window.setInterval(() => tick((n) => n + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [running])
+  return start == null ? 0 : Math.round((Date.now() - start) / 1000)
 }

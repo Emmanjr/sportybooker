@@ -147,7 +147,7 @@ class AlertTests(Base):
         account.update_settings({"leagues": ["Serie A"]}, self.db)
         snap2 = {**snap, "startedMs": 2}
         alerts.after_scan(snap2, None, self.db)
-        self.assertEqual(account.list_alerts(path=self.db)["alerts"][0]["title"], "1 new value pick")
+        self.assertTrue(account.list_alerts(path=self.db)["alerts"][0]["title"].startswith("1 new value pick: "))
         account.mark_read(None, self.db)
         self.assertEqual(account.list_alerts(path=self.db)["unread"], 0)
 
@@ -238,6 +238,21 @@ class EndpointTests(unittest.TestCase):
         scanner._SNAPSHOT = None
         self.env.stop()
         self.tmp.cleanup()
+
+    def test_old_x_sign_off_is_replaced(self):
+        from booker import account
+        self.client.patch("/api/account/settings", json={"xFooter": account.OLD_X_FOOTER})
+        self.assertEqual(self.client.get("/api/account").json()["settings"]["xFooter"], account.X_FOOTER)
+        self.assertNotIn("BettingTips", account.X_FOOTER)
+        self.client.patch("/api/account/settings", json={"xFooter": "my own words"})
+        self.assertEqual(self.client.get("/api/account").json()["settings"]["xFooter"], "my own words")
+
+    def test_news_risk_is_read_from_a_cached_briefing_only(self):
+        from booker import ai
+        self.assertIsNone(ai.cached_news_risk("A vs B", "2026-12-20T15:00:00Z", "1X2", "Home"))
+        ai._cache_put(ai._cache_name("pick", "football", "2026-12-20", "A vs B", "1X2", "Home"),
+                      {"newsRiskFlag": {"flagged": True, "probability": 0.98}})
+        self.assertAlmostEqual(ai.cached_news_risk("A vs B", "2026-12-20T15:00:00Z", "1X2", "Home"), 0.98)
 
     def test_limits_block_booking(self):
         self.client.put("/api/account/limits", json={"max_slip": 1000})

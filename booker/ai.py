@@ -282,6 +282,18 @@ def split_fixture(fixture: str) -> tuple[str, str]:
 
 # ------------------------------------------------------------------------------------------- flows
 
+def cached_news_risk(fixture: str, kickoff: str | None, market: str | None, selection: str | None,
+                     sport: str = "football") -> float | None:
+    """The news-risk probability from a briefing someone already opened (never spends a search), or None."""
+    day = (kickoff or "")[:10]
+    try:
+        cached = _cache_get(_cache_name("pick", sport, day, fixture, market, selection))
+    except Exception:  # noqa: BLE001 - a cache miss or bad file just means "unknown"
+        return None
+    flag = (cached or {}).get("newsRiskFlag") or {}
+    return float(flag["probability"]) if flag.get("flagged") and flag.get("probability") is not None else None
+
+
 def explain_pick(fixture: str, kickoff: str | None, sport: str = "football", market: str | None = None,
                  selection: str | None = None, session: Any = requests) -> dict:
     """What the news says about a match (and, when given, the pick on it). Cached for 3 hours."""

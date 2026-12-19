@@ -281,8 +281,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .fx-teams b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-teams:hover b { text-decoration: underline; }
 .pbars { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
-.pbars .r { display: grid; grid-template-columns: 1fr 34px; gap: 8px; align-items: center; }
-.pbars .r span { text-align: right; }
+.pbars .r { display: grid; grid-template-columns: 66px 1fr 34px; gap: 8px; align-items: center; }
+.pbars .r > span.tnum, .pbars .r > b { text-align: right; }
+.pbars .lab { color: var(--tx3); font-size: 11.5px; white-space: nowrap; }
+.pbars .r.lead .lab { color: var(--tx); font-weight: 600; }
+.pbars .r.lead b { font-size: 13px; }
+.pbars.has-lead .r:not(.lead) .trk { height: 4px; }
+.fw { background: var(--br); }
 .edge-big { font: 700 17px/1 var(--f-head); }
 .chev { transition: transform .2s; }
 .open .chev { transform: rotate(180deg); }
@@ -895,3 +900,5 @@ input.inp, select.inp { font: inherit; font-size: 14px; color: var(--tx); width:
 /* Leave room so the floating Booking slip button never covers the last buttons on a page. */
 @media (min-width: 761px) { body:has(.slip-fab) .main { padding-bottom: 96px; } }
 @media (max-width: 760px) { body:has(.slip-fab) .main { padding-bottom: 150px; } }
+.set-grid .seg { max-width: 100%; flex-wrap: wrap; }
+.set-grid .fld { min-width: 0; }

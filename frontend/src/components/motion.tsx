@@ -423,8 +423,8 @@ export function OnboardingEdgeDemo() {
 }
 
 /** Dual-ring animated probability gauge for the Matchday Spotlight Hero (outer = Model, inner = Bookmaker). */
-export function HeroGauge({ model, book, edge, size = 132 }: {
-  model: number | null; book: number | null; edge: number | null; size?: number
+export function HeroGauge({ model, book, blended, edge, size = 132 }: {
+  model: number | null; book: number | null; blended?: number | null; edge: number | null; size?: number
 }) {
   const reduced = useBookerReducedMotion()
   const cx = size / 2
@@ -432,10 +432,10 @@ export function HeroGauge({ model, book, edge, size = 132 }: {
   const rIn = size * 0.31
   const cOut = 2 * Math.PI * rOut
   const cIn = 2 * Math.PI * rIn
-  const mVal = Math.max(0, Math.min(1, model ?? 0))
+  const mVal = Math.max(0, Math.min(1, blended ?? model ?? 0))
   const bVal = Math.max(0, Math.min(1, book ?? 0))
   return (
-    <div className="hero-gauge" aria-label={`Model ${Math.round(mVal * 100)}%, bookmaker ${Math.round(bVal * 100)}%`}>
+    <div className="hero-gauge" aria-label={`Win chance ${Math.round(mVal * 100)}%, model ${Math.round((model ?? 0) * 100)}%, bookmaker ${Math.round(bVal * 100)}%`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <defs>
           <linearGradient id="bk-hero-arc" x1="0" y1="0" x2="1" y2="1">
@@ -467,7 +467,8 @@ export function HeroGauge({ model, book, edge, size = 132 }: {
         <text x={cx} y={cx + 14} textAnchor="middle" className="hg-sub">EDGE</text>
       </svg>
       <div className="hg-leg">
-        <span><i style={{ background: '#34E28B' }} />Model <b className="tnum">{Math.round(mVal * 100)}%</b></span>
+        <span><i style={{ background: '#34E28B' }} />Win chance <b className="tnum">{Math.round(mVal * 100)}%</b></span>
+        {blended != null && <span><i style={{ background: 'transparent', border: '1px solid #34E28B' }} />Model <b className="tnum">{Math.round((model ?? 0) * 100)}%</b></span>}
         <span><i style={{ background: 'rgba(255,255,255,0.55)' }} />Book <b className="tnum">{Math.round(bVal * 100)}%</b></span>
       </div>
     </div>

@@ -37,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--legs", "-l", default="1-3", help="Number of picks, exact ('2') or range ('1-3')")
     p.add_argument("--min-odds", type=float, default=1.25, help="Lowest odds allowed for a single pick")
     p.add_argument("--max-odds", type=float, default=2.10, help="Highest odds allowed for a single pick")
-    p.add_argument("--min-edge", type=float, default=0.02, help="Every leg must have at least this edge (0.02 = +2%%)")
+    p.add_argument("--min-edge", type=float, default=0.05, help="Every leg must have at least this edge (0.05 = +5%%, the published bar)")
     p.add_argument("--min-prob", type=float, default=0.55, help="Every leg must have at least this blended win probability")
     p.add_argument("--min-book-prob", type=float, default=0.50,
                    help="Every leg must also have at least this bookmaker probability (guards against model overconfidence)")

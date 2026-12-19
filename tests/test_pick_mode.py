@@ -19,7 +19,7 @@ class FootballStatsModeTest(unittest.TestCase):
         a = args()
         self.assertTrue(configure_pick_mode(a, "sr:sport:1"))
         self.assertEqual(a.strategy, "rollover")
-        self.assertEqual(a.min_edge, 0.02)
+        self.assertEqual(a.min_edge, 0.05)
         self.assertEqual(a.min_prob, 0.55)
         self.assertEqual(a.min_book_prob, 0.50)
         self.assertEqual(a.exclude, "default")

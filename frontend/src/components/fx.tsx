@@ -2,7 +2,10 @@
 // Everything respects prefers-reduced-motion (numbers jump straight to their value, confetti is skipped).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const reduced = () =>
+  typeof window !== 'undefined' &&
+  (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+    document.documentElement.hasAttribute('data-reduce-motion'))
 
 /** Animates from the previous value to `value` with an ease-out curve. */
 export function useCountUp(value: number | null | undefined, ms = 700): number | null {

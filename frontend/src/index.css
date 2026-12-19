@@ -104,7 +104,7 @@ svg text { fill: var(--muted); font-size: 11px; }
 .badge.fair, .badge.level { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
 .badge.suspect { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
 .badge.weak, .badge.losing { background: var(--bad-soft); color: var(--neg); border-color: transparent; }
-.badge.live { background: var(--bad); color: #fff; border-color: transparent; }
+.badge.live { background: var(--bad); color: var(--onneg, #fff); border-color: transparent; }
 .badge.live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
   margin-right: 5px; vertical-align: 1px; animation: blink 1.2s infinite; }
 @keyframes blink { 50% { opacity: .2; } }
@@ -219,9 +219,9 @@ tbody tr:hover { background: var(--panel-2); }
 .toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 50; pointer-events: none; }
 .toast { padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--bg); font-size: 13px; box-shadow: var(--shadow-lg);
   animation: toast-in .18s ease-out; max-width: min(380px, calc(100vw - 40px)); }
-.toast.err { background: var(--bad); color: #fff; }
+.toast.err { background: var(--bad); color: var(--onneg, #fff); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
-@media (max-width: 640px) { .toasts { left: 16px; right: 16px; bottom: 16px; } }
+@media (max-width: 900px) { .toasts { left: 16px; right: 16px; bottom: 136px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: .01ms !important; transition: none !important; } }
 @media print { .page-title, .toasts { display: none !important; } }
 @media (max-width: 1600px) { .xwide { display: none; } }
@@ -242,7 +242,7 @@ tr.research-row:hover { background: none; }
 .stakebar .grow { flex: 1; min-width: 220px; font-size: 13px; }
 .stakebar input { width: 130px; }
 .stakebar select { width: 140px; }
-.why { display: inline-flex; gap: 4px; align-items: center; }
+.outcome-why { display: inline-flex; gap: 4px; align-items: center; }
 .leg-row .nums .chip { white-space: nowrap; }
 
 /* ---------------------------------------------------------------- motion & interaction */

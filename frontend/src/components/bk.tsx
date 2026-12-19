@@ -1,6 +1,8 @@
 // Small building blocks from the booker design system (docs/design).
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { motion } from 'motion/react'
 import { displayTimeZone } from '../lib/format'
+import { EASE_OUT, EmptySceneSVG, SlideSeg, useBookerReducedMotion } from './motion'
 
 export const ICONS = {
   predictions: 'M3 12h4l3-8 4 16 3-8h4',
@@ -75,12 +77,35 @@ export function ConfBars({ level }: { level: number }) {
 
 const p0 = (x: number | null | undefined) => (x == null ? '–' : `${Math.round(x * 100)}%`)
 
-/** Model then bookmaker, as two bars (the design's core comparison). */
+/** Model then bookmaker, as two bars (the design's core comparison), growing smoothly into place. */
 export function ModelBook({ model, book, blended }: { model: number | null; book: number | null; blended?: number | null }) {
+  const reduced = useBookerReducedMotion()
   return (
     <div className="pbars">
-      <div className="r"><div className="trk"><span className="fm" style={{ width: `${(model ?? 0) * 100}%` }} /></div><b className="tnum">{p0(model)}</b></div>
-      <div className="r"><div className="trk"><span className="fb" style={{ width: `${(book ?? 0) * 100}%` }} /></div><span className="tnum t2">{p0(book)}</span></div>
+      <div className="r">
+        <div className="trk">
+          <motion.span
+            className="fm"
+            style={{ width: `${(model ?? 0) * 100}%`, transformOrigin: 'left' }}
+            initial={reduced ? false : { scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ duration: 0.48, ease: EASE_OUT }}
+          />
+        </div>
+        <b className="tnum">{p0(model)}</b>
+      </div>
+      <div className="r">
+        <div className="trk">
+          <motion.span
+            className="fb"
+            style={{ width: `${(book ?? 0) * 100}%`, transformOrigin: 'left' }}
+            initial={reduced ? false : { scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ duration: 0.42, delay: 0.05, ease: EASE_OUT }}
+          />
+        </div>
+        <span className="tnum t2">{p0(book)}</span>
+      </div>
       {blended != null && <span className="t3">Blended win chance <b className="tnum" style={{ color: 'var(--tx)' }}>{p0(blended)}</b></span>}
     </div>
   )
@@ -108,6 +133,12 @@ export function StatCard({ k, v, s, help, tone }: { k: ReactNode; v: ReactNode; 
 /** The design's "?" button: a small popover with a plain explanation. */
 export function Q({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
   return (
     <span style={{ position: 'relative', display: 'inline-flex' }} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       <button type="button" className="q" aria-label="What does this mean?" aria-expanded={open}
@@ -122,17 +153,7 @@ export function Q({ children }: { children: ReactNode }) {
   )
 }
 
-export function Seg<T extends string>({ value, options, onChange, label }: {
-  value: T; options: [T, ReactNode][]; onChange: (v: T) => void; label: string
-}) {
-  return (
-    <div className="seg" role="group" aria-label={label}>
-      {options.map(([v, l]) => (
-        <button key={v} type="button" className={v === value ? 'on' : ''} aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>
-      ))}
-    </div>
-  )
-}
+export const Seg = SlideSeg
 
 export function PageHead({ eyebrow, title, sub, children, crumb }: {
   eyebrow?: ReactNode; title: ReactNode; sub?: ReactNode; children?: ReactNode; crumb?: ReactNode
@@ -150,12 +171,18 @@ export function PageHead({ eyebrow, title, sub, children, crumb }: {
   )
 }
 
-export function EmptyState({ title, children, icon = ICONS.predictions }: { title: string; children?: ReactNode; icon?: string }) {
+export function EmptyState({ title, children, icon = ICONS.predictions, scene }: {
+  title: string; children?: ReactNode; icon?: string; scene?: 'radar' | 'stadium' | 'ticket' | 'breathe'
+}) {
   return (
     <div className="empty-state">
-      <span style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--sf2)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx3)' }}>
-        <Icon d={icon} size={22} />
-      </span>
+      {scene ? (
+        <EmptySceneSVG kind={scene} />
+      ) : (
+        <span style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--sf2)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tx3)' }}>
+          <Icon d={icon} size={22} />
+        </span>
+      )}
       <h3>{title}</h3>
       {children}
     </div>

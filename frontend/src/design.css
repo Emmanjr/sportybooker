@@ -1013,3 +1013,19 @@ input.inp, select.inp { font: inherit; font-size: 14px; color: var(--tx); width:
 .placed-ask.done { border-style: solid; color: var(--tx2); }
 .placed-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin-top: 2px; }
 .placed-row .stake-field { min-width: 150px; }
+
+/* ---------------------------------------------------------------- phone: the pick first
+   On a phone the first pick used to sit ~940px down, behind a ticker, four stat cards, the backtest panel
+   and the filters. `.main` is a flex column, so the chrome is simply ordered below the picks. */
+@media (max-width: 760px) {
+  .main > .ticker-bar { display: none; }
+  .main > section[aria-label="Filters"] { order: 2; }
+  .main > section[aria-label="Summary"] { order: 3; }
+  .main > .bt-proof { order: 4; }
+  .main > .legal { order: 9; }
+  /* One scan control is enough on a phone: the top bar already has it (admins only see either). */
+  .main > .ph .btn.pri { display: none; }
+  /* Filters: a compact row rather than a stack of full-width controls. */
+  section[aria-label="Filters"] { gap: 8px; }
+  section[aria-label="Filters"] .pick-sel { flex: 1 1 42%; min-width: 0; }
+}

@@ -54,7 +54,7 @@ export default function Fixtures() {
   useEffect(() => {
     try { localStorage.setItem(DAY_KEY, sport) } catch { /* private mode */ }
     let dead = false
-    setBusy(true); setErr(null)
+    setBusy(true); setErr(null); setFeed(null)  // never show the last sport's games under this one's name
     api<Feed>(`/api/fixtures?sport=${encodeURIComponent(sport)}&days=7`)
       .then((d) => { if (!dead) { setFeed(d); setLeague('') } })
       .catch((e) => { if (!dead) { setFeed(null); setErr(errorText(e)) } })
@@ -142,6 +142,7 @@ export default function Fixtures() {
       )}
 
       <div className="fx-groups">
+        {busy && [0, 1].map((i) => <div key={i} className="sk" style={{ height: 150, borderRadius: 12 }} />)}
         {grouped.map(([name, list]) => (
           <section className="card fx-group" key={name}>
             <div className="fx-group-h">

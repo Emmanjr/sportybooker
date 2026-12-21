@@ -114,7 +114,7 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
       </div>
       {!!outside.length && (
         <div className="note-box wrn" style={{ margin: 0 }}>
-          {outside.length} of {t.selections.length} legs sit outside the feed’s rules (it publishes at +5% edge and
+          {outside.length} of {t.selections.length} leg{t.selections.length === 1 ? '' : 's'}{outside.length === 1 ? ' sits' : ' sit'} outside the feed’s rules (it publishes at +5% edge and
           Medium confidence). Accumulators accept smaller edges because several legs average out — these are labelled above.
         </div>
       )}

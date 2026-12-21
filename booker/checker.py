@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .client import SportyBetClient, SportyBetError
-from .edge import FOOTBALL_SPORTS, EdgeConfig, anomaly, load_calibration, model_group, rate_candidates
+from .edge import FOOTBALL_SPORTS, EdgeConfig, anomaly, calibration_for, model_group, rate_candidates
 from .selector import Candidate, OddsSpec, extract_candidates
 from .service import CACHE_DIR, pick_to_dict
 from .stats import StatsClient
@@ -95,8 +95,8 @@ def _rate(cands: list[Candidate], stats: StatsClient, cache_dir: Path | None, no
         part = [c for c in cands if (c.sport_id in FOOTBALL_SPORTS) == is_fb]
         if not part:
             continue
-        calib = None if no_calibration else load_calibration(cache_dir, model_group(part[0].sport_id))
-        rated, _ = rate_candidates(part, stats, EdgeConfig(calibration=calib), max_matches=None)
+        calib, calib_markets = (None, {}) if no_calibration else calibration_for(cache_dir, model_group(part[0].sport_id))
+        rated, _ = rate_candidates(part, stats, EdgeConfig(calibration=calib, calibration_markets=calib_markets), max_matches=None)
         out.extend(rated)
     return out
 

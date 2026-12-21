@@ -254,6 +254,42 @@ class NothingToEvaluate(ValueError):
     """Raised when the window holds no matches the model can rate."""
 
 
+# A market needs this many predictions before its own fit is trusted; below it the group-wide fit is safer.
+MARKET_MIN_SAMPLES = 150
+# And the fit has to beat both the raw model and the group-wide fit out of sample by at least this much
+# Brier, otherwise it is just following noise.
+MARKET_MIN_GAIN = 0.0005
+
+
+def fit_per_market(samples: list[Sample], global_ab: tuple[float, float]) -> dict[str, dict]:
+    """A Platt fit per market, kept only where it earns its place.
+
+    One correction for every market is a compromise: it fixes the confident end and can make the middle
+    worse. Each market is fitted on its older half and scored on its newer half, against both the raw model
+    and the group-wide fit. Only the markets that beat both are kept.
+    """
+    ga, gb = global_ab
+    by: dict[str, list[Sample]] = defaultdict(list)
+    for s in samples:
+        by[s.market].append(s)
+    out: dict[str, dict] = {}
+    for name, subset in sorted(by.items()):
+        if len(subset) < MARKET_MIN_SAMPLES:
+            continue
+        ordered = sorted(subset, key=lambda s: s.uts)
+        cut = len(ordered) // 2
+        train, test = ordered[:cut], ordered[cut:]
+        if not train or not test:
+            continue
+        ta, tb = fit_platt(train)
+        raw, glob, mine = brier(test), brier(apply_platt(test, ga, gb)), brier(apply_platt(test, ta, tb))
+        if mine > min(raw, glob) - MARKET_MIN_GAIN:
+            continue  # no better than what it would get anyway
+        a, b = fit_platt(subset)  # earned its place: refit on everything
+        out[name] = {"a": a, "b": b, "n": len(subset), "brierRaw": raw, "brierGlobal": glob, "brierMarket": mine}
+    return out
+
+
 def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
     """Replay finished matches through the model and return the report dict. No printing."""
     sport_id = resolve_sport(args.sport)
@@ -318,6 +354,7 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
     by_market: dict[str, list[Sample]] = defaultdict(list)
     for s in samples:
         by_market[s.market].append(s)
+    per_market = fit_per_market(samples, (a, b))
 
     rated_matches = len({s.match_id for s in samples})
     first = datetime.fromtimestamp(min(s.uts for s in samples), tz=timezone.utc).date()
@@ -339,6 +376,7 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
         "calibration": calibration_table(samples),
         "platt": {"a": a, "b": b, "brierAfter": brier(calibrated), "logLossAfter": log_loss(calibrated),
                   "brierBefore": brier(test), "outOfSample": len(test)},
+        "plattByMarket": per_market,
         "calibrationAfter": calibration_table(calibrated),
         "saved": False,
     }
@@ -353,7 +391,10 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
                 data = json.loads(store.read_text(path))
             except (ValueError, OSError):
                 data = {}
-        data[report["group"]] = {"a": a, "b": b, "matches": rated_matches, "fitted": datetime.now().isoformat(timespec="seconds")}
+        data[report["group"]] = {
+            "a": a, "b": b, "matches": rated_matches, "fitted": datetime.now().isoformat(timespec="seconds"),
+            "markets": {k: {"a": v["a"], "b": v["b"], "n": v["n"]} for k, v in per_market.items()},
+        }
         store.write_text(path, json.dumps(data, indent=2))
         report["saved"] = True
         report["savedTo"] = str(path)

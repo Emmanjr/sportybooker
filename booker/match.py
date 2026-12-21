@@ -11,7 +11,7 @@ from typing import Any
 
 from . import scanner
 from .client import SportyBetClient
-from .edge import EdgeConfig, anomaly, load_calibration, rate_candidates
+from .edge import EdgeConfig, anomaly, calibration_for, rate_candidates
 from .selector import OddsSpec, event_tournament_id, extract_candidates
 from .service import CACHE_DIR, pick_to_dict
 from .stats import StatsClient, sr_numeric_id
@@ -93,7 +93,8 @@ def detail(event_id: str, client: SportyBetClient | None = None, stats: StatsCli
     ev = {**ev, "markets": [m for m in ev.get("markets") or [] if str(m.get("id")) in MARKET_ORDER]}
     cands = extract_candidates([ev], _OPEN, now_ms=1)
     info: dict[str, dict] = {}
-    cfg = EdgeConfig(calibration=load_calibration(cache_dir, "football"))
+    _calib, _calib_markets = calibration_for(cache_dir, "football")
+    cfg = EdgeConfig(calibration=_calib, calibration_markets=_calib_markets)
     rated, _ = rate_candidates(cands, stats, cfg, max_matches=None, details=info) if cands else ([], {})
     snap = scanner.latest() or {}
     published = {_key(r) for r in snap.get("published", []) if r["eventId"] == event_id}

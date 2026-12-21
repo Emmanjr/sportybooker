@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .client import SportyBetClient
-from .edge import (CALIBRATION_FILE, EdgeConfig, GoalModel, anomaly, football_outcome_prob, load_calibration,
+from .edge import (CALIBRATION_FILE, EdgeConfig, GoalModel, anomaly, calibration_for, football_outcome_prob,
                    min_edge_for_odds, rate_candidates)
 from .selector import Candidate, OddsSpec, extract_candidates, one_per_event
 from .service import CACHE_DIR, OUTER_TOTALS_EXTRA_EDGE, is_outer_total, log_rated, pick_to_dict
@@ -443,9 +443,9 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
 
     # 3. rate
     STATE.stage = 2
-    calib_ab = load_calibration(cache_dir, "football")
+    calib_ab, calib_markets = calibration_for(cache_dir, "football")
     calib_meta = _calibration_meta(cache_dir)
-    cfg = EdgeConfig(calibration=calib_ab)
+    cfg = EdgeConfig(calibration=calib_ab, calibration_markets=calib_markets)
     n_rate = min(len(fixtures), MAX_MATCHES)
     STATE.progress = (0, n_rate)
     STATE.details[2] = f"0 / {n_rate}"

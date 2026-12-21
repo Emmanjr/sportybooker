@@ -53,6 +53,9 @@ class EdgeConfig:
     min_table_games: int = 2  # league games played before table motivation fully applies
     # Platt-scaling (a, b) fitted by `booker backtest`: p' = sigmoid(a * logit(p) + b). None = raw model.
     calibration: tuple[float, float] | None = None
+    # Per-market Platt fits ({"Over 2.5": (a, b), ...}). The group-wide fit above is the fallback for any
+    # market without one, so a market the backtest can't fit honestly is never left uncorrected.
+    calibration_markets: dict[str, tuple[float, float]] | None = None
 
     def validate(self) -> None:
         if not (0 <= self.model_weight <= 1):
@@ -60,10 +63,15 @@ class EdgeConfig:
         if self.form_games < 3:
             raise ValueError("--form-games must be at least 3")
 
-    def calibrate(self, p: float) -> float:
-        if self.calibration is None:
+    def calibrate(self, p: float, market: str | None = None) -> float:
+        """Shrink a model probability toward what actually happened in the backtest.
+
+        A market with its own fit uses it; everything else uses the group-wide one.
+        """
+        ab = (self.calibration_markets or {}).get(market or "") or self.calibration
+        if ab is None:
             return p
-        a, b = self.calibration
+        a, b = ab
         p = _clamp(p, 1e-6, 1 - 1e-6)
         z = a * math.log(p / (1 - p)) + b
         return 1 / (1 + math.exp(-z))
@@ -83,6 +91,24 @@ def load_calibration(cache_dir: Path | None, group: str) -> tuple[float, float] 
         return (float(entry["a"]), float(entry["b"])) if entry else None
     except (ValueError, KeyError, TypeError, OSError):
         return None
+
+
+def load_calibration_markets(cache_dir: Path | None, group: str) -> dict[str, tuple[float, float]]:
+    """Per-market (a, b) fits saved beside the group-wide one, or {} for an older file without them."""
+    if cache_dir is None:
+        return {}
+    try:
+        entry = json.loads(store.read_text(cache_dir / CALIBRATION_FILE)).get(group) or {}
+        markets = entry.get("markets") or {}
+        return {str(k): (float(v["a"]), float(v["b"])) for k, v in markets.items()
+                if isinstance(v, dict) and "a" in v and "b" in v}
+    except (ValueError, KeyError, TypeError, OSError):
+        return {}
+
+
+def calibration_for(cache_dir: Path | None, group: str) -> tuple[tuple[float, float] | None, dict[str, tuple[float, float]]]:
+    """Both halves at once: the group-wide fit and any per-market fits."""
+    return load_calibration(cache_dir, group), load_calibration_markets(cache_dir, group)
 
 
 CALIBRATION_STALE_DAYS = 30  # the backtest looks back 30 days, so after that the fit describes old form
@@ -314,6 +340,33 @@ _OU_RE = re.compile(r"^(over|under)\s+([\d.]+)$", re.I)
 _TOTAL_RE = re.compile(r"total=([\d.]+)")
 
 
+def football_market_key(c: Candidate) -> str | None:
+    """The backtest's name for this pick ("Over 2.5", "BTTS Yes"...), or None when it doesn't fit one.
+
+    Mirrors `football_outcome_prob` below: only the lines the backtest actually measures get a name, so a
+    pick on any other line falls back to the group-wide calibration instead of borrowing someone else's.
+    """
+    desc = c.outcome_desc.strip().lower()
+    if c.market_id == "1":
+        return {"home": "Home", "1": "Home", "draw": "Draw", "x": "Draw", "away": "Away", "2": "Away"}.get(desc)
+    if c.market_id == "10":
+        if "home" in desc and "draw" in desc:
+            return "1X"
+        if "draw" in desc and "away" in desc:
+            return "X2"
+        return None
+    if c.market_id == "18":
+        m = _OU_RE.match(desc)
+        spec = _TOTAL_RE.search(c.specifier or "")
+        line = float(spec.group(1)) if spec else (float(m.group(2)) if m else None)
+        if not m or line is None:
+            return None
+        return f"{'Over' if m.group(1).lower() == 'over' else 'Under'} {line:g}"
+    if c.market_id == "29":
+        return {"yes": "BTTS Yes", "no": "BTTS No"}.get(desc)
+    return None
+
+
 def football_outcome_prob(c: Candidate, model: GoalModel) -> float | None:
     desc = c.outcome_desc.strip().lower()
     o = model.outcomes()
@@ -457,7 +510,7 @@ def rate_candidates(
                                    form_away=away_stats.form_string if away_stats else ""))
                 continue
 
-            p_model = cfg.calibrate(p_model)
+            p_model = cfg.calibrate(p_model, football_market_key(c) if model is not None else None)
             blended = w * p_model + (1 - w) * p_mkt
             out.append(replace(
                 c,

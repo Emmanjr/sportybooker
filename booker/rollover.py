@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 
 from .client import REGIONS, SportyBetClient, SportyBetError
-from .edge import (EdgeConfig, calibration_staleness, drop_anomalies, filter_long_odds, load_calibration, model_group,
+from .edge import (EdgeConfig, calibration_staleness, drop_anomalies, filter_long_odds, calibration_for, model_group,
                    rate_candidates)
 from .selector import Candidate, OddsSpec, build_slip, extract_candidates, one_per_event, total_odds
 from .sports import resolve_excludes, resolve_leagues, resolve_markets, resolve_sport
@@ -156,8 +156,8 @@ def run(args: argparse.Namespace, client: SportyBetClient, log=lambda _m: None) 
 
     if cands:
         cache_dir = None if args.no_cache else Path(".booker_cache")
-        calib = None if args.no_calibration else load_calibration(cache_dir, model_group(sport_id))
-        cfg = EdgeConfig(form_games=args.form_games, model_weight=args.model_weight, calibration=calib)
+        calib, calib_markets = (None, {}) if args.no_calibration else calibration_for(cache_dir, model_group(sport_id))
+        cfg = EdgeConfig(form_games=args.form_games, model_weight=args.model_weight, calibration=calib, calibration_markets=calib_markets)
         stats = StatsClient(cache_dir=cache_dir)
         if calib:
             log(f"Applying saved calibration (a={calib[0]:.2f}, b={calib[1]:+.2f})")

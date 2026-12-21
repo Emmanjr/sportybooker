@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from . import risk
 from .client import Booking, Selection, SportyBetClient
-from .edge import (EdgeConfig, calibration_staleness, drop_anomalies, filter_long_odds, load_calibration, model_group,
+from .edge import (EdgeConfig, calibration_staleness, drop_anomalies, filter_long_odds, calibration_for, model_group,
                    rate_candidates)
 from .selector import (
     Candidate,
@@ -468,8 +468,8 @@ def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
     summary = calib = None
     if p.use_edge and cands:
         cache_dir = None if args.no_cache else CACHE_DIR
-        calib = None if args.no_calibration else load_calibration(cache_dir, model_group(p.sport_id))
-        cfg = EdgeConfig(form_games=args.form_games, model_weight=args.model_weight, calibration=calib)
+        calib, calib_markets = (None, {}) if args.no_calibration else calibration_for(cache_dir, model_group(p.sport_id))
+        cfg = EdgeConfig(form_games=args.form_games, model_weight=args.model_weight, calibration=calib, calibration_markets=calib_markets)
         stats = StatsClient(cache_dir=cache_dir)
         if calib:
             log(f"Applying saved calibration (a={calib[0]:.2f}, b={calib[1]:+.2f}) from 'booker backtest --save'")

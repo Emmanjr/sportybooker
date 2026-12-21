@@ -134,3 +134,82 @@ class PublishTest(unittest.TestCase):
 
         backtest.publish(self._report(), self.cache, ran_ms=1_700_000_000_000)
         self.assertEqual(backtest.published(self.cache)["ranMs"], 1_700_000_000_000)
+
+
+class PerMarketCalibrationTest(unittest.TestCase):
+    """One correction for every market fixes the confident end and can spoil the middle. A market only gets
+    its own fit when that fit beats both the raw model and the group-wide one on matches it wasn't fitted on."""
+
+    def _samples(self, market, n, said, really, start=0):
+        # Alternating wins so the hit rate lands on `really` while the model keeps claiming `said`.
+        out = []
+        for i in range(n):
+            won = (i % 100) < round(really * 100)
+            out.append(Sample(match_id=start + i, uts=1_700_000_000 + i, market=market, p=said, won=won))
+        return out
+
+    def test_an_overconfident_market_gets_its_own_fit(self):
+        from booker.backtest import fit_per_market
+
+        samples = self._samples("Over 2.5", 600, 0.80, 0.60)
+        got = fit_per_market(samples, (1.0, 0.0))
+        self.assertIn("Over 2.5", got)
+        self.assertLess(got["Over 2.5"]["a"], 1.0)  # shrink toward 50%
+
+    def test_a_market_with_too_little_data_is_left_to_the_group_fit(self):
+        from booker.backtest import MARKET_MIN_SAMPLES, fit_per_market
+
+        self.assertEqual(fit_per_market(self._samples("Draw", MARKET_MIN_SAMPLES - 1, 0.8, 0.6), (1.0, 0.0)), {})
+
+    def test_an_already_honest_market_is_left_alone(self):
+        from booker.backtest import fit_per_market
+
+        # Says 60% and wins 60%: a fit of its own has nothing to gain.
+        self.assertNotIn("Home", fit_per_market(self._samples("Home", 600, 0.60, 0.60), (1.0, 0.0)))
+
+    def test_markets_are_fitted_independently(self):
+        from booker.backtest import fit_per_market
+
+        samples = self._samples("Over 2.5", 600, 0.80, 0.60) + self._samples("Home", 600, 0.60, 0.60, start=10_000)
+        got = fit_per_market(samples, (1.0, 0.0))
+        self.assertEqual(sorted(got), ["Over 2.5"])
+
+
+class CalibrationLoadTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.cache = Path(self.dir.name)
+
+    def _write(self, entry):
+        import json
+
+        from booker.edge import CALIBRATION_FILE
+
+        (self.cache / CALIBRATION_FILE).write_text(json.dumps({"football": entry}))
+
+    def test_per_market_fits_are_read_back(self):
+        from booker.edge import calibration_for
+
+        self._write({"a": 0.9, "b": 0.01, "markets": {"Over 2.5": {"a": 0.8, "b": 0.02, "n": 500}}})
+        ab, markets = calibration_for(self.cache, "football")
+        self.assertEqual(ab, (0.9, 0.01))
+        self.assertEqual(markets, {"Over 2.5": (0.8, 0.02)})
+
+    def test_a_file_saved_before_per_market_still_loads(self):
+        from booker.edge import calibration_for
+
+        self._write({"a": 0.97, "b": 0.004, "matches": 524})
+        self.assertEqual(calibration_for(self.cache, "football"), ((0.97, 0.004), {}))
+
+    def test_a_market_without_a_fit_falls_back_to_the_group(self):
+        from booker.edge import EdgeConfig
+
+        cfg = EdgeConfig(calibration=(0.9, 0.0), calibration_markets={"Over 2.5": (0.5, 0.0)})
+        self.assertAlmostEqual(cfg.calibrate(0.8, "Over 2.5"), cfg.calibrate(0.8, "Over 2.5"))
+        self.assertNotAlmostEqual(cfg.calibrate(0.8, "Over 2.5"), cfg.calibrate(0.8, "Draw"))
+        self.assertAlmostEqual(cfg.calibrate(0.8, "Draw"), cfg.calibrate(0.8, None))
+        self.assertAlmostEqual(cfg.calibrate(0.8, "Over 1.25"), cfg.calibrate(0.8, None))

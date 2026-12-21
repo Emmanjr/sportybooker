@@ -3,6 +3,7 @@
 // custom builder.
 import { useEffect, useState } from 'react'
 import { LongShot } from '../components/LongShot'
+import { PlacedPrompt } from '../components/PlacedPrompt'
 import { StakeField } from '../components/StakeField'
 import { AsyncButton, CopyButton, Empty, Msg, Spinner, Stat } from '../components/ui'
 import { useAccount } from '../lib/account'
@@ -48,6 +49,7 @@ function TicketCard({ t, autoBooked, onBook, i }: {
 }) {
   const b = t.booking
   const [stake, setStake] = useState('')
+  const [bookedWithStake, setBookedWithStake] = useState(false)
   return (
     <div className={`panel ticket rise${t.offTarget ? ' off' : ''}`} style={{ '--i': i } as React.CSSProperties}>
       <div className="t-head">
@@ -88,10 +90,12 @@ function TicketCard({ t, autoBooked, onBook, i }: {
             : <>No booking code yet. Press <b>Book</b> to get one.</>}
         </div>
       )}
+      {b?.shareCode && !bookedWithStake && <PlacedPrompt booking={b} totalOdds={t.totalOdds} />}
       <div className="t-actions no-print">
         {b && b.shareCode ? <CopyButton text={b.shareCode} label="Copy code" />
           : <><StakeField value={stake} onChange={setStake} />
-              <AsyncButton className="primary" busyLabel="Booking…" onClick={() => onBook(Number(stake) || 0)}>Book</AsyncButton></>}
+              <AsyncButton className="primary" busyLabel="Booking…"
+                onClick={async () => { setBookedWithStake(Number(stake) > 0); await onBook(Number(stake) || 0) }}>Book</AsyncButton></>}
         <AsyncButton busyLabel="Drawing…" onClick={async () => saveImage(await ticketCanvas(t), ticketFile(t))}>Download image</AsyncButton>
         {canShare && (
           <AsyncButton busyLabel="Preparing…" onClick={async () => {

@@ -1,6 +1,6 @@
-// The stake box beside every "Get SportyBet code" button outside the main booking slip (Check a code,
-// Rollover). It starts empty on purpose: booker never suggests how much to bet by pre-filling a number.
-// Play safe checks every booking against the stake, so when a daily limit is set we show where it lands.
+// The stake box beside every "Get SportyBet code" button outside the main booking slip. It starts empty on
+// purpose: booker never decides how much you bet by pre-filling a number. A stake is optional — a code
+// isn't a bet — but anything you enter is checked against your Play safe limits and counts toward them.
 import { naira, useAccount } from '../lib/account'
 
 export function StakeField({ value, onChange, suggestion }: {
@@ -17,7 +17,7 @@ export function StakeField({ value, onChange, suggestion }: {
         <span>₦</span>
         <input
           className="inp tnum" type="number" min={0} step="any" inputMode="decimal"
-          placeholder={needed ? 'Your stake (required)' : 'Your stake'}
+          placeholder={needed ? 'Your stake (optional)' : 'Your stake'}
           value={value} onChange={(e) => onChange(e.target.value)} aria-label="Your stake"
         />
       </span>

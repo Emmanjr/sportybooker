@@ -87,12 +87,21 @@ class PlaySafeLoopholes(Base):
         self.assertEqual(account.bets_report(30, self.db, now)["placed"], 0)  # gone from My bets
         self.assertIn("loss limit", account.booking_block(100, self.db, now))
 
-    def test_a_stake_is_needed_once_a_stake_limit_is_set(self):
+    def test_a_code_is_never_refused_for_want_of_a_stake(self):
+        """A booking code reserves a betslip, it doesn't place a bet, so a limit can't block one outright.
+        A stake you do give is still checked against the limit."""
         now = int(time.time() * 1000)
-        self.assertIsNone(account.booking_block(None, self.db, now))
         account.set_limits({"max_slip": 2000}, self.db, now)
-        self.assertIn("Enter your stake", account.booking_block(None, self.db, now))
-        self.assertIsNone(account.booking_block(None, self.db, now, require_stake=False))
+        self.assertIsNone(account.booking_block(None, self.db, now))
+        self.assertIsNone(account.booking_block(1500, self.db, now))
+        self.assertIn("largest-stake-per-slip", account.booking_block(2500, self.db, now))
+
+    def test_a_limit_already_reached_still_stops_a_code(self):
+        now = int(time.time() * 1000)
+        account.set_limits({"daily_stake": 5000}, self.db, now)
+        account.add_bet(5000, 2.0, label="x", path=self.db, now_ms=now)
+        self.assertIn("today's stake limit", account.booking_block(None, self.db, now).lower())
+        self.assertIn("today's stake limit", account.booking_block(100, self.db, now).lower())
 
     def test_deleting_local_data_keeps_break_and_limits(self):
         now = int(time.time() * 1000)

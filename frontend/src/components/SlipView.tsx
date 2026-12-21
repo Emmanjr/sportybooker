@@ -2,13 +2,16 @@
 import { LongShot } from './LongShot'
 import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
 import { money, pct, sgn, tone, when } from '../lib/format'
 import { bookBody, recalc } from '../lib/slip'
 import type { Booking, Slip, Ticket } from '../lib/types'
 import { BookingCode } from './BookingCode'
+import { PlacedPrompt } from './PlacedPrompt'
+import { useRisk } from './RiskPicker'
 import { ResearchPanel } from './Research'
-import { RISK_PROFILES, suggestStake } from '../lib/staking'
+import { suggestStake } from '../lib/staking'
 import { pickWin } from '../lib/slip'
 import { useToast } from '../lib/toast'
 import { AsyncButton, Empty, FormLetters, Msg, ProbBar, Stat } from './ui'
@@ -39,7 +42,13 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
   const toast = useToast()
   // The slip as a ticket, so it can be posted on X with the same text and image as the Tickets tab.
   const asTicket: Ticket = { ...slip, number: 1, label: 'Slip', totalOdds: slip.totalOdds ?? 0, booking }
-  if (booking) return <><BookingCode b={booking} /><div className="post-row"><PostToX t={asTicket} /></div></>
+  if (booking) return (
+    <>
+      <BookingCode b={booking} />
+      {booking.shareCode && !stakeVal && <PlacedPrompt booking={booking} totalOdds={slip.totalOdds ?? null} />}
+      <div className="post-row"><PostToX t={asTicket} /></div>
+    </>
+  )
   return (
     <>
     <StakeAdvisor slip={slip} onUse={(n) => setStake(String(n))} />
@@ -80,12 +89,14 @@ const BANKROLL_KEY = 'booker.bankroll.v1'
 
 /** Fractional-Kelly stake suggestion for the whole slip (E Correct's risk profiles). */
 function StakeAdvisor({ slip, onUse }: { slip: Slip; onUse: (stake: number) => void }) {
+  // Sizing follows the one risk appetite (step 1 / Settings), not a second dropdown of its own.
+  const { level } = useRisk()
+  const { settings } = useAccount()
   const [saved] = useState(() => { try { return JSON.parse(localStorage.getItem(BANKROLL_KEY) ?? '{}') } catch { return {} } })
-  const [bankroll, setBankroll] = useState<string>(saved.bankroll ?? '')
-  const [profile, setProfile] = useState<string>(saved.profile ?? 'balanced')
-  const remember = (b: string, p: string) => { try { localStorage.setItem(BANKROLL_KEY, JSON.stringify({ bankroll: b, profile: p })) } catch { /* ignore */ } }
+  const [bankroll, setBankroll] = useState<string>(settings?.bankroll != null ? String(settings.bankroll) : (saved.bankroll ?? ''))
+  const remember = (b: string) => { try { localStorage.setItem(BANKROLL_KEY, JSON.stringify({ bankroll: b })) } catch { /* ignore */ } }
   const odds = slip.totalOdds, p = slip.selections.length ? slip.selections.reduce((a, x) => a * pickWin(x), 1) : null
-  const prof = RISK_PROFILES[profile] ?? RISK_PROFILES.balanced
+  const prof = { label: level.label, kellyFraction: level.kelly_fraction, maxStakePct: level.max_stake_pct }
   const br = Number(bankroll)
   const advice = br > 0 && odds && p != null ? suggestStake(br, p, odds, prof) : null
   return (
@@ -95,14 +106,11 @@ function StakeAdvisor({ slip, onUse }: { slip: Slip; onUse: (stake: number) => v
         {!advice ? <span className="sub">Enter your bankroll for a suggested stake (fractional Kelly).</span>
           : advice.stake <= 0 ? <span className="sub">No stake: at these odds the slip has no positive expected value on the model's numbers.</span>
           : <span>Suggested <b>{money(advice.stake)}</b> <span className="sub">
-              ({prof.label}: {prof.kellyFraction === 0.25 ? 'quarter' : prof.kellyFraction === 0.5 ? 'half' : 'tenth'} Kelly
+              ({prof.label}: {Math.round(prof.kellyFraction * 100)}% Kelly
               {advice.capped ? `, capped at ${prof.maxStakePct * 100}% of bankroll` : ''})</span></span>}
       </div>
       <input type="number" min="1" placeholder="Bankroll" value={bankroll} aria-label="Bankroll"
-        onChange={(e) => { setBankroll(e.target.value); remember(e.target.value, profile) }} />
-      <select value={profile} aria-label="Risk profile" onChange={(e) => { setProfile(e.target.value); remember(bankroll, e.target.value) }}>
-        {Object.entries(RISK_PROFILES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-      </select>
+        onChange={(e) => { setBankroll(e.target.value); remember(e.target.value) }} />
       {advice && advice.stake > 0 && <button type="button" onClick={() => onUse(advice.stake)}>Use</button>}
     </div>
   )

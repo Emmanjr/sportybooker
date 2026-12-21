@@ -607,7 +607,7 @@ def tickets_job(params: TicketParams) -> dict:
     if params.book:
         from . import account
 
-        why = account.booking_block(None, require_stake=False)
+        why = account.booking_block(None)
         if why:
             raise HTTPException(403, why)
     return _start_job("tickets", lambda log: _tickets_payload(params, p, log))

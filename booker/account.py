@@ -358,11 +358,12 @@ def usage(path: Path | None = None, now_ms: int | None = None) -> dict:
             "resetsMs": day0 + DAY_MS, "weekResetsMs": week0 + 7 * DAY_MS}
 
 
-def booking_block(stake: float | None, path: Path | None = None, now_ms: int | None = None,
-                  require_stake: bool = True) -> str | None:
-    """Why a booking code must not be created right now, or None. With a daily or per-slip limit set, a booking
-    needs its stake so the limit can be checked (`require_stake=False` for codes booked without one, such as
-    custom tickets: those still stop once a limit is reached)."""
+def booking_block(stake: float | None, path: Path | None = None, now_ms: int | None = None) -> str | None:
+    """Why a booking code must not be created right now, or None.
+
+    A code reserves a betslip; it never places a bet, so it is never refused for want of a stake. What does
+    stop it: a break, a limit already reached, or a stake you have given that would go past a limit. A code
+    taken without a stake counts for nothing until you record what you staked (POST /api/bets)."""
     now_ms = now_ms or _now()
     until = on_break(path, now_ms)
     if until:
@@ -373,8 +374,6 @@ def booking_block(stake: float | None, path: Path | None = None, now_ms: int | N
         return "You've reached this week's loss limit. Booking codes are paused until Monday."
     if lim["daily_stake"] is not None and u["stakedToday"] >= lim["daily_stake"]:
         return "You've reached today's stake limit. Booking codes are paused until midnight."
-    if require_stake and not stake and (lim["daily_stake"] is not None or lim["max_slip"] is not None):
-        return "Enter your stake first: you've set a stake limit in Play safe, so booker checks every booking against it."
     if lim["daily_stake"] is not None:
         if stake and u["stakedToday"] + stake > lim["daily_stake"]:
             left = lim["daily_stake"] - u["stakedToday"]

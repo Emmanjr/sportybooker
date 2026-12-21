@@ -1006,3 +1006,10 @@ input.inp, select.inp { font: inherit; font-size: 14px; color: var(--tx); width:
   .fx-row .fx-odds { grid-column: 2; }
   .fx-row .fx-go { display: none; }
 }
+
+/* "Did you place this?" — after a code comes back with no stake named. */
+.placed-ask { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px dashed var(--bd2);
+  border-radius: 10px; background: var(--sf2); font-size: 13px; }
+.placed-ask.done { border-style: solid; color: var(--tx2); }
+.placed-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin-top: 2px; }
+.placed-row .stake-field { min-width: 150px; }

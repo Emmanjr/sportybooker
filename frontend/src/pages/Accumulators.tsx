@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { ConfBars, EmptyState, Icon, ICONS, PageHead, Q, Seg, ago, kickoff, pct0, signedPct } from '../components/bk'
 import { BookingCode } from '../components/BookingCode'
+import { PlacedPrompt } from '../components/PlacedPrompt'
 import { RiskPicker } from '../components/RiskPicker'
 import { StakeField } from '../components/StakeField'
 import { Gauge, celebrate } from '../components/fx'
@@ -50,6 +51,7 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
   // Your stake, typed by you. booker shows what it would suggest but never fills the box in for you, and
   // Play safe checks whatever you enter against your limits.
   const [stake, setStake] = useState('')
+  const [bookedWithStake, setBookedWithStake] = useState(false)
   const advice = bankroll > 0 && t.modelWinProb != null ? suggestStake(bankroll, t.modelWinProb, t.totalOdds, riskProfile(risk)) : null
   async function book() {
     setBusy(true)
@@ -59,6 +61,7 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
         bookWinProb: t.bookWinProb, stake: Number(stake) > 0 ? Number(stake) : undefined,
       })
       celebrate()
+      setBookedWithStake(Number(stake) > 0)
       onChange({ ...t, booking, bookingError: undefined })
     } catch (e) { onChange({ ...t, bookingError: errorText(e) }) } finally { setBusy(false) }
   }
@@ -106,6 +109,9 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
       </div>
       <LongShot odds={t.totalOdds} win={t.modelWinProb} legs={t.selections.length} />
       {t.booking ? <BookingCode b={t.booking} /> : t.bookingError ? <div className="note-box neg">{t.bookingError}</div> : null}
+      {t.booking?.shareCode && !bookedWithStake && (
+        <PlacedPrompt booking={t.booking} totalOdds={t.totalOdds} suggestion={advice?.stake} />
+      )}
       <div className="acts">
         {!t.booking && <StakeField value={stake} onChange={setStake} suggestion={advice?.stake} />}
         {!t.booking && <button className="btn pri sm" type="button" disabled={busy} onClick={book}>{busy ? 'Booking…' : 'Get booking code'}</button>}

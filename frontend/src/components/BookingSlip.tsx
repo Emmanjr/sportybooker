@@ -17,6 +17,7 @@ import { useToast } from '../lib/toast'
 import type { Booking, Pick, Ticket } from '../lib/types'
 import { Icon, ICONS, Logo, Q, Seg, kickoff, pct0, signedPct } from './bk'
 import { EmptySceneSVG, NumberRoll, SPRING_SNAPPY, SlipItem, StampedSealSVG, useBookerReducedMotion } from './motion'
+import { PlacedPrompt } from './PlacedPrompt'
 import { PostToX } from './PostToX'
 
 interface CheckLeg { eventId: string; marketId: string; outcomeId: string; specifier: string; odds: number; now: number | null; moved: boolean; started: boolean }
@@ -132,10 +133,15 @@ export function SlipCard({ s, onRebook, onClose }: { s: Booked; onRebook?: (legs
         <PostToX t={t} />
       </div>
       {state !== 'expired' && (
-        <label className="sc-placed">
-          <input type="checkbox" checked={placed} disabled={placed} onChange={markPlaced} />
-          I placed this bet on SportyBet <span className="t3">(adds it to My bets{usage?.limits.daily_stake ? ' and today’s limit' : ''})</span>
-        </label>
+        s.stake > 0 ? (
+          <label className="sc-placed">
+            <input type="checkbox" checked={placed} disabled={placed} onChange={markPlaced} />
+            I placed this bet on SportyBet <span className="t3">(adds it to My bets{usage?.limits.daily_stake ? ' and today’s limit' : ''})</span>
+          </label>
+        ) : (
+          // Booked without naming a stake: ask for the number rather than recording a zero.
+          <PlacedPrompt booking={s.booking} totalOdds={s.totalOdds} />
+        )
       )}
       <p className="t3" style={{ fontSize: 11.5, margin: 0 }}>A booking code, not a placed bet. Odds on SportyBet may differ. 18+</p>
     </motion.article>

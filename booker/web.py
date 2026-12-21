@@ -378,6 +378,9 @@ def options() -> dict:
         "sports": [{"id": sid, "name": name} for sid, name in sports.items()],
         "markets": sorted(MARKET_ALIASES),
         "leagueAliases": sorted(LEAGUE_ALIASES),
+        # alias -> the "<country> <tournament>" substrings it stands for, so the UI can tell which of its
+        # league chips have fixtures in a time window without repeating this table.
+        "leagueTargets": {a: list(t) for a, t in sorted(LEAGUE_ALIASES.items())},
         "tiers": sorted(LEAGUE_TIERS),
         "strategies": ["rollover", "edge", "safest", "random"],
     }

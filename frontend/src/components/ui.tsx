@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { JobProgress } from '../lib/api'
 import type { StoredForm } from '../lib/forms'
-import { POPULAR_LEAGUES, useOptions } from '../lib/options'
+import { useOptions } from '../lib/options'
 import { useToast } from '../lib/toast'
 import { Skeleton } from './fx'
 import { JobLoader } from './JobLoader'
@@ -57,18 +57,6 @@ export function CopyButton({ text, label, className }: { text: string; label?: s
     >
       {label ?? text}
     </button>
-  )
-}
-
-/** Quick-fill buttons for a numeric field (common odds targets). */
-export function Presets({ form, name, values, suffix = '' }: { form: StoredForm; name: string; values: string[]; suffix?: string }) {
-  return (
-    <div className="presets">
-      {values.map((v) => (
-        <button key={v} type="button" className={`chip${String(form.values[name]) === v ? ' on' : ''}`}
-          onClick={() => form.set(name, String(form.values[name]) === v ? '' : v)}>{v}{suffix}</button>
-      ))}
-    </div>
   )
 }
 
@@ -135,25 +123,6 @@ export function Field({ form, name, label, type = 'text', style, inputStyle, ...
 export const toPct = (s: string) => (s.trim() === '' || isNaN(+s) ? '' : String(+(+s * 100).toFixed(4)))
 export const fromPct = (t: string) => (t.trim() === '' || isNaN(+t) ? '' : String(+(+t / 100).toFixed(6)))
 
-export function PercentField({ form, name, label, placeholder, style }: {
-  form: StoredForm; name: string; label: ReactNode; placeholder?: string; style?: React.CSSProperties
-}) {
-  const stored = String(form.values[name] ?? '')
-  const [text, setText] = useState(() => toPct(stored))
-  // Follow outside changes (Reset, presets) without fighting what's being typed.
-  useEffect(() => { setText((t) => (fromPct(t) === fromPct(toPct(stored)) ? t : toPct(stored))) }, [stored])
-  return (
-    <label style={style}>
-      {label}{' '}
-      <span className="pct-input">
-        <input name={name} type="text" inputMode="decimal" value={text} placeholder={placeholder} autoComplete="off"
-          onChange={(e) => { const t = e.target.value.replace(/[%\s]/g, ''); setText(t); form.set(name, fromPct(t)) }} />
-        <span aria-hidden>%</span>
-      </span>
-    </label>
-  )
-}
-
 export function Check({ form, name, label }: { form: StoredForm; name: string; label: ReactNode }) {
   return (
     <label className="check">
@@ -183,34 +152,9 @@ export function SportSelect({ form }: { form: StoredForm }) {
   return <Select form={form} name="sport" label="Sport" options={(options?.sports ?? [{ id: '', name: 'football' }]).map((s) => [s.name, cap(s.name)])} />
 }
 
-export function RegionSelect({ form, style }: { form: StoredForm; style?: React.CSSProperties }) {
-  const { options } = useOptions()
-  return <Select form={form} name="region" label="Country site" style={style} options={(options?.regions ?? ['ng']).map((r) => [r, r.toUpperCase()])} />
-}
-
 export function TierSelect({ form, blank = 'default' }: { form: StoredForm; blank?: string }) {
   const { options } = useOptions()
   return <Select form={form} name="tier" label="Tier" options={[['', blank], ...(options?.tiers ?? []).map((t): [string, string] => [t, t])]} />
-}
-
-export function StrategySelect({ form }: { form: StoredForm }) {
-  const { options } = useOptions()
-  return <Select form={form} name="strategy" label="Strategy" options={[['', 'default'], ...(options?.strategies ?? []).map((t): [string, string] => [t, t])]} />
-}
-
-/** Quick-add chips for popular leagues. `replace` sets the field instead of appending (Tables tab). */
-export function LeagueChips({ form, replace = false }: { form: StoredForm; replace?: boolean }) {
-  const { options } = useOptions()
-  const popular = POPULAR_LEAGUES.filter((a) => options?.leagueAliases.includes(a))
-  return (
-    <div className="chips">
-      {popular.map((a) => (
-        <button key={a} type="button" className="chip" onClick={() => form.set('league', replace ? a : addLeague(String(form.values.league ?? ''), a))}>
-          {a}
-        </button>
-      ))}
-    </div>
-  )
 }
 
 export function addLeague(current: string, league: string): string {

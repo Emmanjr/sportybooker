@@ -89,6 +89,7 @@ export interface Options {
   regions: string[]
   sports: { id: string; name: string }[]
   leagueAliases: string[]
+  leagueTargets: Record<string, string[]>
   tiers: string[]
   strategies: string[]
 }

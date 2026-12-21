@@ -48,7 +48,7 @@ export const SECTIONS: Section[] = [
 const MOBILE_TABS = ['predictions', 'accumulators', 'live', 'mybets', 'record']
 // Old addresses from the previous layouts still work.
 const REDIRECTS: Record<string, string> = {
-  build: 'accumulators/custom', tickets: 'accumulators/tickets', history: 'record/tickets', performance: 'record/yours',
+  build: 'accumulators/custom', tickets: 'accumulators/custom', history: 'record/tickets', performance: 'record/yours',
   tables: 'leagues/tables', backtest: 'lab', '': 'predictions',
 }
 // Pages with the booking slip as a right-hand column on wide screens.

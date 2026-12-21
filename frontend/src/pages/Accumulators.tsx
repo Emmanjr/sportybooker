@@ -18,7 +18,6 @@ import { useToast } from '../lib/toast'
 import type { Booking, Pick, Ticket } from '../lib/types'
 import Build from './Build'
 import { marketName } from './Predictions'
-import Tickets from './Tickets'
 
 interface AccaResult { tickets: (Ticket & { selections: (Pick & { confidence?: number })[] })[]; poolSize: number; warnings: string[]; scanMs: number | null }
 const TARGETS = ['1.5', '2', '3', '5', '10']
@@ -217,19 +216,18 @@ function FromPredictions() {
 }
 
 export default function Accumulators({ tab }: { tab?: string }) {
-  const t = tab === 'custom' || tab === 'tickets' ? tab : 'model'
+  // "tickets" was the old second builder; it is now the "Several tickets" mode of Build your own.
+  const t = tab === 'custom' || tab === 'tickets' ? 'custom' : 'model'
   return (
     <>
       <PageHead title="Accumulators"
         sub="Tickets cut from the model’s value picks, sized to your bankroll. Book one to get a SportyBet code; nothing is ever staked for you." />
       <nav className="utabs" aria-label="Accumulator builders">
-        <NavLink to="/accumulators" end className={t === 'model' ? 'on' : ''}>From the predictions</NavLink>
-        <NavLink to="/accumulators/custom" className={t === 'custom' ? 'on' : ''}>Custom slip</NavLink>
-        <NavLink to="/accumulators/tickets" className={t === 'tickets' ? 'on' : ''}>Custom tickets</NavLink>
+        <NavLink to="/accumulators" end className={t === 'model' ? 'on' : ''}>Ready-made</NavLink>
+        <NavLink to="/accumulators/custom" className={t === 'custom' ? 'on' : ''}>Build your own</NavLink>
       </nav>
       <div hidden={t !== 'model'} className="page"><FromPredictions /></div>
-      <div hidden={t !== 'custom'} className="page"><Build /></div>
-      <div hidden={t !== 'tickets'} className="page"><Tickets /></div>
+      <div hidden={t !== 'custom'} className="page"><Build active={t === 'custom'} /></div>
     </>
   )
 }

@@ -43,12 +43,19 @@ class Sample:
 PUBLISHED_FILE = "backtest_published.json"
 
 
-def publish(report: dict, cache: Path | None) -> None:
-    """Keep the latest football backtest as public proof, shown until the live record builds up."""
+def publish(report: dict, cache: Path | None, ran_ms: int | None = None) -> None:
+    """Keep the latest football backtest as public proof, shown until the live record builds up.
+
+    Both calibration tables are kept: `calibration` is the raw model and `calibrationAfter` is the same
+    predictions once the saved Platt correction is applied. The site shows the corrected one, so hiding it
+    would mean the public proof described numbers no visitor ever sees.
+    """
     keep = {k: report[k] for k in ("matches", "predictions", "from", "to", "overall", "calibration")}
+    keep["calibrationAfter"] = report.get("calibrationAfter") or []
+    keep["platt"] = {k: report["platt"][k] for k in ("a", "b") if k in report.get("platt", {})}
     keep["markets"] = {k: {"n": v["n"], "hitRate": v["hitRate"], "avgPredicted": v["avgPredicted"],
                            "verdict": v["verdict"]} for k, v in report["markets"].items()}
-    keep["ranMs"] = int(time.time() * 1000)
+    keep["ranMs"] = ran_ms or int(time.time() * 1000)
     try:
         store.write_text((cache or Path(".booker_cache")) / PUBLISHED_FILE, json.dumps(keep))
     except OSError:

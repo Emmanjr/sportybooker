@@ -88,3 +88,49 @@ class MetricsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PublishTest(unittest.TestCase):
+    """The public proof must describe the numbers the site actually shows."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.cache = Path(self.dir.name)
+
+    def _report(self):
+        return {
+            "matches": 537, "predictions": 6444, "from": "2026-10-23", "to": "2026-12-21", "group": "football",
+            "overall": {"brier": 0.21, "logLoss": 0.61, "baselineBrier": 0.248},
+            "platt": {"a": 0.877, "b": 0.018, "brierAfter": 0.2125},
+            "calibration": [{"band": "80%-90%", "n": 643, "predicted": 0.847, "actual": 0.815}],
+            "calibrationAfter": [{"band": "80%-90%", "n": 640, "predicted": 0.82, "actual": 0.815}],
+            "markets": {"Home": {"n": 537, "hitRate": 0.44, "avgPredicted": 0.44, "verdict": "beats base rate",
+                                 "brier": 0.2, "baselineBrier": 0.24}},
+        }
+
+    def test_both_calibration_tables_are_published(self):
+        from booker import backtest
+
+        backtest.publish(self._report(), self.cache)
+        got = backtest.published(self.cache)
+        self.assertEqual(got["calibration"][0]["actual"], 0.815)
+        self.assertEqual(got["calibrationAfter"][0]["predicted"], 0.82)  # corrected, closer to what happened
+        self.assertEqual(got["platt"], {"a": 0.877, "b": 0.018})
+
+    def test_an_older_report_without_the_after_table_still_publishes(self):
+        from booker import backtest
+
+        report = self._report()
+        del report["calibrationAfter"]
+        backtest.publish(report, self.cache)
+        self.assertEqual(backtest.published(self.cache)["calibrationAfter"], [])
+
+    def test_republishing_can_keep_the_time_the_test_actually_ran(self):
+        from booker import backtest
+
+        backtest.publish(self._report(), self.cache, ran_ms=1_700_000_000_000)
+        self.assertEqual(backtest.published(self.cache)["ranMs"], 1_700_000_000_000)

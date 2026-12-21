@@ -1029,3 +1029,4 @@ input.inp, select.inp { font: inherit; font-size: 14px; color: var(--tx); width:
   section[aria-label="Filters"] { gap: 8px; }
   section[aria-label="Filters"] .pick-sel { flex: 1 1 42%; min-width: 0; }
 }
+.bt-switch { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }

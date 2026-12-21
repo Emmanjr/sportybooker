@@ -2,12 +2,17 @@
 // whether "the model said 70%" really happened about 70% of the time. Hidden until a backtest is published.
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import { Seg } from './bk'
 
 interface Row { band: string; n: number; predicted: number; actual: number }
 export interface Backtest {
   matches: number; predictions: number; from: string; to: string; ranMs: number
   overall: { brier: number; baselineBrier: number }
+  /** The raw model. */
   calibration: Row[]
+  /** The same predictions with the saved correction applied — what the site actually shows. */
+  calibrationAfter?: Row[]
+  platt?: { a?: number; b?: number }
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
@@ -20,8 +25,13 @@ export function useBacktest(): Backtest | null | undefined {
 }
 
 export function BacktestProof({ bt, title = 'Tested on past matches' }: { bt: Backtest; title?: string }) {
-  const rows = bt.calibration.filter((r) => r.n >= 20)
+  // The model's own probabilities run optimistic at the top, so booker saves a correction and applies it to
+  // every pick. Show both: the raw model, and what the site actually puts on screen.
+  const after = (bt.calibrationAfter ?? []).filter((r) => r.n >= 20)
+  const [view, setView] = useState<'after' | 'before'>(after.length ? 'after' : 'before')
+  const rows = (view === 'after' && after.length ? after : bt.calibration).filter((r) => r.n >= 20)
   const beats = bt.overall.brier < bt.overall.baselineBrier
+  const corrected = !!after.length
   return (
     <section className="card bt-proof" aria-label={title}>
       <div className="bt-head">
@@ -33,6 +43,17 @@ export function BacktestProof({ bt, title = 'Tested on past matches' }: { bt: Ba
             {beats ? ' It beat simply guessing the average outcome.' : ' It did not beat simply guessing the average outcome, so treat its numbers with care.'}</p>
         </div>
       </div>
+      {corrected && (
+        <div className="bt-switch">
+          <Seg<'after' | 'before'> label="Calibration view" value={view} onChange={setView}
+            options={[['after', 'After correction'], ['before', 'Before correction']]} />
+          <span className="t3" style={{ fontSize: 12 }}>
+            {view === 'after'
+              ? 'What the site shows you: the model’s numbers with booker’s saved correction applied.'
+              : `The raw model, before correction${bt.platt?.a ? ` (Platt a=${bt.platt.a.toFixed(2)})` : ''}. booker doesn’t show these numbers.`}
+          </span>
+        </div>
+      )}
       <div className="bt-rows" role="table" aria-label="Predicted against actual">
         <div className="bt-row head" role="row"><span role="columnheader">Model said</span><span role="columnheader">Happened</span><span role="columnheader" /><span role="columnheader" className="num">Predictions</span></div>
         {rows.map((r) => {

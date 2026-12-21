@@ -22,6 +22,10 @@ import { useElapsed, useJob } from '../lib/useJob'
 
 const DEFAULTS = { code: '', region: 'ng' }
 
+const RESULT_WORDS: Record<string, string> = {
+  won: 'Won', lost: 'Lost', void: 'Void', 'half-won': 'Half won', 'half-lost': 'Half lost',
+}
+
 const VERDICT: Record<string, [string, string]> = {
   value: ['Good value', 'b-pos'],
   fair: ['Fair', 'b-neu'],
@@ -38,6 +42,8 @@ interface Leg {
   started: boolean
   matchStatus?: string
   score?: string
+  /** won / lost / void for a played leg, from the same settlement rule Live and Your tickets use. */
+  result?: string | null
   alternatives: Pick[]
 }
 
@@ -45,8 +51,10 @@ interface CheckResult {
   code: string
   region: string
   totalOdds: number
-  modelWinProb: number
-  bookWinProb: number
+  modelWinProb: number | null
+  bookWinProb: number | null
+  settledLegs?: number
+  asBooked?: boolean
   legs: Leg[]
   weakest: number | null
   counts: Record<string, number>
@@ -69,10 +77,13 @@ function CheckView({ d }: { d: CheckResult }) {
   const prod = (f: (p: Pick) => number) => picks.reduce((a, p) => a * f(p), 1)
   const swapped = chosen.some((c) => c >= 0)
   const started = d.legs.some((l) => l.started)
+  const settled = d.legs.filter((l) => l.started).length
   const total = prod((p) => p.odds)
-  const win = prod(pickWin)
-  const book = picks.every((p) => p.bookProb != null) ? prod((p) => p.bookProb as number) : null
-  const er = win * total - 1
+  // A played game has no model view: the chance covers what's left to play, or nothing.
+  const live = d.legs.map((l, i) => (chosen[i] >= 0 ? l.alternatives[chosen[i]] : l.pick)).filter((_, i) => !d.legs[i].started)
+  const win = live.length ? live.reduce((a, p) => a * pickWin(p), 1) : null
+  const book = live.length && live.every((p) => p.bookProb != null) ? live.reduce((a, p) => a * (p.bookProb as number), 1) : null
+  const er = win == null ? null : win * total - 1
   const c = d.counts
 
   async function trackOriginal() {
@@ -111,17 +122,19 @@ function CheckView({ d }: { d: CheckResult }) {
           s={swapped ? `was ${fmtTotal(d.totalOdds)}` : `${d.legs.length} legs · code ${d.code}`}
         />
         <StatCard
-          k="Win chance (model)"
+          k={settled ? 'Win chance (games left)' : 'Win chance (model)'}
           icon={ICONS.target}
-          v={<NumberRoll value={win} format={pct0} ms={400} />}
-          s={swapped ? `was ${pct0(d.modelWinProb)}` : `Bookmaker implies ${pct0(d.bookWinProb)}`}
+          v={win == null ? '–' : <NumberRoll value={win} format={pct0} ms={400} />}
+          s={win == null ? 'Every game has been played'
+            : settled ? `${settled} leg${settled === 1 ? '' : 's'} already settled, not counted here`
+            : swapped ? `was ${pct0(d.modelWinProb)}` : `Bookmaker implies ${pct0(d.bookWinProb)}`}
         />
         <StatCard
           k="Expected return"
           icon={ICONS.trendUp}
-          tone={er >= 0 ? 'pos' : 'neg'}
-          v={<NumberRoll value={er} format={(n) => signedPct(n)} ms={400} />}
-          s="Per unit staked on model numbers"
+          tone={er == null ? undefined : er >= 0 ? 'pos' : 'neg'}
+          v={er == null ? '–' : <NumberRoll value={er} format={(n) => signedPct(n)} ms={400} />}
+          s={er == null ? 'Nothing left to play for' : 'Per unit staked on model numbers'}
         />
         <StatCard
           k="Leg verdicts"
@@ -173,17 +186,22 @@ function CheckView({ d }: { d: CheckResult }) {
                     <div className="t3" style={{ fontSize: 12, marginTop: 3 }}>
                       {p.league} · {ko.day} {ko.time}
                       {l.started && l.score && <> · <b style={{ color: 'var(--tx)' }}>{l.score}</b> {l.matchStatus}</>}
+                      {l.result && <> · <b className={l.result === 'won' ? 'pos' : l.result === 'lost' ? 'neg' : ''}>{RESULT_WORDS[l.result] ?? l.result}</b></>}
                     </div>
                   </div>
                 </div>
 
                 <div className="leg-card-nums">
-                  <div style={{ width: 210 }}><ModelBook model={active.modelProb} book={active.bookProb} blended={active.winProb ?? null} /></div>
+                  {!l.started && <div style={{ width: 210 }}><ModelBook model={active.modelProb} book={active.bookProb} blended={active.winProb ?? null} /></div>}
                   <div style={{ textAlign: 'right' }}>
                     <div className="mono" style={{ fontSize: 16, fontWeight: 700 }}>@ {fmtOdds(active.odds)}</div>
-                    <div className={`tnum ${(active.edge ?? 0) >= 0 ? 'pos' : 'neg'}`} style={{ fontSize: 12.5, fontWeight: 600 }}>
-                      {signedPct(active.edge)} edge
-                    </div>
+                    {l.started ? (
+                      <div className="t3" style={{ fontSize: 12 }}>{d.asBooked ? 'price you took' : 'price now'}</div>
+                    ) : (
+                      <div className={`tnum ${(active.edge ?? 0) >= 0 ? 'pos' : 'neg'}`} style={{ fontSize: 12.5, fontWeight: 600 }}>
+                        {signedPct(active.edge)} edge
+                      </div>
+                    )}
                   </div>
                   {!l.started && <ResearchToggle p={active} />}
                 </div>
@@ -233,7 +251,7 @@ function CheckView({ d }: { d: CheckResult }) {
         >
           <div style={{ flex: 1, minWidth: 220, fontSize: 13.5 }}>
             {status ? <span className={status.tone}>{status.text}</span>
-              : started ? <span className="t2">Some games already started, so this ticket can’t be re-booked. You can still track it.</span>
+              : started ? <span className="t2">{settled} game{settled === 1 ? ' has' : 's have'} been played, so this ticket can’t be re-booked. Those legs keep the price they were taken at.</span>
               : swapped ? <span className="t2">Create a new SportyBet code with your swaps. The original code stays untouched.</span>
               : <span className="t2">Track the original code in Your tickets, or swap picks above and book an improved code.</span>}
           </div>

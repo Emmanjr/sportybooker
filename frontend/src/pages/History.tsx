@@ -27,14 +27,39 @@ function StakeInput({ slip, onSaved }: { slip: SlipRow; onSaved: () => void }) {
   )
 }
 
+/** What Live is seeing for a slip that history still calls pending: the settle job runs on a schedule, so
+ *  a finished game would otherwise read "pending" here and "Won" there. Same words, marked provisional. */
+const LIVE_BADGE: Record<string, { badge: string; label: string; title: string }> = {
+  won: { badge: 'won', label: 'won (confirming)', title: 'Every leg is through on the live score. The final result is confirmed when booker settles it.' },
+  lost: { badge: 'lost', label: 'lost (confirming)', title: 'A leg is already lost on the live score. Confirmed when booker settles it.' },
+  live: { badge: 'pending', label: 'in play', title: 'At least one game is being played right now.' },
+  'in progress': { badge: 'pending', label: 'in play', title: 'Some games have been played; others are still to come.' },
+}
+
+interface LiveSlip { id: number; liveStatus: string }
+
 export default function History({ active }: { active: boolean }) {
   const [data, setData] = useState<HistoryData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ tone: MsgTone; text: string } | null>(null)
+  const [liveSlips, setLiveSlips] = useState<LiveSlip[] | null>(null)
+  const [liveErr, setLiveErr] = useState(false)
   const load = useCallback(async () => {
     try { setData(await api<HistoryData>('/api/history')); setError(null) } catch (e) { setError(errorText(e)) }
   }, [])
   useEffect(() => { if (active) load() }, [active, load])
+  useEffect(() => {
+    if (!active) return
+    let dead = false
+    api<{ slips: LiveSlip[] }>('/api/live')
+      .then((d) => { if (!dead) { setLiveSlips(d.slips); setLiveErr(false) } })
+      .catch(() => { if (!dead) { setLiveSlips(null); setLiveErr(true) } })
+    return () => { dead = true }
+  }, [active])
+  const liveOf = (id: number) => {
+    const found = liveSlips?.find((x) => x.id === id)
+    return found ? LIVE_BADGE[found.liveStatus] : undefined
+  }
 
   if (!data) return (
     <section className="full"><div className="results">
@@ -71,10 +96,12 @@ export default function History({ active }: { active: boolean }) {
             s={s.staked ? `staked ${money(s.staked)} · ROI ${sgn(s.roi)}${s.openStaked ? ` · ${money(s.openStaked)} still in play` : ''}`
               : s.openStaked ? `${money(s.openStaked)} staked on slips still in play · profit shows when they settle` : 'add a stake to a slip to track profit'} />
         </div>
+        {liveErr && <Msg tone="note">Couldn’t reach the live scores, so these show their saved status only.</Msg>}
         {data.slips.length ? data.slips.map((sl, i) => (
           <div key={sl.id} className="panel rise" style={{ '--i': Math.min(i, 8) } as React.CSSProperties}>
             <div className="card-h">
-              <span className={`badge ${sl.status}`}>{sl.status}</span>
+              <span className={`badge ${liveOf(sl.id)?.badge ?? sl.status}`}
+                title={liveOf(sl.id)?.title ?? undefined}>{liveOf(sl.id)?.label ?? sl.status}</span>
               <b>#{sl.id} {KIND[sl.kind] ?? sl.kind}</b>
               <span className="sub">{when(sl.created_ms)}</span>
               <span><b>{sl.total_odds ? sl.total_odds.toFixed(2) : '–'}</b><span className="sub">x</span></span>

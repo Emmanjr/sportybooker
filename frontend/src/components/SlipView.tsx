@@ -5,14 +5,14 @@ import { Link } from 'react-router-dom'
 import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
 import { money, pct, sgn, tone, when } from '../lib/format'
-import { bookBody, recalc } from '../lib/slip'
+import { useNow } from '../lib/clock'
+import { bookBody, pickWin, recalc, startedPicks } from '../lib/slip'
 import type { Booking, Slip, Ticket } from '../lib/types'
 import { BookingCode } from './BookingCode'
 import { PlacedPrompt } from './PlacedPrompt'
 import { useRisk } from './RiskPicker'
 import { ResearchPanel } from './Research'
 import { suggestStake } from '../lib/staking'
-import { pickWin } from '../lib/slip'
 import { useToast } from '../lib/toast'
 import { AsyncButton, Empty, FormLetters, Msg, ProbBar, Stat } from './ui'
 import { CountUp, Gauge, Help, celebrate } from './fx'
@@ -39,6 +39,7 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
   const [tracked, setTracked] = useState(false)
   const [booking, setBooking] = useState<Booking | null>(null)
   const stakeVal = Number(stake) || undefined
+  const started = startedPicks(slip.selections, useNow())
   const toast = useToast()
   // The slip as a ticket, so it can be posted on X with the same text and image as the Tickets tab.
   const asTicket: Ticket = { ...slip, number: 1, label: 'Slip', totalOdds: slip.totalOdds ?? 0, booking }
@@ -55,6 +56,7 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
     <div className="panel bookbar">
       <div className="grow">
         {status ? <span className={status.tone}>{status.text}</span>
+          : started.length ? <span className="wrn">{started.length === 1 ? `${started[0].fixture} has already started` : `${started.length} games have already started`}, so this slip can’t be booked. Build again for the next games.</span>
           : slip.offTarget ? 'Total odds missed the target. You can still book it.'
           : 'Booking creates a share code and saves the slip to History. It does not place a bet.'}
         {tracked && <> <Link to="/history">Open History →</Link></>}
@@ -70,7 +72,7 @@ function BookBar({ slip, kind }: { slip: Slip; kind: 'slip' | 'rollover' }) {
           } catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) }
         }}>Track only</AsyncButton>
       )}
-      <AsyncButton className="primary" busyLabel="Booking…" onClick={async () => {
+      <AsyncButton className="primary" busyLabel="Booking…" disabled={!!started.length} onClick={async () => {
         try {
           const b = await api<Booking>('/api/book', bookBody(slip, { kind, stake: stakeVal }))
           setBooking(b)

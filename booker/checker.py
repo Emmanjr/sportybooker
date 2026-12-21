@@ -48,6 +48,32 @@ def _as_open(ev: dict) -> dict:
     return {**ev, "status": 0, "markets": markets}
 
 
+def _booked_odds(code: str) -> dict[tuple[str, str, str, str], float]:
+    """Odds per leg from booker's own copy of this booking code, if it has one."""
+    from . import history
+
+    try:
+        for slip in history.list_slips(500):
+            if (slip.get("share_code") or "").upper() == code.upper():
+                return {(l["event_id"], l["market_id"], l.get("specifier") or "", l["outcome_id"]): l["odds"]
+                        for l in slip.get("legs") or [] if l.get("odds")}
+    except Exception:  # noqa: BLE001 - a missing or unreadable history must never break a check
+        pass
+    return {}
+
+
+def _result_from_score(c: Candidate, ev: dict) -> str | None:
+    """won / lost / void for a finished leg, from history's own settlement rule - the same one Live and
+    Your tickets use, so one match can't have three answers."""
+    from .history import settle_leg
+    from .live import _parse_score
+
+    score = _parse_score(ev.get("setScore"))
+    if score is None:
+        return None
+    return settle_leg(c.market_id, c.specifier or "", c.outcome_desc or "", *score)
+
+
 def verdict(c: Candidate, started: bool) -> str:
     if started:
         return "started"
@@ -141,28 +167,45 @@ def check(
 
     log("Rating picks with team form and head-to-head...")
     booked_keys = {_key(c) for c in booked}
-    rated = _rate(booked + [c for c in alt_cands if _key(c) not in booked_keys], stats, cache_dir, no_calibration)
+    # A game that has kicked off can't be re-rated: the model's job was to price it beforehand, and a
+    # probability invented after the fact is noise. Only live picks go to the model.
+    to_rate = [c for c in booked if c.event_id not in started]
+    rated = _rate(to_rate + [c for c in alt_cands if _key(c) not in booked_keys], stats, cache_dir, no_calibration)
     by_key = {_key(c): c for c in rated}
+
+    # The odds this code was booked at, when booker saved it. SportyBet reports today's price, which drifts
+    # once a game is over, so a finished leg must keep the price it was taken at.
+    as_booked = _booked_odds(code)
 
     legs = []
     for c in booked:
-        r = by_key.get(_key(c), c)
-        ev = meta.get(c.event_id, {})
         is_started = c.event_id in started
+        r = c if is_started else by_key.get(_key(c), c)
+        ev = meta.get(c.event_id, {})
+        pick = {**pick_to_dict(r), "winProb": None if is_started else r.win_prob}
+        locked = as_booked.get(_key(c))
+        if is_started:
+            # Nothing the model says about a played game is meaningful; show it as it was taken.
+            pick.update(edge=None, modelProb=None, winProb=None, rulesNote=None)
+            if locked is not None:
+                pick["odds"] = locked
+                pick["bookedOdds"] = locked
         legs.append({
-            "pick": {**pick_to_dict(r), "winProb": r.win_prob},
+            "pick": pick,
             "verdict": verdict(r, is_started),
             "warning": None if is_started else anomaly(r),
             "started": is_started,
             "matchStatus": ev.get("matchStatus"),
             "score": ev.get("setScore"),
+            "result": _result_from_score(c, ev) if is_started else None,
             "alternatives": [] if is_started else _alternatives(r, rated),
         })
 
-    picks = [by_key.get(_key(c), c) for c in booked]
-    total = math.prod(c.odds for c in picks)
-    p_model = math.prod(c.win_prob for c in picks)
-    p_book = math.prod((c.market_prob if c.market_prob is not None else c.probability) for c in picks)
+    picks = [c if c.event_id in started else by_key.get(_key(c), c) for c in booked]
+    total = math.prod(as_booked.get(_key(c), c.odds) for c in picks)
+    live_picks = [c for c in picks if c.event_id not in started]
+    p_model = math.prod(c.win_prob for c in live_picks) if live_picks else None
+    p_book = math.prod((c.market_prob if c.market_prob is not None else c.probability) for c in live_picks) if live_picks else None
     rated_edges = [(i, l["pick"]["edge"]) for i, l in enumerate(legs) if l["pick"]["edge"] is not None and not l["started"]]
     weakest = min(rated_edges, key=lambda t: t[1])[0] if rated_edges else None
     counts = {v: sum(1 for l in legs if l["verdict"] == v) for v in ("value", "fair", "weak", "suspect", "unrated", "started")}
@@ -172,7 +215,12 @@ def check(
         notes.append(f"{len(data['unavailableOutcomes'])} selection(s) on this code are no longer available "
                      f"on SportyBet and are not shown.")
     if counts["started"]:
-        notes.append(f"{counts['started']} game(s) already kicked off, so they can't be changed or re-rated.")
+        notes.append(
+            f"{counts['started']} game(s) already kicked off. Those legs keep the price they were taken at and "
+            f"carry no model rating: the win chance and expected return above cover only the games still to come."
+            if as_booked else
+            f"{counts['started']} game(s) already kicked off, so they can't be changed or re-rated. booker didn't "
+            f"book this code, so their prices are SportyBet's current ones, not the price you took.")
     if counts["unrated"]:
         notes.append(f"{counts['unrated']} pick(s) couldn't be rated: the model doesn't price that market, "
                      f"or there isn't enough recent form for the teams.")
@@ -186,7 +234,9 @@ def check(
         "totalOdds": round(total, 2),
         "modelWinProb": p_model,
         "bookWinProb": p_book,
-        "expectedReturn": p_model * total - 1,
+        "expectedReturn": None if p_model is None else p_model * total - 1,
+        "settledLegs": sum(1 for l in legs if l["result"]),
+        "asBooked": bool(as_booked),
         "weakest": weakest,
         "counts": counts,
         "notes": notes,

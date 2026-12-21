@@ -3,7 +3,7 @@
 import { LongShot } from '../components/LongShot'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { ConfBars, EmptyState, Icon, ICONS, PageHead, Q, Seg, ago, kickoff, pct0, signedPct } from '../components/bk'
+import { CONF_LABELS, ConfBars, EmptyState, Icon, ICONS, PageHead, Q, Seg, ago, kickoff, pct0, signedPct } from '../components/bk'
 import { BookingCode } from '../components/BookingCode'
 import { PlacedPrompt } from '../components/PlacedPrompt'
 import { RiskPicker } from '../components/RiskPicker'
@@ -13,7 +13,8 @@ import { PostToX } from '../components/PostToX'
 import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
 import { basket, useBasket } from '../lib/basket'
-import { pickWin } from '../lib/slip'
+import { useNow } from '../lib/clock'
+import { pickWin, startedPicks } from '../lib/slip'
 import { riskProfile, suggestStake } from '../lib/staking'
 import { useStatus } from '../lib/status'
 import { saveImage, ticketCanvas, ticketFile } from '../lib/ticketImage'
@@ -52,6 +53,8 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
   // Play safe checks whatever you enter against your limits.
   const [stake, setStake] = useState('')
   const [bookedWithStake, setBookedWithStake] = useState(false)
+  const started = startedPicks(t.selections, useNow())
+  const outside = t.selections.filter((p) => p.rulesNote || ((p as Pick & { confidence?: number }).confidence ?? 3) < 3)
   const advice = bankroll > 0 && t.modelWinProb != null ? suggestStake(bankroll, t.modelWinProb, t.totalOdds, riskProfile(risk)) : null
   async function book() {
     setBusy(true)
@@ -91,7 +94,9 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
                 <div style={{ marginTop: 3, display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, flexWrap: 'wrap' }}>
                   <span className="tnum">win <b>{pct0(pickWin(p))}</b> · model {pct0(p.modelProb)} · book <span className="t2">{pct0(p.bookProb)}</span></span>
                   {conf != null && <ConfBars level={conf} />}
+                  {conf != null && conf < 3 && <span className="badge b-wrn">{CONF_LABELS[conf]} confidence</span>}
                 </div>
+                {p.rulesNote && <div className="t3 wrn" style={{ fontSize: 11.5, marginTop: 3 }}>Outside booker’s published rules: {p.rulesNote}</div>}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                 <span className="od">{p.odds.toFixed(2)}</span>
@@ -107,14 +112,26 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
         <div><span className="k">Avg edge</span><span className="v tnum">{signedPct(t.avgEdge, 1)}</span></div>
         <div><span className="k">Stake <Q>A fraction of the Kelly stake for your risk setting, capped at a share of your bankroll. Set your bankroll on the left.</Q></span><span className="v tnum">{advice ? `₦${advice.stake.toLocaleString()}` : '–'}</span></div>
       </div>
+      {!!outside.length && (
+        <div className="note-box wrn" style={{ margin: 0 }}>
+          {outside.length} of {t.selections.length} legs sit outside the feed’s rules (it publishes at +5% edge and
+          Medium confidence). Accumulators accept smaller edges because several legs average out — these are labelled above.
+        </div>
+      )}
       <LongShot odds={t.totalOdds} win={t.modelWinProb} legs={t.selections.length} />
       {t.booking ? <BookingCode b={t.booking} /> : t.bookingError ? <div className="note-box neg">{t.bookingError}</div> : null}
       {t.booking?.shareCode && !bookedWithStake && (
         <PlacedPrompt booking={t.booking} totalOdds={t.totalOdds} suggestion={advice?.stake} />
       )}
+      {!t.booking && !!started.length && (
+        <div className="note-box wrn" style={{ margin: 0 }}>
+          {started.length === 1 ? `${started[0].fixture} has already started` : `${started.length} of these games have already started`},
+          so this ticket can't be booked. Rebuild to pick up the next games.
+        </div>
+      )}
       <div className="acts">
-        {!t.booking && <StakeField value={stake} onChange={setStake} suggestion={advice?.stake} />}
-        {!t.booking && <button className="btn pri sm" type="button" disabled={busy} onClick={book}>{busy ? 'Booking…' : 'Get booking code'}</button>}
+        {!t.booking && !started.length && <StakeField value={stake} onChange={setStake} suggestion={advice?.stake} />}
+        {!t.booking && <button className="btn pri sm" type="button" disabled={busy || !!started.length} onClick={book}>{busy ? 'Booking…' : 'Get booking code'}</button>}
         <button className="btn sm" type="button" onClick={async () => {
           try { await saveImage(await ticketCanvas(t), ticketFile(t)); toast('Ticket image saved', 'ok') } catch (e) { toast(errorText(e), 'err') }
         }}><Icon d={ICONS.download} size={15} />Image</button>
@@ -171,10 +188,15 @@ function FromPredictions() {
         </div>
         <div className="fld">Only use
           <div className="chips-row">
-            <button type="button" className={`chip${s.medium ? ' on' : ''}`} aria-pressed={s.medium} onClick={() => set('medium', !s.medium)}>Medium+ confidence</button>
+            <button type="button" className={`chip${s.medium ? ' on' : ''}`} aria-pressed={s.medium}
+              title={s.medium ? 'Only picks the model is at least moderately sure of' : 'Low and Very low confidence picks are being allowed in'}
+              onClick={() => set('medium', !s.medium)}>Medium+ confidence</button>
             <button type="button" className={`chip${s.today ? ' on' : ''}`} aria-pressed={s.today} onClick={() => set('today', !s.today)}>Today only</button>
             <button type="button" className={`chip${s.top5 ? ' on' : ''}`} aria-pressed={s.top5} onClick={() => set('top5', !s.top5)}>Top 5 leagues</button>
           </div>
+          {!s.medium && <span className="t3" style={{ fontSize: 12, fontWeight: 400 }}>
+            Low and Very low confidence picks are allowed in. They are labelled on each ticket.
+          </span>}
         </div>
         <label className="fld">Bankroll (for stake suggestions)
           <span className="inp"><span className="unit">₦</span><input inputMode="numeric" value={bankDraft} placeholder="e.g. 10000"
@@ -187,7 +209,11 @@ function FromPredictions() {
         </div>
         <button className="btn pri" type="submit" disabled={busy || !status?.lastScanMs}>{busy ? 'Building…' : <>Rebuild accumulators <span className="kbd">⌘↵</span></>}</button>
         <span className="t3" style={{ fontSize: 12 }}>
-          {status?.lastScanMs ? <>Uses value picks from the scan {ago(status.lastScanMs)}. Every caution rule still applies.</> : 'Needs a scan first.'}
+          {status?.lastScanMs ? (
+            <>Uses value picks from the scan {ago(status.lastScanMs)}. Accumulators take smaller edges than the
+            published feed (+2% against +5%), because several legs average out. Anomalies, weak markets and
+            outer goal lines are still refused, and any leg outside the feed’s rules is labelled on the ticket.</>
+          ) : 'Needs a scan first.'}
         </span>
       </form>
 

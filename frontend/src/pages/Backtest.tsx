@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react'
 import { CalibChart, type CalibRow } from '../components/charts'
+import { api, errorText } from '../lib/api'
+import { useToast } from '../lib/toast'
 import { Check, Empty, Field, Msg, Progress, SportSelect, Spinner, Stat, TierSelect } from '../components/ui'
 import { useStoredForm } from '../lib/forms'
 import { pct, tone } from '../lib/format'
@@ -18,10 +21,45 @@ interface Result {
 
 const verdictClass = (v: string) => (v.startsWith('beats') ? 'good' : v.startsWith('WORSE') ? 'bad' : 'meh')
 
+/** A backtest is an experiment until someone says otherwise: publishing it changes what every visitor
+ *  sees on Predictions, Results and How it works, so it takes a deliberate press. */
+function PublishBar({ r }: { r: Result }) {
+  const toast = useToast()
+  const [live, setLive] = useState<{ ranMs: number; matches: number } | null | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    api<{ backtest: { ranMs: number; matches: number } | null }>('/api/backtest')
+      .then((d) => setLive(d.backtest)).catch(() => setLive(null))
+  }, [done])
+  return (
+    <div className="panel toolbar">
+      <div className="grow">
+        <b>This run is not public.</b>{' '}
+        {live === undefined ? 'Checking what is…'
+          : live ? <>Visitors currently see a backtest of {live.matches} matches from {new Date(live.ranMs).toLocaleString()}.</>
+          : 'Nothing is published yet.'}
+      </div>
+      {done ? <span className="pos">Published.</span> : (
+        <button className="primary" type="button" disabled={busy} onClick={async () => {
+          if (!window.confirm('Publish this backtest as booker\'s public proof? Everyone sees it on Predictions, Results and How it works.')) return
+          setBusy(true)
+          try {
+            await api('/api/backtest/publish', { report: r })
+            setDone(true)
+            toast('Published as public proof', 'ok')
+          } catch (e) { toast(errorText(e), 'err') } finally { setBusy(false) }
+        }}>Publish as proof</button>
+      )}
+    </div>
+  )
+}
+
 function BacktestView({ r }: { r: Result }) {
   const o = r.overall, a = r.platt.a
   return (
     <>
+      <PublishBar r={r} />
       <div className="stats">
         <Stat k="Matches replayed" v={r.matches} s={`${r.from} → ${r.to} · ${r.predictions} predictions`} />
         <Stat k="Brier score" v={o.brier.toFixed(4)} vClass={o.brier < o.baselineBrier ? 'pos' : 'neg'} s={`base rate ${o.baselineBrier.toFixed(4)} · lower is better`} />

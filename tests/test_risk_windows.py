@@ -114,3 +114,20 @@ class MultiSportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BacktestPublishTests(unittest.TestCase):
+    """A lab run is an experiment; the public proof only changes on purpose."""
+
+    def test_web_runs_never_publish_by_default(self):
+        self.assertFalse(web.BacktestParams().to_args().publish)
+        self.assertFalse(web.BacktestParams(days=60, save=True).to_args().publish)
+
+    def test_the_cli_still_publishes_unless_told_not_to(self):
+        from booker import backtest
+
+        self.assertTrue(backtest.build_parser().parse_args([]).publish)
+        self.assertFalse(backtest.build_parser().parse_args(["--no-publish"]).publish)
+
+    def test_publishing_is_admin_only(self):
+        self.assertIn("/api/backtest/publish", web.ADMIN_ONLY)

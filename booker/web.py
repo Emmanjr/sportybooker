@@ -179,6 +179,9 @@ class BacktestParams(BaseModel):
     form_games: int = Field(10, ge=1, le=30)
     no_h2h: bool = False
     save: bool = False
+    # A backtest run from Model lab is an experiment. The public proof on Predictions / Results / How it
+    # works only changes when someone presses Publish (POST /api/backtest/publish).
+    publish: bool = False
 
     def to_args(self) -> argparse.Namespace:
         data = self.model_dump()
@@ -640,6 +643,22 @@ def backtest_published() -> dict:
     return {"backtest": backtest_mod.published(service.CACHE_DIR)}
 
 
+class PublishBacktest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    report: dict
+
+
+@app.post("/api/backtest/publish")
+def backtest_publish(req: PublishBacktest) -> dict:
+    """Make a backtest the public proof. Admin only (see ADMIN_ONLY), and never automatic."""
+    try:
+        backtest_mod.publish(req.report, service.CACHE_DIR)
+    except (KeyError, TypeError) as exc:
+        raise HTTPException(400, f"That doesn't look like a finished backtest: {exc}") from exc
+    return {"backtest": backtest_mod.published(service.CACHE_DIR)}
+
+
 @app.post("/api/jobs/backtest")
 def backtest_job(params: BacktestParams) -> dict:
     args = params.to_args()
@@ -656,10 +675,35 @@ def tables(league: str = "epl", region: Region = "ng") -> list[dict]:
         raise HTTPException(502, str(exc)) from exc
 
 
+def _started_legs(selections: list[BookPick], now_ms: int | None = None) -> list[str]:
+    """Fixtures whose kick-off has passed, from the start times the page is holding. A page left open
+    long enough will offer a leg that has already started; SportyBet rejects those anyway, and it should
+    never have been offered."""
+    now_ms = now_ms or int(datetime.now(tz=timezone.utc).timestamp() * 1000)
+    late = []
+    for sel in selections:
+        raw = getattr(sel, "startTime", None) or (sel.model_extra or {}).get("startTime")
+        if not raw:
+            continue
+        try:
+            start = int(raw) if isinstance(raw, (int, float)) else int(
+                datetime.fromisoformat(str(raw).replace("Z", "+00:00")).timestamp() * 1000)
+        except (TypeError, ValueError):
+            continue
+        if start and start <= now_ms:
+            late.append(str((sel.model_extra or {}).get("fixture") or sel.eventId))
+    return late
+
+
 @app.post("/api/book")
 def book(req: BookRequest) -> dict:
     from . import account
 
+    started = _started_legs(req.selections)
+    if started:
+        raise HTTPException(409, f"Already started, so this can't be booked: {', '.join(started[:3])}"
+                                 + (f" (+{len(started) - 3} more)" if len(started) > 3 else "")
+                                 + ". Build again for the next games.")
     why = account.booking_block(req.stake)
     if why:
         raise HTTPException(403, why)
@@ -1445,7 +1489,7 @@ def cron_tick(request: Request) -> dict:
 # anything needs a signed-in user, apart from the two read-only calculators below. The admin
 # (BOOKER_ADMIN_EMAILS) alone runs scans and backtests and sees the ops console.
 PUBLIC_WRITES = ("/api/accumulators", "/api/slip/check")
-ADMIN_ONLY = ("/api/ops", "/api/jobs/backtest", "/api/history/settle")
+ADMIN_ONLY = ("/api/ops", "/api/jobs/backtest", "/api/backtest/publish", "/api/history/settle")
 ADMIN_ONLY_WRITES = ("/api/scan",)
 OPEN_PATHS = ("/api/cron/", "/api/session")
 

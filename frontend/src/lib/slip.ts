@@ -39,3 +39,11 @@ export function bookBody(slip: Slip, extra: Record<string, unknown> = {}) {
     ...extra,
   }
 }
+
+/** Legs whose kick-off has passed. A page left open long enough will otherwise still offer Book on a
+ *  game that has started; SportyBet rejects those, and booker shouldn't have offered them. */
+export const startedPicks = (picks: Pick[], now = Date.now()): Pick[] =>
+  picks.filter((p) => {
+    const t = Date.parse(p.startTime)
+    return Number.isFinite(t) && t <= now
+  })

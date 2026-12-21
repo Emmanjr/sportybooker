@@ -3,7 +3,9 @@
 // Play safe checks every booking against the stake, so when a daily limit is set we show where it lands.
 import { naira, useAccount } from '../lib/account'
 
-export function StakeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function StakeField({ value, onChange, suggestion }: {
+  value: string; onChange: (v: string) => void; suggestion?: number
+}) {
   const { usage } = useAccount()
   const stake = Number(value) || 0
   const daily = usage?.limits.daily_stake
@@ -19,6 +21,12 @@ export function StakeField({ value, onChange }: { value: string; onChange: (v: s
           value={value} onChange={(e) => onChange(e.target.value)} aria-label="Your stake"
         />
       </span>
+      {!value && !!suggestion && suggestion > 0 && (
+        <button type="button" className="link-btn" style={{ fontSize: 12, textAlign: 'left' }}
+          onClick={() => onChange(String(suggestion))}>
+          Use booker's suggestion ({naira(suggestion)})
+        </button>
+      )}
       {daily != null && (
         <span className={`t3${after > daily ? ' neg' : ''}`} style={{ fontSize: 12 }}>
           Today’s limit: {naira(after)} of {naira(daily)} after this

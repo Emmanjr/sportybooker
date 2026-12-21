@@ -3,7 +3,9 @@
 // custom builder.
 import { useEffect, useState } from 'react'
 import { LongShot } from '../components/LongShot'
+import { StakeField } from '../components/StakeField'
 import { AsyncButton, CopyButton, Empty, Msg, Spinner, Stat } from '../components/ui'
+import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
 import { pct, sgn, tone, when } from '../lib/format'
 import { qrMatrix, qrPath, type QrMatrix } from '../lib/qr'
@@ -26,10 +28,11 @@ function Qr({ text }: { text: string }) {
   )
 }
 
-async function bookTicket(t: Ticket, region: string): Promise<Ticket> {
+async function bookTicket(t: Ticket, region: string, stake?: number): Promise<Ticket> {
   try {
     const booking = await api<Booking>('/api/book', {
-      region, selections: t.selections, kind: 'ticket', totalOdds: t.totalOdds, modelWinProb: t.modelWinProb, bookWinProb: t.bookWinProb,
+      region, selections: t.selections, kind: 'ticket', totalOdds: t.totalOdds, modelWinProb: t.modelWinProb,
+      bookWinProb: t.bookWinProb, stake: stake && stake > 0 ? stake : undefined,
     })
     celebrate()
     return { ...t, booking, bookingError: undefined }
@@ -40,8 +43,11 @@ async function bookTicket(t: Ticket, region: string): Promise<Ticket> {
 
 const canShare = typeof navigator !== 'undefined' && !!navigator.canShare
 
-function TicketCard({ t, autoBooked, onBook, i }: { t: Ticket; autoBooked: boolean; onBook: () => Promise<void>; i: number }) {
+function TicketCard({ t, autoBooked, onBook, i }: {
+  t: Ticket; autoBooked: boolean; onBook: (stake: number) => Promise<void>; i: number
+}) {
   const b = t.booking
+  const [stake, setStake] = useState('')
   return (
     <div className={`panel ticket rise${t.offTarget ? ' off' : ''}`} style={{ '--i': i } as React.CSSProperties}>
       <div className="t-head">
@@ -84,7 +90,8 @@ function TicketCard({ t, autoBooked, onBook, i }: { t: Ticket; autoBooked: boole
       )}
       <div className="t-actions no-print">
         {b && b.shareCode ? <CopyButton text={b.shareCode} label="Copy code" />
-          : <AsyncButton className="primary" busyLabel="Booking…" onClick={onBook}>Book</AsyncButton>}
+          : <><StakeField value={stake} onChange={setStake} />
+              <AsyncButton className="primary" busyLabel="Booking…" onClick={() => onBook(Number(stake) || 0)}>Book</AsyncButton></>}
         <AsyncButton busyLabel="Drawing…" onClick={async () => saveImage(await ticketCanvas(t), ticketFile(t))}>Download image</AsyncButton>
         {canShare && (
           <AsyncButton busyLabel="Preparing…" onClick={async () => {
@@ -106,6 +113,9 @@ function TicketCard({ t, autoBooked, onBook, i }: { t: Ticket; autoBooked: boole
 
 export function TicketsView({ d, autoBooked, update }: { d: TicketsResult; autoBooked: boolean; update: (d: TicketsResult) => void }) {
   const [bookingAll, setBookingAll] = useState<string | null>(null)
+  const { usage } = useAccount()
+  // With a Play safe limit on, every code is checked against a stake, so they have to be booked one at a time.
+  const needsStake = !!(usage?.limits.daily_stake || usage?.limits.max_slip)
   const ts = d.tickets
   const msgs = (
     <>
@@ -130,7 +140,10 @@ export function TicketsView({ d, autoBooked, update }: { d: TicketsResult; autoB
       {msgs}
       <div className="panel toolbar no-print">
         <div className="grow">{booked < ts.length ? 'Booking creates share codes and saves each ticket to History. It does not place bets.' : 'All tickets booked and saved to History.'}</div>
-        {booked < ts.length && (
+        {booked < ts.length && needsStake && (
+          <span className="sub">Your Play safe limit checks each code against its stake, so book them one at a time.</span>
+        )}
+        {booked < ts.length && !needsStake && (
           <button className="primary" disabled={!!bookingAll} onClick={async () => {
             let cur = d
             const todo = cur.tickets.map((t, i) => [t, i] as const).filter(([t]) => !(t.booking && t.booking.shareCode))
@@ -147,7 +160,8 @@ export function TicketsView({ d, autoBooked, update }: { d: TicketsResult; autoB
         <button onClick={() => window.print()}>Print / PDF</button>
       </div>
       <div className="tickets">{ts.map((t, i) => (
-        <TicketCard key={t.number} i={i} t={t} autoBooked={autoBooked} onBook={async () => update(replace(i, await bookTicket(t, d.region || 'ng'), d))} />
+        <TicketCard key={t.number} i={i} t={t} autoBooked={autoBooked}
+          onBook={async (stake) => update(replace(i, await bookTicket(t, d.region || 'ng', stake), d))} />
       ))}</div>
     </>
   )

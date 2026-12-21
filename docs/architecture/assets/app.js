@@ -8,6 +8,9 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const slug = (s) => String(s).toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Print mode (index.html?print): every interactive part laid out statically, for the PDF (tools/make_pdf.js).
+  const PRINT = new URLSearchParams(location.search).has('print');
+  if (PRINT) { document.documentElement.dataset.theme = 'light'; document.documentElement.classList.add('print') }
 
   /* ---------------------------------------------------------------- citations */
   const CITE = /\[\[([^\]\s:]+)(?::(\d+)(?:-(\d+))?)?\]\]/g;
@@ -53,7 +56,7 @@
     if (s.group !== lastGroup) { side.appendChild(el('div', { class: 'grp' }, esc(s.group))); lastGroup = s.group; }
     side.appendChild(el('a', { href: '#' + s.id, 'data-nav': s.id }, (s.num ? `<span class="mono" style="color:var(--tx3)">${s.num}</span>&nbsp; ` : '') + esc(s.title)));
     const sec = el('section', { class: 'doc', id: s.id, 'aria-labelledby': 'h-' + s.id });
-    sec.innerHTML = (s.num ? `<div class="kicker">SECTION ${s.num}</div>` : '') + `<h2 id="h-${s.id}">${esc(s.title)}</h2>` + cites(s.html);
+    sec.innerHTML = (s.num ? `<div class="kicker">SECTION ${s.num}</div>` : '') + `<h2 id="h-${s.id}">${esc(PRINT ? s.title.replace(' (steppable)', '') : s.title)}</h2>` + cites(s.html);
     main.appendChild(sec);
   }
   // Anchors for sub-headings, so every heading can be deep-linked.
@@ -78,10 +81,10 @@
   let lastFocus = null;
   function moduleHtml(m) {
     return `<p class="kicker mono" style="color:var(--br);font-size:12px">BACKEND MODULE · ${esc(m.file)}</p>
-      <h3 id="drawerTitle">${esc(m.name)}</h3><p>${cites(m.purpose)}</p>
+      <h3 ${PRINT ? `id="mod-${m.id}"` : 'id="drawerTitle"'}>${esc(m.name)}</h3><p>${cites(m.purpose)}</p>
       <h4>Key functions</h4><ul>${m.fns.map(([n, c]) => `<li><code>${esc(n)}</code> ${cites('[[' + c + ']]')}</li>`).join('')}</ul>
       <dl class="kv"><dt>Reads</dt><dd>${cites(m.reads)}</dd><dt>Writes</dt><dd>${cites(m.writes)}</dd><dt>Called by</dt><dd>${cites(m.calledBy)}</dd></dl>
-      <p>${cites('[[' + m.file + ']]')} · <a href="#components">All components</a></p>`;
+      <p>${cites('[[' + m.file + ']]')}${PRINT ? '' : ' · <a href="#components">All components</a>'}</p>`;
   }
   function openCard(id, focusBack) {
     let html = null;
@@ -195,7 +198,7 @@
       const tx = n.kind === 'boundary' ? n.x + 14 : n.x + n.w / 2, anchor = n.kind === 'boundary' ? 'start' : 'middle';
       const t = sv('text', { x: tx, y: top, 'text-anchor': anchor }, g); t.textContent = n.label;
       if (n.sub) wrap(n.sub, Math.floor(n.w / 6.6)).slice(0, 3).forEach((line, i) => { const s = sv('text', { class: 'sub', x: tx, y: top + 17 + i * 14, 'text-anchor': anchor }, g); s.textContent = line });
-      if (n.tag) { const s = sv('text', { class: 'tag', x: tx, y: n.y + n.h - 10, 'text-anchor': anchor }, g); s.textContent = n.tag }
+      if (n.tag) { const s = sv('text', { class: 'tag', x: tx, y: n.y + n.h - 10, 'text-anchor': anchor }, g); s.textContent = PRINT && n.drill ? 'DETAILED IN THE NEXT DIAGRAM' : PRINT && n.tag === 'OPEN CARD' ? 'CARD IN APPENDIX A' : n.tag }
       if (!interactive) { g.style.cursor = 'default'; return }
       const act = () => { if (n.drill) { render(n.drill); svg.focus() } else openCard(n.card, g) };
       g.addEventListener('click', (e) => { if (!moved) act(); e.stopPropagation() });
@@ -239,12 +242,27 @@
     $$('[data-z]', host).forEach((b) => b.addEventListener('click', () => b.dataset.z === 'in' ? zoom(1.2) : b.dataset.z === 'out' ? zoom(1 / 1.2) : render(level)));
     crumbs.addEventListener('click', (e) => { const b = e.target.closest('[data-level]'); if (b) render(b.dataset.level) });
     render('context');
+    if (PRINT) {
+      const figs = levels.map((lv, i) => {
+        render(lv);
+        const L = D.arch[lv], c = svg.cloneNode(true);
+        c.removeAttribute('tabindex'); c.setAttribute('role', 'img'); c.setAttribute('aria-label', names[lv] + ' diagram');
+        c.style.aspectRatio = `${L.w} / ${L.h}`;
+        const f = el('figure', { class: 'pfig' }, `<figcaption>Level ${i + 1} of 3 · ${names[lv]}</figcaption>`);
+        f.appendChild(c); return f;
+      });
+      const legend = $('.legend', host);
+      $('span:last-child', legend).textContent = 'Box details: Appendix A (people, external systems, containers) and Section 3 (backend modules).';
+      host.innerHTML = ''; figs.forEach((f) => host.appendChild(f)); host.appendChild(legend);
+      return { show() {} };
+    }
     return { show: (lv) => { render(lv); host.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }) } };
   }
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-arch-level]'); if (b && archApi) archApi.show(b.dataset.archLevel) });
 
   /* ---------------------------------------------------------------- module cards grid */
   function modulesWidget(host) {
+    if (PRINT) { host.className = 'pcards'; host.innerHTML = D.modules.map((m) => `<article class="pcard">${moduleHtml(m)}</article>`).join(''); return }
     host.className = 'grid';
     host.innerHTML = D.modules.map((m) => `<button class="card" type="button" data-card="m-${m.id}" id="mod-${m.id}">
       <h4><code>${esc(m.name)}</code></h4><p>${esc(m.purpose.replace(/<[^>]+>/g, ''))}</p><p class="mono" style="font-size:12px;color:var(--tx3)">${esc(m.file)}</p></button>`).join('');
@@ -353,6 +371,12 @@
       else if (a === 'all') { all = !all; b.setAttribute('aria-pressed', String(all)); go(cur) }
       if (a !== 'play') play(false);
     });
+    if (PRINT) {
+      const name = (a) => S.actors.find((x) => x[0] === a)[1];
+      det.innerHTML = `<ol class="psteps">${S.steps.map((st) => `<li><div class="n">${esc(name(st.f))} → ${esc(name(st.t))}</div><b>${esc(st.m)}</b><div>${cites(st.d)}</div></li>`).join('')}</ol>`;
+      cnt.textContent = ''; svg.style.width = '100%'; svg.style.height = 'auto'; svg.removeAttribute('height');
+      return;
+    }
     scroll.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') go(cur + 1); else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') go(cur - 1);
       else if (e.key === 'Home') go(0); else if (e.key === 'End') go(S.steps.length - 1); else if (e.key === ' ') play(!timer); else return;
@@ -407,6 +431,7 @@
       g.id = 'erd-' + t.name; g._pick = pick;
       return g;
     });
+    if (PRINT) det.innerHTML = D.tables.map((t) => `<article class="pcard" id="t-${t.name}">${tableHtml(t)}</article>`).join('');
     erdPick = (name) => { const g = groups.find((x) => x.id === 'erd-' + name); if (g) { g._pick(); g.focus() } };
   }
   let erdPick = null;
@@ -414,7 +439,7 @@
   /* ---------------------------------------------------------------- state machines */
   function smWidget(host, id) {
     const M = D.machines[id]; if (!M) return;
-    host.innerHTML = `<h3 id="sm-${id}">${esc(M.title)}</h3><div class="sm"><svg viewBox="0 0 ${M.w} ${M.h}" width="100%" style="min-width:${Math.min(M.w, 720)}px;max-height:${M.h}px" role="img" aria-label="${esc(M.title)} state diagram"></svg></div><div>${cites(M.notes)}</div>`;
+    host.innerHTML = `<h3 id="sm-${id}">${esc(M.title)}</h3><div class="sm"><svg viewBox="0 0 ${M.w} ${M.h}" width="100%" style="${PRINT ? '' : `min-width:${Math.min(M.w, 720)}px;`}max-height:${M.h}px" role="img" aria-label="${esc(M.title)} state diagram"></svg></div><div>${cites(M.notes)}</div>`;
     const svg = $('svg', host); markers(svg, 'sm-' + id);
     const boxes = {};
     M.states.forEach(([sid, label, x, y]) => { boxes[sid] = { x, y, w: Math.max(90, label.length * 7.6 + 24), h: 34 } });
@@ -556,6 +581,34 @@
     if (ev.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { ev.preventDefault(); q.focus(); q.select() }
     else if (ev.key === 'Escape') { closeCard(); side.classList.remove('open') }
   });
+
+  /* ---------------------------------------------------------------- print: cover, contents, appendix */
+  if (PRINT) {
+    const kinds = [['People', 'p-'], ['External systems', 'x-'], ['Containers', 'c-']];
+    const app = el('section', { class: 'doc', id: 'appendix-a', 'aria-labelledby': 'h-appendix-a' });
+    app.innerHTML = `<div class="kicker">APPENDIX A</div><h2 id="h-appendix-a">People, external systems and containers</h2>
+      <p class="lead">The cards behind the boxes of the system-context and container diagrams (Sections 1 and 2). Backend module cards are in Section 3.</p>` +
+      kinds.map(([g, pre]) => `<h3>${g}</h3>` + Object.entries(D.cards).filter(([id]) => id.startsWith(pre))
+        .map(([id, c]) => `<article class="pcard" id="card-${id}"><p class="mono" style="color:var(--br);font-size:11px;margin:0">${esc(c.kind.toUpperCase())}</p><h4>${esc(c.title)}</h4>${cites(c.body)}</article>`).join('')).join('');
+    main.appendChild(app);
+    const X = D.xcheck || {};
+    const cover = el('section', { class: 'doc pcover', id: 'cover' });
+    cover.innerHTML = `<div class="pbrand"><span class="pmark">B</span> booker</div>
+      <h1>Technical documentation and system architecture</h1>
+      <p class="lead">An autonomous football prediction web app: how it is built, how it decides, what it stores, how it is secured and run, and where the risks are.</p>
+      <dl class="kv"><dt>Source</dt><dd><a href="https://github.com/${D.repo}">github.com/${esc(D.repo)}</a>, branch <code>${esc(D.branch)}</code>, commit <code>${esc(D.commit)}</code></dd>
+      <dt>Generated</dt><dd>${esc(X.when || '')}, from the interactive site in <code>docs/architecture/</code></dd>
+      <dt>Citations</dt><dd>Every green <code>file:line</code> reference links to that line on GitHub. Line numbers are exact for the commit above.</dd>
+      <dt>Marks</dt><dd>${U} marks anything the code cannot confirm.</dd></dl>
+      <h3>Contents</h3><ol class="ptoc">${$$('section.doc', main).map((sec) => {
+        const k = $('.kicker', sec), num = k ? k.textContent.replace('SECTION', '').replace('APPENDIX', '').trim() : '';
+        return `<li><a href="#${sec.id}"><span class="mono">${esc(num)}</span> ${esc($('h2', sec).textContent)}</a></li>`;
+      }).join('')}</ol>`;
+    main.insertBefore(cover, main.firstChild);
+    $$('a[href^="#card:"]', main).forEach((a) => { const id = a.getAttribute('href').slice(6); a.setAttribute('href', id.startsWith('m-') ? '#mod-' + id.slice(2) : id.startsWith('t-') ? '#t-' + id.slice(2) : '#card-' + id) });
+    document.documentElement.dataset.ready = '1';
+    return;
+  }
 
   /* ---------------------------------------------------------------- hash routing */
   function route() {

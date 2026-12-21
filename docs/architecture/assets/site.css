@@ -263,3 +263,62 @@ select, input[type="text"], input[type="search"] { max-width: 100%; font: 14px v
   .layout { display: block; }
   section.doc { box-shadow: none; break-inside: avoid-page; }
 }
+
+/* ---------------------------------------------------------------- print mode (index.html?print → PDF) */
+.print body { background: #fff; font-size: 13px; line-height: 1.55; }
+.print .top, .print nav.side, .print .drawer, .print .scrim, .print .skip, .print noscript { display: none !important; }
+.print .layout { display: block; max-width: none; }
+.print main { padding: 0; }
+.print section.doc { box-shadow: none; border: 0; border-radius: 0; padding: 0; margin: 0; background: none; break-before: page; }
+.print section.doc:first-child { break-before: auto; }
+.print h2 { font-size: 24px; }
+.print h3 { font-size: 16px; margin-top: 22px; }
+.print h2, .print h3, .print h4, .print figcaption, .print .kicker { break-after: avoid; }
+.print table { font-size: 11px; }
+.print th, .print td { padding: 5px 7px; }
+.print th { position: static; }
+.print tr, .print .pcard, .print .psteps li, .print figure, .print .card, .print .risk { break-inside: avoid; }
+.print .tablewrap { max-height: none; overflow: visible; border-radius: 8px; }
+.print .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.print .pfig { margin: 10px 0 16px; border: 1px solid var(--bd); border-radius: 10px; padding: 8px 10px; }
+.print .pfig figcaption { font: 600 11px var(--f-mono); color: var(--br); letter-spacing: .04em; text-transform: uppercase; margin-bottom: 4px; }
+.print .pfig svg { display: block; width: 100%; height: auto; }
+.print .legend { font-size: 11px; }
+.print .pcards { display: block; }
+.print .pcard { border: 1px solid var(--bd); border-radius: 10px; padding: 10px 14px; margin: 10px 0; background: var(--sf); }
+.print .pcard h3, .print .pcard h4 { margin-top: 2px; }
+.print .pcard .kicker { margin: 0; }
+.print .seq { overflow: visible; }
+.print .seq-head .btn, .print .seq-head .count { display: none; }
+.print .seq-scroll { max-height: none; overflow: visible; }
+.print .seq-step { padding: 8px 14px 4px; }
+.print .psteps { margin: 0; padding-left: 26px; }
+.print .psteps li { margin: 0 0 8px; }
+.print .psteps .n { font: 600 10.5px var(--f-mono); color: var(--tx3); text-transform: uppercase; letter-spacing: .03em; }
+.print .erd-wrap { display: block; }
+.print .erd-wrap .diagram svg { height: auto; }
+.print .erd-detail { max-height: none; overflow: visible; border: 0; padding: 0; background: none; }
+.print [data-widget="api"] .toolbar { display: none; }
+.print [data-widget="api"] td:nth-child(n+4) { font-size: 10.5px; }
+.print .sm { overflow: visible; }
+.print .sm svg { min-width: 0 !important; }
+.print .btn.sm { border: 0; padding: 0; min-height: 0; background: none; }
+.print section.pcover { padding-top: 30mm; }
+.print .pcover dl.kv { margin: 22px 0 30px; }
+.print .pcover h3 { font-size: 18px; border-bottom: 1px solid var(--bd); padding-bottom: 6px; }
+.print .ptoc { font-size: 14px; }
+.print .pcover h1 { font-size: 34px; margin: 18px 0 10px; letter-spacing: -.02em; }
+.print .pbrand { display: flex; align-items: center; gap: 10px; font: 700 22px var(--f-head); }
+.print .pmark { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--br); color: #fff; font-size: 19px; }
+.print .ptoc { columns: 2; column-gap: 28px; padding-left: 0; list-style: none; }
+.print .ptoc li { margin: 3px 0; break-inside: avoid; }
+.print .ptoc a { text-decoration: none; color: var(--tx); }
+.print .ptoc .mono { color: var(--br); display: inline-block; min-width: 2.2em; }
+.print section.doc { break-inside: auto; }
+.ponly { display: none; }
+.print .ponly { display: inline; }
+.print .ionly, .print [data-arch-level] { display: none !important; }
+.print .erd-detail { columns: 2; column-gap: 14px; }
+.print .erd-detail .pcard { margin: 0 0 12px; }
+.print .erd-detail th:nth-child(3), .print .erd-detail td:nth-child(3) { width: 1%; white-space: nowrap; }
+@page { size: A4; }

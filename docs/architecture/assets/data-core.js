@@ -20,15 +20,15 @@ DOCS.sections = [
 <ul>
   <li>Every behavioural claim links to the code: <a class="cite" href="https://github.com/Emmanjr/sportybooker/blob/main/booker/scanner.py#L41" target="_blank" rel="noopener">booker/scanner.py:41</a>.</li>
   <li>${U} marks anything the code cannot confirm (dashboard settings, external contracts, things only the README states).</li>
-  <li>Keyboard: <kbd>/</kbd> search, <kbd>Esc</kbd> close a panel, arrow keys step a sequence diagram, <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> zoom the architecture diagram.</li>
-  <li>Every heading is linkable: the address bar keeps <code>#section</code>.</li>
+  <li class="ionly">Keyboard: <kbd>/</kbd> search, <kbd>Esc</kbd> close a panel, arrow keys step a sequence diagram, <kbd>+</kbd> / <kbd>−</kbd> / <kbd>0</kbd> zoom the architecture diagram.</li>
+  <li class="ionly">Every heading is linkable: the address bar keeps <code>#section</code>.</li>
 </ul>
 <h3>The system in one paragraph</h3>
 <p>A tick from pg_cron hits <code>/api/cron/tick</code> [[booker/web.py:1250-1266]]. The scanner pulls up to 30 pages of SportyBet fixtures [[booker/scanner.py:422-433]], rates up to 250 matches with form, head-to-head and league ratings from Sportradar [[booker/edge.py:381-474]], applies the caution rules [[booker/scanner.py:467-500]], writes the public <code>feed</code> and the write-once <code>predictions</code> log [[booker/scanner.py:504-515]], saves a snapshot every page reads [[booker/scanner.py:517-535]], and alerts users [[booker/scanner.py:542]]. The same tick settles finished matches from Sportradar results [[booker/history.py:412-474]]. Pages read the snapshot and the record; personal routes are scoped by the Supabase user id [[booker/users.py:71-76]].</p>
 ` },
 
 { id: 'context', group: 'Architecture', num: '1', title: 'System context', html: `
-<p class="lead">Who uses booker and every external system it depends on. Click a box to open its card; click <b>booker</b> to drill into containers, then the FastAPI box to drill into components.</p>
+<p class="lead">Who uses booker and every external system it depends on.<span class="ionly"> Click a box to open its card; click <b>booker</b> to drill into containers, then the FastAPI box to drill into components.</span><span class="ponly"> The three diagrams go from the whole system, to its containers, to the backend modules. The cards behind each box are in Appendix A and Section 3.</span></p>
 <div data-widget="arch"></div>
 <h3>Users</h3>
 <div class="tablewrap"><table><thead><tr><th>Who</th><th>Can do</th><th>How identified</th></tr></thead><tbody>
@@ -77,7 +77,7 @@ DOCS.sections = [
 ` },
 
 { id: 'components', group: 'Architecture', num: '3', title: 'Backend components', html: `
-<p class="lead">One card per module in <code>booker/</code>. Click a card for its key functions, what it reads and writes, and who calls it. The third level of the architecture diagram shows the same modules with their dependencies.</p>
+<p class="lead">One card per module in <code>booker/</code>.<span class="ionly"> Click a card for its key functions, what it reads and writes, and who calls it.</span><span class="ponly"> Each card lists its key functions, what it reads and writes, and who calls it.</span> The third level of the architecture diagram shows the same modules with their dependencies.</p>
 <p><button class="btn sm" type="button" data-arch-level="components">Open the component diagram</button></p>
 <div data-widget="modules"></div>
 <p>Not shown as cards: <code>booker/__init__.py</code> and <code>booker/__main__.py</code> (entry shims), <code>booker/static/</code> (built assets and the classic page), and <code>booker/motivated/{cli,model,motivation,markets,rollover,backtest}.py</code> (grouped under the <b>motivated/</b> card). The top-level <code>motivated/</code> package is a legacy shim that forwards to <code>booker.motivated.cli</code> [[motivated/__init__.py]].</p>
@@ -120,7 +120,7 @@ DOCS.sections = [
 ` },
 
 { id: 'flows', group: 'Behaviour', num: '5', title: 'Data flows (steppable)', html: `
-<p class="lead">Each diagram steps one message at a time. Use the buttons, click a message, or focus the diagram and press <kbd>←</kbd> / <kbd>→</kbd>. The text under each diagram explains the current step with its code.</p>
+<p class="lead"><span class="ionly">Each diagram steps one message at a time. Use the buttons, click a message, or focus the diagram and press <kbd>←</kbd> / <kbd>→</kbd>. The text under each diagram explains the current step with its code.</span><span class="ponly">Each flow is a sequence diagram followed by its steps, numbered to match, each with the code that does it.</span></p>
 <div data-widget="seq" data-id="scan"></div>
 <div data-widget="seq" data-id="settle"></div>
 <div data-widget="seq" data-id="slip"></div>
@@ -186,7 +186,7 @@ DOCS.sections = [
 ` },
 
 { id: 'data', group: 'Reference', num: '7', title: 'Data model', html: `
-<p class="lead">17 tables. The same DDL runs on SQLite and Postgres (translated by <code>db.schema_to_pg</code> [[booker/db.py:75-83]]). Click a table for its columns, scope and rules. Lines are logical links unless marked as a declared foreign key.</p>
+<p class="lead">17 tables. The same DDL runs on SQLite and Postgres (translated by <code>db.schema_to_pg</code> [[booker/db.py:75-83]]).<span class="ionly"> Click a table for its columns, scope and rules.</span><span class="ponly"> Every table's columns, scope and rules follow the diagram.</span> Lines are logical links unless marked as a declared foreign key.</p>
 <div data-widget="erd"></div>
 <h3>Rules that matter</h3>
 <ul>
@@ -200,7 +200,7 @@ DOCS.sections = [
 ` },
 
 { id: 'api', group: 'Reference', num: '8', title: 'API reference', html: `
-<p class="lead">Every route registered on the FastAPI app (listed from <code>app.routes</code> at this commit). Filter by auth level or by page, or type to search. The line link opens the handler.</p>
+<p class="lead">Every route registered on the FastAPI app (listed from <code>app.routes</code> at this commit).<span class="ionly"> Filter by auth level or by page, or type to search.</span> The line link opens the handler.</p>
 <div data-widget="api"></div>
 <h3>Auth levels</h3>
 <div data-widget="authlegend"></div>

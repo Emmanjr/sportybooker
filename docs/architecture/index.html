@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>booker · Technical documentation and system architecture</title>
+<meta name="description" content="Interactive technical documentation for booker, an autonomous football prediction web app.">
+<link rel="stylesheet" href="assets/site.css">
+<script>
+  // Theme before first paint: saved choice, else the system's.
+  try { var t = localStorage.getItem('booker-docs-theme'); if (t) document.documentElement.dataset.theme = t } catch (e) {}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button class="btn sm menu-btn" type="button" id="menuBtn" aria-controls="side" aria-expanded="false" aria-label="Open contents">☰</button>
+  <a class="logo" href="#overview" aria-label="booker docs home">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--br)"/><path d="M10 7v18h7a5 5 0 0 0 1.6-9.7A4.5 4.5 0 0 0 15.5 7H10Zm3.4 3h2.1a1.8 1.8 0 0 1 0 3.6h-2.1V10Zm0 6.5h3.2a2.2 2.2 0 0 1 0 4.5h-3.2v-4.5Z" fill="var(--onbr)"/></svg>
+    <span class="word">booker</span><small>architecture &amp; technical docs</small>
+  </a>
+  <span class="grow"></span>
+  <div class="search" role="search">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Search docs  ( / )" autocomplete="off" aria-label="Search all sections"
+      role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
+    <div class="results" id="results" role="listbox" aria-label="Search results"></div>
+  </div>
+  <button class="btn sm" type="button" id="themeBtn" aria-label="Toggle light or dark mode">◐</button>
+</header>
+<div class="layout">
+  <nav class="side" id="side" aria-label="Contents"></nav>
+  <main id="main" tabindex="-1">
+    <noscript><p>This documentation is rendered with JavaScript (no network needed). Enable JavaScript to read it.</p></noscript>
+  </main>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true">
+  <button class="btn sm close" type="button" id="drawerClose" aria-label="Close panel">✕</button>
+  <div id="drawerBody"></div>
+</aside>
+<script src="assets/data-core.js"></script>
+<script src="assets/data-arch.js"></script>
+<script src="assets/data-flows.js"></script>
+<script src="assets/data-ref.js"></script>
+<script src="assets/data-xcheck.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

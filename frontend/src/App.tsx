@@ -15,6 +15,7 @@ import Accumulators from './pages/Accumulators'
 import Alerts from './pages/Alerts'
 import Auth, { type AuthMode } from './pages/Auth'
 import Check from './pages/Check'
+import Fixtures from './pages/Fixtures'
 import HowItWorks from './pages/HowItWorks'
 import Lab from './pages/Lab'
 import Live from './pages/Live'
@@ -39,6 +40,7 @@ export const SECTIONS: Section[] = [
   { id: 'record', label: 'Results & record', mobileLabel: 'Results', icon: ICONS.record, title: 'Results & record' },
   { id: 'check', label: 'Check a code', icon: ICONS.check, title: 'Check a code' },
   { id: 'rollover', label: 'Rollover', icon: ICONS.rollover, title: 'Rollover', risky: true },
+  { id: 'fixtures', label: 'Fixtures', icon: ICONS.calendar, title: 'Fixtures' },
   { id: 'leagues', label: 'Teams & leagues', icon: ICONS.teams, title: 'Teams & leagues' },
   { id: 'lab', label: 'Model lab', icon: ICONS.lab, title: 'Model lab' },
   { id: 'alerts', label: 'Alerts', icon: ICONS.bell, title: 'Alerts', lower: true },
@@ -325,6 +327,7 @@ export default function App() {
               <PageHead title="Rollover" sub="A small daily accumulator built from the most likely picks, with the chance of surviving each day of a ladder." />
               {onBreak ? <BreakNote /> : <Rollover />}
             </div>}
+            {section === 'fixtures' && <Fixtures />}
             {(section === 'leagues' || section === 'team') && <Teams sub={section === 'leagues' ? sub : undefined} id={section === 'team' ? decodeURIComponent(sub ?? '') : undefined} />}
             <div {...show('lab')}><Lab active={section === 'lab'} /></div>
             {!visitor && section === 'alerts' && <Alerts />}

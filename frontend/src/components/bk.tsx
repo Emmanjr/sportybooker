@@ -14,6 +14,7 @@ export const ICONS = {
   leagues: 'M3 5h18v14H3zM3 10h18M9 5v14',
   lab: 'M9 3h6M10 3v6l-5 10a1 1 0 0 0 .9 1.5h12.2A1 1 0 0 0 19 19l-5-10V3',
   chevron: 'm6 9 6 6 6-6',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   menu: 'M4 7h16M4 12h16M4 17h16',
   share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v14',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',

@@ -5,13 +5,14 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { ConfBars, EmptyState, Icon, ICONS, PageHead, Q, Seg, ago, kickoff, pct0, signedPct } from '../components/bk'
 import { BookingCode } from '../components/BookingCode'
+import { RiskPicker } from '../components/RiskPicker'
 import { Gauge, celebrate } from '../components/fx'
 import { PostToX } from '../components/PostToX'
 import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
 import { basket, useBasket } from '../lib/basket'
 import { pickWin } from '../lib/slip'
-import { RISK_PROFILES, suggestStake } from '../lib/staking'
+import { riskProfile, suggestStake } from '../lib/staking'
 import { useStatus } from '../lib/status'
 import { saveImage, ticketCanvas, ticketFile } from '../lib/ticketImage'
 import { useToast } from '../lib/toast'
@@ -45,7 +46,7 @@ export function TicketCard({ t, bankroll, risk, onChange, onRemove, i = 0 }: {
 }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
-  const advice = bankroll > 0 && t.modelWinProb != null ? suggestStake(bankroll, t.modelWinProb, t.totalOdds, RISK_PROFILES[risk] ?? RISK_PROFILES.balanced) : null
+  const advice = bankroll > 0 && t.modelWinProb != null ? suggestStake(bankroll, t.modelWinProb, t.totalOdds, riskProfile(risk)) : null
   async function book() {
     setBusy(true)
     try {
@@ -170,8 +171,8 @@ function FromPredictions() {
             onBlur={() => { const v = bankDraft.trim() ? +bankDraft : null; if (v !== (account.settings?.bankroll ?? null)) void account.update({ bankroll: v }) }} /></span>
           <span className="t3" style={{ fontSize: 12, fontWeight: 400 }}>Same bankroll as in Settings</span>
         </label>
-        <div className="fld">Risk
-          <Seg label="Risk" value={risk} onChange={(v) => void account.update({ risk: v as 'conservative' | 'balanced' | 'aggressive' })} options={Object.entries(RISK_PROFILES).map(([k, r]) => [k, r.label] as [string, string])} />
+        <div className="fld">Risk appetite <span className="t3" style={{ fontWeight: 400 }}>Shared with Build your own and Settings.</span>
+          <RiskPicker showWhat={false} />
         </div>
         <button className="btn pri" type="submit" disabled={busy || !status?.lastScanMs}>{busy ? 'Building…' : <>Rebuild accumulators <span className="kbd">⌘↵</span></>}</button>
         <span className="t3" style={{ fontSize: 12 }}>

@@ -14,6 +14,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from . import risk
 from .client import Booking, Selection, SportyBetClient
 from .edge import (EdgeConfig, calibration_staleness, drop_anomalies, filter_long_odds, load_calibration, model_group,
                    rate_candidates)
@@ -214,14 +215,38 @@ def day_window_ms(day: date, time_range: str | None = None) -> tuple[int, int]:
 
 
 def pick_day(args: argparse.Namespace) -> date | None:
-    """Which local calendar day the user asked for, or None for a rolling --hours window."""
+    """The first local calendar day the user asked for, or None for a rolling --hours window.
+
+    A kick-off clock (--time) no longer implies "today": it narrows whatever window is chosen, including a
+    rolling one, so the two settings can't contradict each other.
+    """
     if args.date:
         return date.fromisoformat(args.date)
     if getattr(args, "tomorrow", False):
         return date.today() + timedelta(days=1)
-    if getattr(args, "today", False) or args.time:
+    if getattr(args, "today", False):
         return date.today()
     return None
+
+
+def pick_last_day(args: argparse.Namespace, first: date | None) -> date | None:
+    """The last day of a --date .. --date-to range; the same day for a single-day window."""
+    to = getattr(args, "date_to", None)
+    if not to or first is None:
+        return first
+    last = date.fromisoformat(to)
+    return last if last >= first else first
+
+
+def window_for(args: argparse.Namespace) -> tuple[date | None, date | None, tuple[int, int] | None]:
+    """(first day, last day, [start, end) in epoch ms) for the chosen days, or Nones for a rolling window."""
+    first = pick_day(args)
+    if first is None:
+        return None, None, None
+    last = pick_last_day(args, first)
+    start, _ = day_window_ms(first)
+    _, end = day_window_ms(last or first)
+    return first, last, (start, end)
 
 
 def fmt_time(ms: int) -> str:
@@ -296,6 +321,14 @@ class Plan:
     day: date | None
     window: tuple[int, int] | None
     market_ids: list[str]
+    last_day: date | None = None  # set for a --date .. --date-to range
+
+    def when_text(self) -> str:
+        if self.day is None:
+            return f"next {self.args.hours:g}h"
+        if self.last_day and self.last_day != self.day:
+            return f"{self.day.isoformat()} to {self.last_day.isoformat()}"
+        return f"on {self.day.isoformat()}"
 
     def describe(self) -> str:
         a, spec = self.args, self.spec
@@ -303,7 +336,8 @@ class Plan:
             f"Scanning {a.sport} ({self.sport_id}) on sportybet.com/{a.region} | markets {','.join(self.market_ids)} "
             f"| odds {spec.min_odds:.2f}-{spec.max_odds:.2f}"
             + (f" | target {spec.total_odds:.2f} +/-{spec.tolerance:.0%}" if spec.total_odds else "")
-            + (f" | kick-offs on {self.day.isoformat()}" + (f" {a.time}" if a.time else "") if self.window and self.day else "")
+            + (f" | kick-offs {self.when_text()}" if self.window and self.day else "")
+            + (f" | between {a.time}" if a.time else "")
             + (f" | leagues: {a.league or ''}{' tier=' + a.tier if a.tier else ''}" if (a.league or a.tier) else "")
             + (f" | exclude: {a.exclude}" if a.exclude else "")
             + (f" | book prob >= {a.min_book_prob:.0%}" if a.min_book_prob is not None else "")
@@ -315,11 +349,13 @@ class Plan:
 def plan(args: argparse.Namespace) -> Plan:
     """Resolve sport, defaults and odds shortcuts into an OddsSpec. Mutates `args` with the filled-in defaults."""
     sport_id = resolve_sport(args.sport)
+    # The risk appetite fills blanks first, so the stats-first defaults below only apply where it left gaps.
+    risk.apply(args, rated_sport=sport_id in STATS_FIRST_SPORTS)
     use_edge = configure_pick_mode(args, sport_id)
     apply_odds_shortcuts(args)
 
-    day = pick_day(args)
-    window = day_window_ms(day, args.time) if day else None
+    day, last_day, window = window_for(args)
+    clock = parse_time_range(args.time) if args.time else None
 
     min_legs, max_legs = parse_legs(args.legs)
     leagues = resolve_leagues(args.league, args.tier)
@@ -334,6 +370,7 @@ def plan(args: argparse.Namespace) -> Plan:
         outcome_filter=args.outcome,
         hours_ahead=None if args.hours <= 0 else args.hours,
         window_ms=window,
+        clock=clock,
         leagues=tuple(leagues) if leagues else None,
         include_srl=args.include_srl,
         excludes=tuple(excludes) if excludes else None,
@@ -345,7 +382,7 @@ def plan(args: argparse.Namespace) -> Plan:
         raise ValueError("--min-prob must be between 0 and 1")
 
     market_ids = stats_first_markets(resolve_markets(args.markets, sport_id), sport_id, args.markets, use_edge)
-    return Plan(args, sport_id, use_edge, spec, day, window, market_ids)
+    return Plan(args, sport_id, use_edge, spec, day, window, market_ids, last_day)
 
 
 def list_leagues(p: Plan, client: SportyBetClient) -> list[dict]:

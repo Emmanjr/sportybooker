@@ -106,7 +106,8 @@ export default function Onboarding() {
               <p className="t2">Your bankroll is money you can afford to lose. Suggested stakes are a small share of it.</p>
               <label className="fld"><span className="lab">Bankroll</span><span className="inp-pre"><span>₦</span><input className="inp tnum" type="number" min={0} step="any" value={bankroll} onChange={(e) => setBankroll(e.target.value)} /></span></label>
               <div className="fld"><span className="lab">Risk profile</span>
-                <Seg<Settings['risk']> label="Risk" value={risk} onChange={setRisk} options={[['conservative', 'Conservative'], ['balanced', 'Balanced'], ['aggressive', 'Aggressive']]} /></div>
+                <Seg<Settings['risk']> label="Risk" value={risk} onChange={setRisk}
+                  options={[['extra_safe', 'Extra safe'], ['safe', 'Safe'], ['balanced', 'Balanced'], ['greed', 'Greed'], ['gluttony', 'Gluttony']]} /></div>
               <label className="check-row"><input type="checkbox" checked={limits} onChange={(e) => setLimits(e.target.checked)} />Also set a daily stake limit of <b>₦5,000</b> and a weekly loss limit of <b>₦10,000</b>. You can change these in Play safe.</label>
             </>}
             {step === 5 && <>

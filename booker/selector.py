@@ -6,6 +6,7 @@ import math
 import random
 import time
 from dataclasses import dataclass
+from datetime import datetime, time as clock_time, timezone
 from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 from .client import Selection
@@ -137,6 +138,7 @@ class OddsSpec:
     outcome_filter: str | None = None  # case-insensitive substring on outcome desc, e.g. "over 1.5"
     hours_ahead: float | None = 48.0
     window_ms: tuple[int, int] | None = None  # absolute [start, end) kick-off window; overrides hours_ahead
+    clock: tuple[clock_time, clock_time] | None = None  # kick-off time of day (local), applied to every day in the window
     leagues: tuple[str, ...] | None = None  # lowercase substrings matched against "<country> <tournament>"
     include_srl: bool = False  # keep Simulated Reality League (computer-generated) fixtures
     excludes: tuple[str, ...] | None = None  # reject fixtures whose competition or team names contain any of these
@@ -209,10 +211,20 @@ def league_matches(category: str, tournament: str, leagues: tuple[str, ...] | No
     return any(needle in haystack for needle in leagues)
 
 
+def in_clock(start_ms: int, clock: tuple[clock_time, clock_time]) -> bool:
+    """Does this kick-off fall in the local time-of-day range? A range that ends before it starts runs
+    past midnight (23:00-02:00)."""
+    t = datetime.fromtimestamp(start_ms / 1000, tz=timezone.utc).astimezone().time()
+    lo, hi = clock
+    return lo <= t <= hi if lo <= hi else (t >= lo or t <= hi)
+
+
 def event_in_window(ev: dict[str, Any], spec: OddsSpec, now_ms: int) -> bool:
-    """Not started, and kicking off inside the spec's day window or hours horizon."""
+    """Not started, and kicking off inside the spec's window (or hours horizon) and clock range."""
     start = int(ev.get("estimateStartTime") or 0)
     if ev.get("status") not in (0, None) or start <= now_ms:
+        return False
+    if spec.clock is not None and not in_clock(start, spec.clock):
         return False
     if spec.window_ms is not None:
         earliest, horizon = spec.window_ms

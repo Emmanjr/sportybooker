@@ -86,9 +86,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tomorrow", action="store_true", help="Only events kicking off tomorrow (local time); overrides --hours")
     p.add_argument("--date", default=None, metavar="YYYY-MM-DD",
                    help="Only events kicking off on this local calendar day; overrides --hours")
+    p.add_argument("--date-to", default=None, metavar="YYYY-MM-DD",
+                   help="With --date, take every day from --date up to this one (e.g. a full week)")
     p.add_argument("--time", default=None, metavar="HH:MM-HH:MM",
-                   help="Kick-off time range within the chosen day (local), e.g. 12:00-23:59 or just 18:00. "
-                        "Defaults the day to today if none given")
+                   help="Only kick-offs at this time of day (local), e.g. 12:00-23:59 or just 18:00. "
+                        "Applies to every day in the chosen window")
     p.add_argument("--prefer-early", action="store_true",
                    help="Fill the slip from the earliest kick-offs in the window (instead of the highest-edge combo). "
                         "Use with --time when you want the 1am slate in, not 8pm games that merely start after 1am")

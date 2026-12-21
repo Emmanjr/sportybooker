@@ -4,6 +4,7 @@ import { OLD_FOOTER } from '../lib/social'
 import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { PageHead, Seg } from '../components/bk'
+import { RiskPicker } from '../components/RiskPicker'
 import { useAccount, type Settings as S } from '../lib/account'
 import { api, download, errorText } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -84,8 +85,8 @@ export default function Settings({ section }: { section?: string }) {
                 <span className="inp-pre"><span>₦</span><input className="inp tnum" type="number" min={0} step="any" value={bank} placeholder="Money you can afford to lose"
                   onChange={(e) => setBank(e.target.value)} onBlur={() => set({ bankroll: bank.trim() ? +bank : null })} /></span>
                 <span className="t3" style={{ fontWeight: 400 }}>Suggested stakes are a small share of it.</span></label>
-              <div className="fld"><span className="lab">Risk profile</span>
-                <Seg<S['risk']> label="Risk" value={s.risk} onChange={(v) => set({ risk: v })} options={[['conservative', 'Conservative'], ['balanced', 'Balanced'], ['aggressive', 'Aggressive']]} /></div>
+              <div className="fld"><span className="lab">Risk appetite <span className="t3" style={{ fontWeight: 400 }}>(what booker picks, and how much it suggests staking)</span></span>
+                <RiskPicker /></div>
               <div className="fld"><span className="lab">New slips start as</span>
                 <Seg<S['slipMode']> label="Slip type" value={s.slipMode} onChange={(v) => set({ slipMode: v })} options={[['acca', 'Accumulator'], ['singles', 'Singles']]} /></div>
               <div className="fld"><span className="lab">Compare prices from</span>

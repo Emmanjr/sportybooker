@@ -11,7 +11,7 @@ import { basket, useBasket } from '../lib/basket'
 import { fmtOdds, fmtTotal } from '../lib/format'
 import { qrMatrix, qrPath, type QrMatrix } from '../lib/qr'
 import { pickWin } from '../lib/slip'
-import { RISK_PROFILES, suggestStake } from '../lib/staking'
+import { riskProfile, suggestStake } from '../lib/staking'
 import { saveImage, ticketCanvas, ticketFile } from '../lib/ticketImage'
 import { useToast } from '../lib/toast'
 import type { Booking, Pick, Ticket } from '../lib/types'
@@ -179,7 +179,7 @@ export function BookingSlip({ sheet = false, onClose }: { sheet?: boolean; onClo
   const bankroll = settings?.bankroll ?? 0
   const suggested = useMemo(() => {
     if (!bankroll || !legs.length) return null
-    const prof = RISK_PROFILES[settings?.risk ?? 'balanced']
+    const prof = riskProfile(settings?.risk)
     if (mode === 'acca') return win != null ? suggestStake(bankroll, win, total, prof).stake : null
     const each = legs.map((p) => suggestStake(bankroll, pickWin(p), p.odds, prof).stake)
     return Math.floor(each.reduce((a, b) => a + b, 0) / each.length)

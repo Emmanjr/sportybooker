@@ -45,8 +45,11 @@ function TicketCard({ t, autoBooked, onBook, i }: { t: Ticket; autoBooked: boole
   return (
     <div className={`panel ticket rise${t.offTarget ? ' off' : ''}`} style={{ '--i': i } as React.CSSProperties}>
       <div className="t-head">
-        <div className="grow"><h3>Ticket {t.number}</h3>
-          <div className="sub" style={{ color: 'inherit', opacity: 0.85 }}>{t.legs} picks{t.offTarget ? ' · off target' : ''}</div></div>
+        <div className="grow"><h3>{t.label ? `${t.label} ticket` : `Ticket ${t.number}`}</h3>
+          <div className="sub" style={{ color: 'inherit', opacity: 0.85 }}>
+            {t.legs} picks{t.offTarget ? ' · off target' : ''}
+            {t.rated === false ? ' · prices only, no model' : ''}
+          </div></div>
         <div className="t-odds">{t.totalOdds.toFixed(2)}<small>TOTAL ODDS</small></div>
       </div>
       <ul className="t-legs">{t.selections.map((p) => (

@@ -27,6 +27,7 @@ from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
 from . import db, history, users
+from . import risk as risk_mod
 
 DAY_MS = 86_400_000
 COOL_OFF_MS = DAY_MS
@@ -151,12 +152,14 @@ def get_settings(path: Path | None = None) -> dict:
     out = {**DEFAULT_SETTINGS, **{k: v for k, v in stored.items() if k in DEFAULT_SETTINGS}}
     if out.get("xFooter") == OLD_X_FOOTER:  # never chosen by the user, just the old default
         out["xFooter"] = X_FOOTER
+    # Risk used to be conservative/balanced/aggressive; read those back as the matching appetite.
+    out["risk"] = risk_mod.resolve(out.get("risk")).key
     for k in ("notify", "quiet"):  # a bad stored value falls back to the defaults instead of breaking every page
         out[k] = {**DEFAULT_SETTINGS[k], **(stored[k] if isinstance(stored.get(k), dict) else {})}
     return out
 
 
-_CHOICES = {"risk": ("conservative", "balanced", "aggressive"), "slipMode": ("acca", "singles"),
+_CHOICES = {"risk": tuple(risk_mod.ORDER), "slipMode": ("acca", "singles"),
             "oddsFormat": ("decimal", "fractional", "american"), "imageTheme": ("dark", "light")}
 
 

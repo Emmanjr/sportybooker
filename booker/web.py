@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 import webbrowser
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Literal
 
@@ -23,11 +24,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import backtest as backtest_mod
-from . import db, history, service, store
+from . import db, history, risk, service, store
 from . import rollover as rollover_mod
 from .cli import build_parser
 from .client import REGIONS, Selection, SportyBetClient, SportyBetError
-from .sports import KNOWN_SPORTS, LEAGUE_ALIASES, LEAGUE_TIERS, MARKET_ALIASES, resolve_leagues
+from .selector import event_league, is_simulated
+from .sports import (KNOWN_SPORTS, LEAGUE_ALIASES, LEAGUE_TIERS, MARKET_ALIASES, resolve_leagues,
+                     resolve_sport)
 
 STATIC = Path(__file__).with_name("static")
 Region = Literal["ng", "gh", "ke", "tz", "ug", "zm"]
@@ -71,7 +74,9 @@ class SlipParams(BaseModel):
     hours: float = 48
     day: Literal["any", "today", "tomorrow"] = "any"
     date: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    date_to: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     time: str | None = None
+    risk: str | None = None  # extra_safe | safe | balanced | greed | gluttony; fills whatever is left blank
     prefer_early: bool = False
     strategy: Literal["safest", "edge", "rollover", "random"] | None = None
     seed: int | None = None
@@ -94,14 +99,27 @@ class SlipParams(BaseModel):
 
 
 class TicketParams(SlipParams):
-    """A slip's knobs plus how many tickets to cut from the scan."""
+    """A slip's knobs plus how many tickets to cut from the scan.
+
+    `sports` builds one ticket per sport instead: each ticket stays inside its own sport, so the stats
+    model still governs the football one and nothing else is dressed up as model-rated.
+    """
 
     count: int = Field(3, ge=1, le=20)
     max_uses: int = Field(1, ge=1, le=20)
     book: bool = False  # book every on-target ticket as soon as it's generated
+    sports: list[str] | None = Field(None, max_length=6)
 
-    def slip_params(self) -> SlipParams:
-        return SlipParams(**self.model_dump(exclude={"count", "max_uses", "book"}))
+    def slip_params(self, sport: str | None = None) -> SlipParams:
+        data = self.model_dump(exclude={"count", "max_uses", "book", "sports"})
+        if sport:
+            data["sport"] = sport
+        return SlipParams(**data)
+
+    def sport_list(self) -> list[str]:
+        """The sports to build for, de-duplicated, keeping the order the user chose."""
+        names = [s.strip() for s in (self.sports or []) if s and s.strip()]
+        return list(dict.fromkeys(names or [self.sport]))
 
 
 class RolloverParams(BaseModel):
@@ -307,10 +325,11 @@ def _slip_payload(p: service.Plan, region: str, log: Callable[[str], None]) -> d
     return out
 
 
-def _tickets_payload(params: TicketParams, p: service.Plan, log: Callable[[str], None]) -> dict:
+def _tickets_once(params: TicketParams, p: service.Plan, count: int, log: Callable[[str], None]) -> dict:
+    """One scan of one sport, cut into `count` tickets and booked if asked."""
     log(p.describe())
     client = SportyBetClient(region=params.region)
-    out = service.build_tickets(p, client, count=params.count, max_uses=params.max_uses, log=log)
+    out = service.build_tickets(p, client, count=count, max_uses=params.max_uses, log=log)
     groups = out.pop("_picks")
     if params.book:
         for t, picks in zip(out["tickets"], groups):
@@ -326,6 +345,59 @@ def _tickets_payload(params: TicketParams, p: service.Plan, log: Callable[[str],
                 t["booking"]["historyId"] = history.record(t, kind="ticket")
     out.update(kind="tickets", scan=p.describe())
     return out
+
+
+def _tickets_payload(params: TicketParams, p: service.Plan, log: Callable[[str], None]) -> dict:
+    """One sport: `count` tickets from one scan. Several sports: one ticket each, scanned sport by sport,
+    so a ticket never mixes a model-rated sport with one booker only reads prices for."""
+    sports = params.sport_list()
+    if len(sports) == 1:
+        out = _tickets_once(params, p, params.count, log)
+        for t in out["tickets"]:
+            t["sport"] = sports[0]
+            t["rated"] = out.get("useEdge", False)
+        return out
+
+    merged: dict = {
+        "tickets": [], "requested": len(sports), "maxUses": params.max_uses, "poolSize": 0,
+        "eventsScanned": 0, "targetOdds": p.spec.total_odds, "useEdge": False, "region": params.region,
+        "notes": [], "warnings": [], "kind": "tickets", "scan": "", "sports": sports,
+    }
+    scans = []
+    for name in sports:
+        label = name.title()
+        try:
+            sp = _plan(params.slip_params(name))
+        except HTTPException as exc:  # a sport booker can't plan shouldn't lose the others
+            merged["warnings"].append(f"{label}: {exc.detail}")
+            continue
+        try:
+            one = _tickets_once(params, sp, 1, log)
+        except SportyBetError as exc:
+            merged["warnings"].append(f"{label}: {exc}")
+            continue
+        scans.append(one["scan"])
+        merged["poolSize"] += one.get("poolSize", 0)
+        merged["eventsScanned"] += one.get("eventsScanned", 0)
+        merged["useEdge"] = merged["useEdge"] or one.get("useEdge", False)
+        merged["notes"] += [f"{label}: {n}" for n in one.get("notes", [])]
+        merged["warnings"] += [f"{label}: {w}" for w in one.get("warnings", [])]
+        if not one["tickets"]:
+            merged["warnings"].append(f"{label}: no ticket could be built from this window.")
+        for t in one["tickets"]:
+            t["number"] = len(merged["tickets"]) + 1
+            t["label"] = label
+            t["sport"] = name
+            t["rated"] = one.get("useEdge", False)
+            merged["tickets"].append(t)
+    merged["scan"] = " | ".join(scans)
+    unrated = sorted({str(t["sport"]).title() for t in merged["tickets"] if not t["rated"]})
+    if unrated:
+        merged["notes"].append(
+            f"{', '.join(unrated)}: booker has no stats model for these, so those tickets are picked from "
+            f"the bookmaker's own prices. There is no edge or model win chance behind them."
+        )
+    return merged
 
 
 def _rollover_payload(args: argparse.Namespace, log: Callable[[str], None]) -> dict:
@@ -383,6 +455,8 @@ def options() -> dict:
         "leagueTargets": {a: list(t) for a, t in sorted(LEAGUE_ALIASES.items())},
         "tiers": sorted(LEAGUE_TIERS),
         "strategies": ["rollover", "edge", "safest", "random"],
+        "risk": risk.public(),
+        "ratedSports": sorted(service.STATS_FIRST_SPORTS),
     }
 
 
@@ -393,6 +467,103 @@ def sports(region: str = "ng") -> list[dict]:
     except (SportyBetError, ValueError) as exc:
         raise HTTPException(502, str(exc)) from exc
     return [{"id": s.id, "name": s.name, "events": s.event_count} for s in live]
+
+
+FIXTURES_TTL_S = 600  # a fixture list changes slowly; SportyBet rate-limits hosted IPs hard
+
+
+def _fixture_rows(sport_id: str, region: str, max_pages: int = 8) -> list[dict]:
+    """Upcoming fixtures for one sport, cached for a few minutes so the calendar can be browsed freely."""
+    key = service.CACHE_DIR / f"fixtures_{sport_id.replace(':', '_')}_{region}.json"
+    cached = store.read_fresh(key, FIXTURES_TTL_S)
+    if cached:
+        return json.loads(cached)
+    client = SportyBetClient(region=region)
+    now_ms = int(datetime.now(tz=timezone.utc).timestamp() * 1000)
+    out: list[dict] = []
+    for ev in client.iter_upcoming_events(sport_id, ["1"], max_pages=max_pages):
+        start = int(ev.get("estimateStartTime") or 0)
+        if ev.get("status") not in (0, None) or start <= now_ms:
+            continue
+        country, tournament = event_league(ev)
+        out.append({
+            "eventId": ev.get("eventId"),
+            "home": ev.get("homeTeamName"),
+            "away": ev.get("awayTeamName"),
+            "country": country,
+            "league": tournament,
+            "startMs": start,
+            "odds": _main_odds(ev),
+        })
+    out.sort(key=lambda f: f["startMs"])
+    store.write_text(key, json.dumps(out))
+    return out
+
+
+def _main_odds(ev: dict) -> list[dict] | None:
+    """The main market's active prices, as the bookmaker labels them (1 / X / 2 for football)."""
+    for m in ev.get("markets") or []:
+        if str(m.get("id")) != "1" or m.get("status") not in (0, None) or m.get("banned"):
+            continue
+        out = []
+        for o in m.get("outcomes") or []:
+            if o.get("isActive") != 1:
+                continue
+            try:
+                out.append({"desc": str(o.get("desc") or ""), "odds": float(o["odds"])})
+            except (KeyError, TypeError, ValueError):
+                continue
+        return out[:3] or None
+    return None
+
+
+@app.get("/api/fixtures")
+def fixtures(sport: str = "football", region: Region = "ng", days: int = Query(7, ge=1, le=14),
+             srl: bool = False) -> dict:
+    """Every upcoming fixture for one sport, with the days they fall on and booker's published picks marked.
+
+    Simulated Reality fixtures (computer-generated, not real games) are left out unless asked for."""
+    try:
+        sport_id = resolve_sport(sport)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    try:
+        rows = _fixture_rows(sport_id, region)
+    except SportyBetError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    start_ms, _ = service.day_window_ms(date.today())
+    _, end_ms = service.day_window_ms(date.today() + timedelta(days=days - 1))
+    rows = [f for f in rows if start_ms <= f["startMs"] < end_ms]
+    if not srl:
+        rows = [f for f in rows if not is_simulated(f["country"], f["league"])]
+    picked = {r["event_id"] for r in history.list_feed(since_ms=start_ms) if r["status"] == "published"}
+    for f in rows:
+        f["predicted"] = f["eventId"] in picked
+    counts: dict[str, int] = {}
+    for f in rows:
+        day = datetime.fromtimestamp(f["startMs"] / 1000, tz=timezone.utc).astimezone().date().isoformat()
+        f["day"] = day
+        counts[day] = counts.get(day, 0) + 1
+    return {
+        "sport": sport, "sportId": sport_id, "region": region,
+        "days": [{"date": d, "count": n} for d, n in sorted(counts.items())],
+        "fixtures": rows,
+        "rated": sport_id in service.STATS_FIRST_SPORTS,
+    }
+
+
+@app.get("/api/sports/counts")
+def sport_counts(region: Region = "ng") -> list[dict]:
+    """How many fixtures each sport has in its cache, so the calendar can show only sports with games.
+    Only sports already cached are counted; the rest report null and fill in once opened."""
+    out = []
+    for name, sid in sorted(KNOWN_SPORTS.items(), key=lambda kv: kv[1]):
+        key = service.CACHE_DIR / f"fixtures_{sid.replace(':', '_')}_{region}.json"
+        cached = store.read_fresh(key, FIXTURES_TTL_S)
+        if cached is None:
+            continue
+        out.append({"sport": name, "count": len(json.loads(cached))})
+    return out
 
 
 @app.post("/api/leagues")

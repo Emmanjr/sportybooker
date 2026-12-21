@@ -44,6 +44,8 @@ function load(id: string, defaults: FormValues): FormValues {
 export interface StoredForm {
   values: FormValues
   set: (name: string, value: string | boolean) => void
+  /** Set from the latest value rather than the rendered one: two quick clicks can't both read the old list. */
+  update: (name: string, fn: (current: string) => string | boolean) => void
   save: () => void
   reset: () => void
   params: () => Record<string, string | number | boolean>
@@ -53,6 +55,11 @@ export interface StoredForm {
 export function useStoredForm(id: string, defaults: FormValues): StoredForm {
   const [values, setValues] = useState<FormValues>(() => load(id, defaults))
   const set = useCallback((name: string, value: string | boolean) => setValues((v) => ({ ...v, [name]: value })), [])
+  const update = useCallback(
+    (name: string, fn: (current: string) => string | boolean) =>
+      setValues((v) => ({ ...v, [name]: fn(String(v[name] ?? '')) })),
+    [],
+  )
   const save = useCallback(() => {
     try {
       localStorage.setItem(key(id), JSON.stringify(values))
@@ -68,5 +75,5 @@ export function useStoredForm(id: string, defaults: FormValues): StoredForm {
     }
     setValues(defaults)
   }, [id, defaults])
-  return { values, set, save, reset, params: () => toParams(values) }
+  return { values, set, update, save, reset, params: () => toParams(values) }
 }

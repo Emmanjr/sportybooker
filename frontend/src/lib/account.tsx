@@ -5,9 +5,11 @@ import { api } from './api'
 import { useAuth } from './auth'
 import { setDisplayPrefs } from './format'
 
+export type RiskName = 'extra_safe' | 'safe' | 'balanced' | 'greed' | 'gluttony'
+
 export interface Settings {
   onboarded: boolean; adultConfirmedMs: number | null
-  bankroll: number | null; risk: 'conservative' | 'balanced' | 'aggressive'; slipMode: 'acca' | 'singles'; warnPriceMoved: boolean
+  bankroll: number | null; risk: RiskName; slipMode: 'acca' | 'singles'; warnPriceMoved: boolean
   oddsFormat: 'decimal' | 'fractional' | 'american'; timeZone: string; deviceTimeZone: string; reduceMotion: boolean
   leagues: string[]
   notify: { value: boolean; odds: boolean; lineups: boolean; goals: boolean; results: boolean }

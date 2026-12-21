@@ -6,7 +6,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from booker import history, service, tickets, web
+from booker import history, risk, service, tickets, web
 from booker.client import Booking
 from booker.selector import Candidate, OddsSpec
 
@@ -121,10 +121,14 @@ class TicketsWebTests(unittest.TestCase):
         self.assertEqual(sorted(s["share_code"] for s in saved), ["AAA111", "BBB222", "CCC333"])
         self.assertTrue(all(s["kind"] == "ticket" for s in saved))
 
-    def test_target_odds_required(self):
-        r = self.client.post("/api/jobs/tickets", json={"count": 3, "sport": "basketball"})
-        self.assertEqual(r.status_code, 400)
-        self.assertIn("total odds", r.json()["detail"])
+    def test_target_odds_come_from_the_risk_level_when_not_given(self):
+        # Football used to be the only sport with a default target; the risk appetite now gives every
+        # sport one, so a bare request plans instead of failing.
+        args = web.TicketParams(count=3, sport="basketball").slip_params().to_args()
+        self.assertIsNone(args.parlay)
+        self.assertEqual(service.plan(args).spec.total_odds, risk.LEVELS["balanced"].parlay)
+        safe = web.TicketParams(count=3, sport="basketball", risk="extra_safe").slip_params().to_args()
+        self.assertEqual(service.plan(safe).spec.total_odds, risk.LEVELS["extra_safe"].parlay)
 
     def test_qr_matrix(self):
         r = self.client.get("/api/qr", params={"data": "https://www.sportybet.com/ng/?shareCode=AAA111"})

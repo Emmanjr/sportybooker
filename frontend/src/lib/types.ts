@@ -72,10 +72,13 @@ export interface Ticket {
   selections: Pick[]
   booking: Booking | null
   bookingError?: string
+  sport?: string
+  rated?: boolean // false when booker has no stats model for this sport: prices only, no edge
 }
 
 export interface TicketsResult {
   tickets: Ticket[]
+  sports?: string[]
   requested: number
   maxUses: number
   poolSize: number
@@ -85,6 +88,20 @@ export interface TicketsResult {
   warnings: string[]
 }
 
+export interface RiskLevel {
+  key: string
+  label: string
+  blurb: string
+  parlay: number
+  min_odds: number
+  max_odds: number
+  min_prob: number
+  min_book_prob: number
+  min_edge: number
+  kelly_fraction: number
+  max_stake_pct: number
+}
+
 export interface Options {
   regions: string[]
   sports: { id: string; name: string }[]
@@ -92,6 +109,8 @@ export interface Options {
   leagueTargets: Record<string, string[]>
   tiers: string[]
   strategies: string[]
+  risk: RiskLevel[]
+  ratedSports: string[]
 }
 
 export interface PerfRow {

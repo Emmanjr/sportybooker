@@ -45,6 +45,15 @@ LONG_ODDS_EDGE_PER_POINT = 0.02  # above 2.00 odds, each point of odds needs 2 m
 MAX_PUBLISH_ODDS = 4.0
 MIN_CONFIDENCE = 3  # Low and Very low confidence picks are held back (still logged and graded)
 MAX_MATCHES = 250
+# Which leagues the published feed scans. "all" is every competition SportyBet lists; "top" is booker's 21
+# strongest, where the model has the most history. BOOKER_SCAN_TIER=top goes back.
+#
+# Measured on live fixtures before switching: all saw 328 fixtures against top's 41 and took 27.6s against
+# 18.5s, for 1 extra published pick (2 against 1) and 50 extra held ones, 47 of them very low confidence.
+# Widening doesn't lower the bar - the confidence, anomaly and edge rules still decide - so the extra
+# leagues mostly fill the held list, which is the quality control doing its job. The fixture fetch is the
+# same either way; only the rating work grows.
+SCAN_TIER = os.environ.get("BOOKER_SCAN_TIER", "all").strip().lower() or "all"
 MAX_PAGES = 30
 DEFAULT_INTERVAL_MIN = 15
 WEAK_MARKETS = {"29": "both teams to score"}  # the backtest prices BTTS worse than simply guessing
@@ -438,6 +447,20 @@ def accumulators(target: float = 3.0, count: int = 1, min_confidence: int = 3, t
 # -------------------------------------------------------------------------------------------- scan
 
 
+def scan_spec(hours: float) -> OddsSpec:
+    """What the published scan looks at. SCAN_TIER decides the leagues; everything else is fixed, because
+    the feed's standards are not a per-scan choice."""
+    leagues = resolve_leagues(None, SCAN_TIER)
+    return OddsSpec(min_odds=MIN_ODDS, max_odds=MAX_ODDS, hours_ahead=hours,
+                    leagues=tuple(leagues) if leagues else None,
+                    excludes=tuple(resolve_excludes("default") or ()), strategy="edge")
+
+
+def scan_scope() -> str:
+    leagues = resolve_leagues(None, SCAN_TIER)
+    return "every league" if leagues is None else f"{len(leagues)} top leagues"
+
+
 def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = None,
              cache_dir: Path | None = CACHE_DIR, record: bool = True) -> dict:
     """One full scan. Updates STATE as it goes; returns (and saves) the new snapshot."""
@@ -448,9 +471,8 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
     # 1. fixtures (SportyBet's list carries the odds, so stage 2 is counting what came back)
     STATE.stage = 0
     hours = scan_window()
-    spec = OddsSpec(min_odds=MIN_ODDS, max_odds=MAX_ODDS, hours_ahead=hours, leagues=tuple(resolve_leagues(None, "top")),
-                    excludes=tuple(resolve_excludes("default") or ()), strategy="edge")
-    _say(f"reading fixtures for the next {hours:.0f} hours (top leagues)")
+    spec = scan_spec(hours)
+    _say(f"reading fixtures for the next {hours:.0f} hours ({scan_scope()})")
     events: list[dict] = []
     for ev in client.iter_upcoming_events(SPORT, MARKETS, max_pages=MAX_PAGES):
         events.append(ev)

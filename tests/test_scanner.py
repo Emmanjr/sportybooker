@@ -325,3 +325,33 @@ class HeldReasonTextTests(unittest.TestCase):
 
         reasons = held_reasons(dataclasses.replace(cand("x", odds=4.90), edge=0.02), 4)
         self.assertEqual(len(reasons), 1, reasons)  # not "above 4.00" and "long odds need..." both
+
+
+class ScanScopeTests(unittest.TestCase):
+    """Which leagues the published feed looks at. Widening it does not lower the bar - the confidence,
+    anomaly and edge rules still decide what is published - but it is a deliberate setting, not a default
+    buried in the scan."""
+
+    def _spec(self, tier):
+        with mock.patch.object(scanner, "SCAN_TIER", tier):
+            return scanner.scan_spec(48.0)
+
+    def test_top_restricts_to_bookers_strongest_leagues(self):
+        spec = self._spec("top")
+        self.assertIsNotNone(spec.leagues)
+        self.assertIn("england premier league", spec.leagues)
+        self.assertNotIn("england national league", spec.leagues)
+
+    def test_all_lifts_the_league_filter_entirely(self):
+        self.assertIsNone(self._spec("all").leagues)
+
+    def test_the_other_scan_standards_never_move_with_it(self):
+        top, allx = self._spec("top"), self._spec("all")
+        for field in ("min_odds", "max_odds", "strategy", "excludes"):
+            self.assertEqual(getattr(top, field), getattr(allx, field), field)
+
+    def test_the_scope_is_named_in_the_scan_log(self):
+        with mock.patch.object(scanner, "SCAN_TIER", "all"):
+            self.assertEqual(scanner.scan_scope(), "every league")
+        with mock.patch.object(scanner, "SCAN_TIER", "top"):
+            self.assertIn("top leagues", scanner.scan_scope())

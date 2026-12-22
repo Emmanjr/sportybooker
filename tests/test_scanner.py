@@ -283,3 +283,45 @@ class PublishBarTests(unittest.TestCase):
         short = dataclasses.replace(cand("e2", odds=MAX_PUBLISH_ODDS), edge=bar - 0.001)
         self.assertIsNone(held_reason(ok))
         self.assertIn("Long odds need", held_reason(short) or "")
+
+
+class HeldReasonTextTests(unittest.TestCase):
+    """A held pick has to explain itself: every rule it broke, at a precision that doesn't read as a
+    contradiction. Both came from a real scan - a pick reading "needs +6.4%, has +6.4%", and a 4.90 long
+    shot that reported its price while saying nothing about its thin data."""
+
+    def test_a_near_miss_shows_enough_decimals_to_make_sense(self):
+        from booker.scanner import held_reason, publish_edge
+
+        bar = publish_edge(2.70)
+        why = held_reason(dataclasses.replace(cand("k", odds=2.70), edge=bar - 0.00005), 4) or ""
+        self.assertIn("Long odds need", why)
+        need, has = why.split("need ")[1].split(" edge")[0], why.split("has ")[1]
+        self.assertNotEqual(need, has, f"a near miss must not read as needing what it has: {why}")
+
+    def test_every_broken_rule_is_reported(self):
+        from booker.scanner import held_reasons
+
+        c = dataclasses.replace(cand("b", odds=4.90), edge=0.174)
+        reasons = held_reasons(c, 1)
+        self.assertEqual(len(reasons), 2, reasons)
+        self.assertTrue(any("confidence" in r for r in reasons))
+        self.assertTrue(any("above the" in r for r in reasons))
+
+    def test_data_quality_is_reported_before_the_price(self):
+        from booker.scanner import held_reasons
+
+        reasons = held_reasons(dataclasses.replace(cand("b", odds=4.90), edge=0.174), 1)
+        self.assertIn("confidence", reasons[0])
+
+    def test_a_pick_breaking_nothing_has_no_reasons(self):
+        from booker.scanner import held_reason, held_reasons
+
+        self.assertEqual(held_reasons(cand("ok"), 4), [])
+        self.assertIsNone(held_reason(cand("ok"), 4))
+
+    def test_the_odds_ceiling_replaces_the_edge_bar_rather_than_doubling_up(self):
+        from booker.scanner import held_reasons
+
+        reasons = held_reasons(dataclasses.replace(cand("x", odds=4.90), edge=0.02), 4)
+        self.assertEqual(len(reasons), 1, reasons)  # not "above 4.00" and "long odds need..." both

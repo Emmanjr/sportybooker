@@ -101,25 +101,34 @@ def confidence(c: Candidate, info: dict | None) -> int:
     return max(1, min(5, score))
 
 
-def held_reason(c: Candidate, conf: int | None = None) -> str | None:
-    """Why a value pick (edge >= MIN_EDGE) is held back, or None to publish it."""
+def held_reasons(c: Candidate, conf: int | None = None) -> list[str]:
+    """Every rule this pick fails, in the order they are worth reading. A pick often breaks more than one,
+    and showing only the first hid the useful one: a 4.90 long shot with thin data reported its price and
+    said nothing about the data."""
+    out: list[str] = []
     a = anomaly(c)
     if a:
-        return f"Too good to trust: {a}"
-    if c.odds > MAX_PUBLISH_ODDS:
-        return (f"Odds {c.odds:.2f} are above the {MAX_PUBLISH_ODDS:.2f} booker publishes: the graded record "
-                f"shows the model can't price games this far out")
-    need = publish_edge(c.odds)
-    if c.edge < need:
-        return f"Long odds need {_pct1(need)} edge or more; this has {_pct1(c.edge)}"
-    if c.market_id in WEAK_MARKETS:
-        return f"Weak market: the backtest rates the model no better than guessing on {WEAK_MARKETS[c.market_id]}"
-    if is_outer_total(c) and c.edge < need + OUTER_TOTALS_EXTRA_EDGE:
-        return (f"Weak market: outer goal lines need {need + OUTER_TOTALS_EXTRA_EDGE:+.0%} edge; "
-                f"this has {c.edge:+.0%}")
+        out.append(f"Too good to trust: {a}")
     if conf is not None and conf < MIN_CONFIDENCE:
-        return f"{CONFIDENCE_LABELS[conf]} confidence: thin recent data or a wide gap from the bookmaker"
-    return None
+        out.append(f"{CONFIDENCE_LABELS[conf]} confidence: thin recent data or a wide gap from the bookmaker")
+    if c.market_id in WEAK_MARKETS:
+        out.append(f"Weak market: the backtest rates the model no better than guessing on {WEAK_MARKETS[c.market_id]}")
+    need = publish_edge(c.odds)
+    if is_outer_total(c) and c.edge < need + OUTER_TOTALS_EXTRA_EDGE:
+        want, got = _pct_pair(need + OUTER_TOTALS_EXTRA_EDGE, c.edge)
+        out.append(f"Weak market: outer goal lines need {want} edge; this has {got}")
+    if c.odds > MAX_PUBLISH_ODDS:
+        out.append(f"Odds {c.odds:.2f} are above the {MAX_PUBLISH_ODDS:.2f} booker publishes: the graded "
+                   f"record shows the model can't price games this far out")
+    elif c.edge < need:
+        want, got = _pct_pair(need, c.edge)
+        out.append(f"Long odds need {want} edge or more; this has {got}")
+    return out
+
+
+def held_reason(c: Candidate, conf: int | None = None) -> str | None:
+    """Why a value pick (edge >= MIN_EDGE) is held back, or None to publish it."""
+    return " · ".join(held_reasons(c, conf)) or None
 
 
 # When most of a match's markets look "too good to trust", the model has misread the match itself (a goals
@@ -144,8 +153,19 @@ def distrusted_matches(rated: list[Candidate]) -> dict[str, str]:
 
 
 def _pct1(x: float) -> str:
-    """+8.5% style, so a near miss never reads 'needs +9%, has +9%'."""
-    return f"{x * 100:+.1f}%".replace(".0%", "%")
+    """+8.5% style."""
+    return f"{x * 100:+.1f}%"
+
+
+def _pct_pair(need: float, have: float) -> tuple[str, str]:
+    """The two numbers at the first precision that tells them apart, so a near miss never reads
+    'needs +6.4%, has +6.4%' - which is what a pick beaten by a thousandth of a point looked like."""
+    a = b = ""
+    for dp in (1, 2, 3):
+        a, b = f"{need * 100:+.{dp}f}%", f"{have * 100:+.{dp}f}%"
+        if a != b:
+            break
+    return a, b.replace(".0%", "%")
 
 
 def publish_edge(odds: float) -> float:
@@ -252,7 +272,8 @@ def guard(c: Candidate) -> str:
     gap = abs((c.model_prob or 0) - (c.market_prob or 0)) * 100
     parts = [f"Price check passed: model and bookmaker are {gap:.0f} points apart, within the trusted range."]
     if c.odds > 2.0:
-        parts.append(f"Long odds: needs {publish_edge(c.odds):+.0%} edge, has {c.edge:+.0%}. Passed.")
+        want, got = _pct_pair(publish_edge(c.odds), c.edge)
+        parts.append(f"Long odds: needs {want} edge, has {got}. Passed.")
     return " ".join(parts)
 
 

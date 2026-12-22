@@ -642,10 +642,9 @@ export default function Build({ active = true }: { active?: boolean }) {
             <FromRisk form={form} name="min_book_prob" level={level}>
               <PctFld form={form} name="min_book_prob" label="Bookmaker’s chance at least" placeholder={String(Math.round(level.min_book_prob * 100))} />
             </FromRisk>
-            <NumFld form={form} name="outcome" label="Pick must contain" type="text" placeholder="e.g. Over 1.5" />
-            <NumFld form={form} name="markets" label="Markets" type="text" placeholder="all of booker’s, e.g. 1x2,dc,ou" />
             <Sel form={form} name="strategy" label="Order picks by"
-              options={[['', 'Automatic (best value first)'], ...(options?.strategies ?? []).map((s): [string, string] => [s, s])]} />
+              help={`Leave this alone to let ${level.label} decide: the cautious levels take the likeliest pick, the greedy ones the biggest payout worth having.`}
+              options={[['', `Automatic (${level.label})`], ...(options?.strategies ?? []).map((s): [string, string] => [s, s])]} />
           </div>
 
           <span className="eyebrow">Time &amp; competitions</span>
@@ -661,24 +660,31 @@ export default function Build({ active = true }: { active?: boolean }) {
                         ...(options?.tiers ?? []).map((t): [string, string] => [t, t === 'all' ? 'all (every competition)' : t])]} />
             <NumFld form={form} name="exclude" label="Skip anything matching" type="text" placeholder="booker’s list: youth, women, reserve…"
               help="Comma-separated words matched against competition and team names. Blank keeps booker's own list for football." />
+            <NumFld form={form} name="markets" label="Markets" type="text" placeholder="all of booker’s, e.g. 1x2,dc,ou" />
+            <NumFld form={form} name="outcome" label="Pick must contain" type="text" placeholder="e.g. Over 1.5" />
             <Sel form={form} name="region" label="SportyBet site"
               options={(options?.regions ?? ['ng']).map((r): [string, string] => [r, r.toUpperCase()])} />
           </div>
 
-          <span className="eyebrow">Model</span>
-          <div className="bld-grid">
-            <PctFld form={form} name="model_weight" label="Weight on the model"
-              help="The rest of the weight goes to the bookmaker's price." placeholder="40" />
-            <NumFld form={form} name="form_games" label="Form games" min="1" max="30" step="1" />
-            <NumFld form={form} name="max_matches" label="Most fixtures rated" min="0" step="1" />
-          </div>
           <div className="bld-checks">
             <Chk form={form} name="prefer_early" label="Prefer the earliest kick-offs" />
             <Chk form={form} name="allow_unrated" label="Keep picks the model couldn’t rate" />
-            <Chk form={form} name="no_calibration" label="Ignore saved calibration" />
-            <Chk form={form} name="include_srl" label="Include simulated (SRL) fixtures" />
             {many && <Chk form={form} name="book" label="Get a booking code for every ticket straight away" />}
           </div>
+
+          <details className="bld-expert">
+            <summary>Model internals<span className="t3">rarely worth changing</span></summary>
+            <div className="bld-grid">
+              <PctFld form={form} name="model_weight" label="Weight on the model"
+                help="The rest of the weight goes to the bookmaker's price." placeholder="40" />
+              <NumFld form={form} name="form_games" label="Form games" min="1" max="30" step="1" />
+              <NumFld form={form} name="max_matches" label="Most fixtures rated" min="0" step="1" />
+            </div>
+            <div className="bld-checks">
+              <Chk form={form} name="no_calibration" label="Ignore saved calibration" />
+              <Chk form={form} name="include_srl" label="Include simulated (SRL) fixtures" />
+            </div>
+          </details>
 
           <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={form.reset}>
             Reset everything to booker’s defaults

@@ -86,3 +86,44 @@ class AlwaysRecommendTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RiskDrivesTheSearchTests(unittest.TestCase):
+    """The gates say what a level will accept; this says what it goes looking for. Without it every level
+    picked the same way and only differed in what it threw away."""
+
+    def _picks(self):
+        from booker.selector import Candidate
+
+        def c(odds, win):
+            return Candidate(event_id=f"e{odds}", home="H", away="A", tournament="T", start_ms=0, market_id="1",
+                             market_name="1X2", specifier="", outcome_id="1", outcome_desc="Home", odds=odds,
+                             probability=win, category="C", sport_id="sr:sport:1", market_prob=win,
+                             model_prob=win, blended_prob=win, edge=win * odds - 1)
+        return [c(1.30, 0.80), c(2.10, 0.52), c(3.60, 0.33)]
+
+    def test_the_cautious_levels_take_the_likeliest_pick(self):
+        for level in ("extra_safe", "safe"):
+            best = max(self._picks(), key=service.risk_score_fn(level))
+            self.assertEqual(best.odds, 1.30, level)
+
+    def test_the_greedy_levels_take_the_biggest_payout_worth_having(self):
+        for level in ("greed", "gluttony"):
+            best = max(self._picks(), key=service.risk_score_fn(level))
+            self.assertEqual(best.odds, 3.60, level)
+
+    def test_balanced_keeps_bookers_own_value_score(self):
+        self.assertIsNone(service.risk_score_fn("balanced"))
+        self.assertIsNone(service.risk_score_fn(None))
+        self.assertIsNone(service.risk_score_fn("nonsense"))
+
+    def test_payout_hunting_still_weighs_the_chance_of_winning(self):
+        from booker.selector import Candidate
+
+        hopeless = Candidate(event_id="x", home="H", away="A", tournament="T", start_ms=0, market_id="1",
+                             market_name="1X2", specifier="", outcome_id="1", outcome_desc="Home", odds=50.0,
+                             probability=0.001, category="C", sport_id="sr:sport:1", market_prob=0.001,
+                             model_prob=0.001, blended_prob=0.001, edge=-0.95)
+        f = service.risk_score_fn("gluttony")
+        self.assertLess(f(hopeless), max(f(p) for p in self._picks()),
+                        "a 50.0 shot the model gives 0.1% must not beat a real pick")

@@ -124,6 +124,7 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
   const [open, setOpen] = useState<Set<string>>(new Set())
   const rowKey = (p: Slip['selections'][number]) => `${p.eventId}-${p.outcomeId}-${p.specifier}`
   const toggle = (k: string) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
+  const allOpen = picks.length > 0 && picks.every((p) => open.has(rowKey(p)))
   const cols = slip.useEdge ? 11 : 7
   const remove = (i: number) => {
     setUndo({ slip, label: `${picks[i].fixture}: ${picks[i].pick}` })
@@ -174,6 +175,16 @@ export function SlipView({ slip, onChange, kind }: { slip: Slip; onChange: (s: S
       <LongShot odds={slip.totalOdds} win={slip.modelWinProb} legs={slip.selections.length} />
       {msgs}
       {undoBar}
+      <div className="panel toolbar no-print">
+        <div className="grow">
+          {allOpen
+            ? 'Team news for every leg below. booker reads it for context; it never changes the model’s numbers.'
+            : 'Check what the news says about these picks before you book them.'}
+        </div>
+        <button type="button" onClick={() => setOpen(allOpen ? new Set() : new Set(picks.map(rowKey)))}>
+          {allOpen ? 'Hide the news' : `Read the news on all ${picks.length} picks`}
+        </button>
+      </div>
       <div className="panel tablewrap"><table>
         <thead><tr><th>#</th><th className="ko">Kick-off</th><th>Fixture</th><th>Pick</th><th className="num">Odds</th>
           {slip.useEdge

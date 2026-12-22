@@ -565,12 +565,37 @@ def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
     return result
 
 
+# What each risk appetite is actually hunting for, inside the odds band it already set. Gates alone made
+# every level pick the same way and only differ in what it rejected; this is the difference between "find me
+# the safest thing that qualifies" and "find me the biggest payout worth taking".
+RISK_HUNT = {
+    "extra_safe": "likeliest",
+    "safe": "likeliest",
+    "balanced": "value",
+    "greed": "payout",
+    "gluttony": "payout",
+}
+
+
+def risk_score_fn(level: str | None) -> Callable[[Candidate], float] | None:
+    """How a risk appetite ranks the picks that cleared its gates, or None to leave the ordering alone."""
+    hunt = RISK_HUNT.get((level or "").strip().lower())
+    if hunt == "likeliest":  # the safest thing that qualifies, regardless of price
+        return lambda c: math.log(max(c.win_prob, 1e-9))
+    if hunt == "payout":  # the biggest payout the model still rates as worth taking
+        return lambda c: math.log(max(c.win_prob, 1e-9)) + math.log(max(c.odds, 1.01))
+    return None  # balanced keeps booker's own value score
+
+
 def slip_score_fn(p: Plan) -> Callable[[Candidate], float]:
     """What `build_slip` maximises inside the odds band for this plan's strategy."""
     if p.args.prefer_early:
         return lambda c: -c.start_ms / 3.6e6  # hours, so the ticket generator's reuse penalty still bites
     if p.spec.strategy == "rollover":
         return lambda c: math.log(max(c.win_prob, 1e-9))
+    by_risk = risk_score_fn(getattr(p.args, "risk", None))
+    if by_risk is not None:
+        return by_risk
     return lambda c: c.score
 
 

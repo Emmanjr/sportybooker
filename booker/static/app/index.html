@@ -10,5 +10,27 @@
   </head>
   <body>
     <div id="root"></div>
+    <!--
+      A deploy replaces the hashed bundle and deletes the old one. A browser still holding the previous
+      index.html then asks for a file that is gone and shows an empty page, with nothing on screen to
+      explain it and no reason for anyone to think "hard reload". The HTML is served must-revalidate, so
+      one forced reload fetches the current index.html and the right bundle. Once only, so a genuinely
+      broken deploy can't put the page in a refresh loop.
+    -->
+    <script>
+      window.addEventListener('error', function (e) {
+        var el = e.target
+        if (!el || el.tagName !== 'SCRIPT' || !el.src) return
+        if (sessionStorage.getItem('booker.reloaded-for-stale-html')) return
+        try { sessionStorage.setItem('booker.reloaded-for-stale-html', '1') } catch (_) {}
+        location.reload()
+      }, true)
+      window.addEventListener('load', function () {
+        // A clean load means the bundle is current; let the next stale deploy heal itself too.
+        if (document.getElementById('root').children.length) {
+          try { sessionStorage.removeItem('booker.reloaded-for-stale-html') } catch (_) {}
+        }
+      })
+    </script>
   </body>
 </html>

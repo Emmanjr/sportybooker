@@ -343,11 +343,13 @@ export default function Build({ active = true }: { active?: boolean }) {
   const others = (rows ?? []).filter((r) => !covered.some((w) => rowName(r).toLowerCase().includes(w)))
   const extras = chosen.filter((c) => !chips.some((x) => x.token === c))
 
-  const toggleLeague = (token: string) =>
+  const toggleLeague = (token: string) => {
     form.update('league', (cur) => {
       const list = tokens(cur)
       return join(list.includes(token) ? list.filter((x) => x !== token) : [...list, token])
     })
+    form.set('tier', '')  // a named league is the filter; a bundle underneath would only widen it again
+  }
 
   const toggleSport = (name: string) =>
     form.update('sports', (cur) => {
@@ -506,7 +508,9 @@ export default function Build({ active = true }: { active?: boolean }) {
             <div className="bd">
               <b>Which games?</b>
               <span className="t3">
-                Sports first, then the competitions inside them
+                {chosen.length ? `${chosen.length} chosen`
+                  : v.tier === 'all' ? 'Every competition, including ones the model knows little about'
+                  : sports[0] === 'football' ? 'booker’s top leagues' : 'Every competition'}
                 {rowsBusy ? ' · checking what has games…'
                   : rows ? ` · ${rows.reduce((a, r) => a + r.events, 0)} ${title(sports[0])} games in this window` : ''}
               </span>
@@ -532,9 +536,15 @@ export default function Build({ active = true }: { active?: boolean }) {
               ) : (
                 <>
                   <div className="chips-row">
-                    <button type="button" className={`chip${chosen.length ? '' : ' on'}`}
-                      onClick={() => { form.set('league', ''); form.set('tier', '') }}>
-                      {sports[0] === 'football' ? 'Top leagues' : 'All competitions'}
+                    {sports[0] === 'football' && (
+                      <button type="button" className={`chip${!chosen.length && v.tier !== 'all' ? ' on' : ''}`}
+                        title="booker’s 21 strongest leagues, where the model has the most history"
+                        onClick={() => { form.set('league', ''); form.set('tier', '') }}>Top leagues</button>
+                    )}
+                    <button type="button" className={`chip${v.tier === 'all' ? ' on' : ''}`}
+                      title="Every competition SportyBet lists for this sport, including ones the model knows little about"
+                      onClick={() => { form.set('league', ''); form.set('tier', 'all') }}>
+                      All leagues{rows ? <span className="n">{rows.reduce((a, r) => a + r.events, 0)}</span> : null}
                     </button>
                     {chips.map((c) => {
                       const n = rows ? gamesFor(c.targets, rows) : null
@@ -646,9 +656,9 @@ export default function Build({ active = true }: { active?: boolean }) {
             <NumFld form={form} name="league" label="League filter" type="text" placeholder="chips in step 3, or type names"
               help="Comma-separated. Anything booker doesn't know is matched against the competition name." />
             <Sel form={form} name="tier" label="League bundle"
-              help="A named group of leagues. Football already uses the top bundle when you choose none."
+              help="Which leagues booker searches. Football uses its top bundle unless you say otherwise; “all” searches every competition SportyBet lists."
               options={[['', sports[0] === 'football' ? 'Automatic (top leagues)' : 'All leagues'],
-                        ...(options?.tiers ?? []).map((t): [string, string] => [t, t])]} />
+                        ...(options?.tiers ?? []).map((t): [string, string] => [t, t === 'all' ? 'all (every competition)' : t])]} />
             <NumFld form={form} name="exclude" label="Skip anything matching" type="text" placeholder="booker’s list: youth, women, reserve…"
               help="Comma-separated words matched against competition and team names. Blank keeps booker's own list for football." />
             <Sel form={form} name="region" label="SportyBet site"

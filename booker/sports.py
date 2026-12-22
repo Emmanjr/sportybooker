@@ -122,8 +122,10 @@ LEAGUE_ALIASES: dict[str, list[str]] = {
 }
 
 
-# Named bundles of leagues for --tier.
+# Named bundles of leagues for --tier. "all" is the escape hatch: an empty bundle resolves to no league
+# filter at all, and naming it also stops football's "top" default from being applied for you.
 LEAGUE_TIERS: dict[str, list[str]] = {
+    "all": [],
     "top": [
         "england premier league", "spain laliga", "italy serie a", "germany bundesliga", "france ligue 1",
         "uefa champions league", "uefa europa league", "uefa conference league", "uefa nations league",

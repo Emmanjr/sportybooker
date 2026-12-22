@@ -86,6 +86,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tomorrow", action="store_true", help="Only events kicking off tomorrow (local time); overrides --hours")
     p.add_argument("--date", default=None, metavar="YYYY-MM-DD",
                    help="Only events kicking off on this local calendar day; overrides --hours")
+    p.add_argument("--risk", default=None, metavar="LEVEL",
+                   help="Risk appetite: extra_safe, safe, balanced, greed or gluttony. Fills in any odds "
+                        "band, target and gates you don't set yourself (booker/risk.py)")
     p.add_argument("--date-to", default=None, metavar="YYYY-MM-DD",
                    help="With --date, take every day from --date up to this one (e.g. a full week)")
     p.add_argument("--time", default=None, metavar="HH:MM-HH:MM",

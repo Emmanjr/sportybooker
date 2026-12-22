@@ -255,6 +255,12 @@ def fmt_time(ms: int) -> str:
 
 PUBLISHED_MIN_EDGE = 0.05  # scanner.MIN_EDGE: builders start from the same bar as the public feed
 
+# What was given up to find a slip at all, in the order it is given up.
+RELAXED_NOTE = {
+    1: "the minimum edge and win-chance bars were set aside.",
+    2: "the edge and win-chance bars were set aside, and picks the model couldn't rate were allowed in.",
+}
+
 
 def rules_note(c: Candidate) -> str | None:
     """Why this leg wouldn't be published on the feed, or None. Builders let people go outside the rules, but
@@ -412,6 +418,7 @@ class SlipResult:
     calibration: tuple[float, float] | None = None
     notes: list[str] = field(default_factory=list)  # informational, shown on stderr by the CLI
     warnings: list[str] = field(default_factory=list)  # things the user should act on
+    relaxed: int = 0  # 0 = your settings were met in full; 1 and 2 = what had to be given up (RELAXED_NOTE)
 
     @property
     def total(self) -> float:
@@ -443,6 +450,7 @@ class SlipResult:
             "expectedReturn": (p_model * self.total - 1) if p_model is not None else None,
             "selections": [pick_to_dict(c) for c in picks],
             "booking": None,
+            "relaxed": self.relaxed,
         }
 
 
@@ -466,6 +474,7 @@ def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
     log(f"{len(events)} events scanned, {n_cands} outcomes in range across {n_matches} matches")
 
     summary = calib = None
+    rated, no_ratings = cands, set()
     if p.use_edge and cands:
         cache_dir = None if args.no_cache else CACHE_DIR
         calib, calib_markets = (None, {}) if args.no_calibration else calibration_for(cache_dir, model_group(p.sport_id))
@@ -482,29 +491,52 @@ def build(p: Plan, client: SportyBetClient, log: Log = _noop) -> SlipResult:
         cands, summary = rate_candidates(cands, stats, cfg, max_matches=max_matches, details=info)
         log(f"Model rated {summary['rated']} fixtures ({summary['unrated']} without enough stats)")
         log_rated(cands, log)
-        if not args.allow_unrated:
-            cands = [c for c in cands if c.edge is not None]
-            no_ratings = {eid for eid, d in info.items() if d.get("ratings") is None}
-            if no_ratings:
-                before = len(cands)
-                cands = [c for c in cands if c.event_id not in no_ratings]
-                if len(cands) < before:
-                    log(f"Left out {before - len(cands)} pick(s) from leagues the model has no team ratings for")
+        no_ratings = {eid for eid, d in info.items() if d.get("ratings") is None}
         cands = drop_anomalies(cands, log)
-        if args.min_edge is not None:
-            cands = [c for c in cands if c.edge is not None and c.edge >= args.min_edge]
-            cands = filter_long_odds(cands, args.min_edge, log)
-            cands = filter_outer_totals(cands, args, p.sport_id, log)
-        if args.min_prob is not None:
-            cands = [c for c in cands if c.win_prob >= args.min_prob]
+        rated = cands
 
     rng = random.Random(args.seed)
-    pool = one_per_event(cands, spec.strategy, rng)
-    if args.prefer_early:
-        pool.sort(key=lambda c: c.start_ms)
-    picks = build_slip(pool, spec, score_fn=slip_score_fn(p))
+
+    def gated(level: int) -> list[Candidate]:
+        """The pool at a given level of strictness. 0 is what you asked for; 1 drops the edge and win-chance
+        bars; 2 also keeps picks the model couldn't rate. The honesty guards - anomalies, weak markets,
+        outer goal lines - are never relaxed, because those exist to stop booker fooling itself."""
+        out = rated
+        if level < 2 and not args.allow_unrated:
+            out = [c for c in out if c.edge is not None]
+            if no_ratings:
+                out = [c for c in out if c.event_id not in no_ratings]
+        if level < 1:
+            if args.min_edge is not None:
+                out = [c for c in out if c.edge is not None and c.edge >= args.min_edge]
+                out = filter_long_odds(out, args.min_edge, log)
+            if args.min_prob is not None:
+                out = [c for c in out if c.win_prob >= args.min_prob]
+        if args.min_edge is not None:
+            out = filter_outer_totals(out, args, p.sport_id, log)
+        return out
+
+    # A builder that answers "no selection" when the fixtures are right there is useless. Try what was
+    # asked for; if nothing survives, say so and show the closest booker can honestly get.
+    relaxed = 0
+    for level in (0, 1, 2):
+        pool = one_per_event(gated(level), spec.strategy, rng)
+        if args.prefer_early:
+            pool.sort(key=lambda c: c.start_ms)
+        picks = build_slip(pool, spec, score_fn=slip_score_fn(p))
+        relaxed = level
+        if picks:
+            break
 
     result = SlipResult(p, len(events), n_cands, pool, picks, False, summary, calib)
+    result.relaxed = relaxed
+    if relaxed:
+        level = RELAXED_NOTE[relaxed]
+        result.warnings.append(
+            f"Nothing in this window met your {getattr(args, 'risk', None) or 'chosen'} settings in full, so this is "
+            f"the closest "
+            f"booker could get: {level} Every leg below says how it falls short of the published rules."
+        )
 
     note = f"{len(pool)} matches left in the pool after filters"
     if spec.total_odds is not None and pool:

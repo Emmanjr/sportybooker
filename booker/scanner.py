@@ -39,7 +39,10 @@ MIN_ODDS, MAX_ODDS = 1.15, 5.0
 # The feed only publishes clear value. Small edges (2-5%) are within the model's noise: with five markets per
 # match almost every fixture shows one, so they stay in the prediction log but don't make the feed.
 MIN_EDGE = 0.05
-LONG_ODDS_EDGE_PER_POINT = 0.03  # above 2.00 odds, each point of odds needs 3 more points of edge (edge.py too)
+LONG_ODDS_EDGE_PER_POINT = 0.02  # above 2.00 odds, each point of odds needs 2 more points of edge (edge.py too)
+# Past this price the graded feed says the model can't pick winners at all (0 of 8 settled, against a model
+# expectation of 24%), so no edge is enough. Long shots stay in the builders, behind their own warnings.
+MAX_PUBLISH_ODDS = 4.0
 MIN_CONFIDENCE = 3  # Low and Very low confidence picks are held back (still logged and graded)
 MAX_MATCHES = 250
 MAX_PAGES = 30
@@ -103,6 +106,9 @@ def held_reason(c: Candidate, conf: int | None = None) -> str | None:
     a = anomaly(c)
     if a:
         return f"Too good to trust: {a}"
+    if c.odds > MAX_PUBLISH_ODDS:
+        return (f"Odds {c.odds:.2f} are above the {MAX_PUBLISH_ODDS:.2f} booker publishes: the graded record "
+                f"shows the model can't price games this far out")
     need = publish_edge(c.odds)
     if c.edge < need:
         return f"Long odds need {_pct1(need)} edge or more; this has {_pct1(c.edge)}"

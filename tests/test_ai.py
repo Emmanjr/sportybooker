@@ -166,7 +166,7 @@ class ExplainOutcomeTests(AiTestCase):
 class LongOddsTests(unittest.TestCase):
     def test_required_edge_rises_with_odds(self):
         self.assertEqual(min_edge_for_odds(0.02, 1.5), 0.02)
-        self.assertAlmostEqual(min_edge_for_odds(0.02, 4.0), 0.08)  # +3 points per point of odds, as published
+        self.assertAlmostEqual(min_edge_for_odds(0.02, 4.0), 0.06)  # +2 points per point of odds, as published
 
     def test_filter(self):
         def cand(odds, edge):

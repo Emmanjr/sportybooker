@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import os
 import tempfile
@@ -33,8 +34,11 @@ class RulesTests(unittest.TestCase):
 
     def test_held_reasons(self):
         self.assertIn("Too good to trust", scanner.held_reason(cand("1", odds=2.0, model=0.95, book=0.48), 4))
-        long_odds = cand("2", odds=3.4, model=0.33, book=0.29)  # +~6% edge, needs 5% + 3x1.4 = 9.2%
-        self.assertIn("Long odds need +9.2%", scanner.held_reason(long_odds, 4))
+        long_odds = cand("2", odds=3.4, model=0.325, book=0.29)  # +7.0% edge, needs 5% + 2x1.4 = 7.8%
+        self.assertIn("Long odds need +7.8%", scanner.held_reason(long_odds, 4))
+        # The same pick with a little more edge now publishes: at +8.1% it cleared 7.8%, where the old
+        # +3-point bar (9.2% here) would have held it. That near-miss band broke even in the graded feed.
+        self.assertIsNone(scanner.held_reason(cand("2b", odds=3.4, model=0.33, book=0.29), 4))
         btts = cand("3", mid="29", desc="Yes")
         self.assertIn("Weak market", scanner.held_reason(btts, 4))
         self.assertIn("Low confidence", scanner.held_reason(cand("4"), 2))
@@ -239,3 +243,43 @@ class LivePredictionsTests(unittest.TestCase):
         self.assertEqual(out[0]["live"]["state"], "won")  # three goals: Over 2.5 can't lose now
         self.assertEqual(out[0]["live"]["minute"], "63'")
         self.assertEqual(out[1]["live"]["phase"], "upcoming")
+
+
+class PublishBarTests(unittest.TestCase):
+    """The odds-scaled edge bar and the ceiling past which no edge is enough.
+
+    Both come from replaying the graded feed: picks that missed the old +3-point bar by under 2 points broke
+    even, while picks above 4.00 odds went 0 for 8. So the slope eased and a ceiling took the far end.
+    """
+
+    def test_the_bar_rises_two_points_per_point_of_odds(self):
+        from booker.scanner import MIN_EDGE, publish_edge
+
+        self.assertAlmostEqual(publish_edge(1.5), MIN_EDGE)   # no extra below 2.00
+        self.assertAlmostEqual(publish_edge(2.0), MIN_EDGE)
+        self.assertAlmostEqual(publish_edge(3.0), MIN_EDGE + 0.02)
+        self.assertAlmostEqual(publish_edge(4.0), MIN_EDGE + 0.04)
+
+    def test_the_feed_and_the_builders_use_the_same_slope(self):
+        from booker.edge import min_edge_for_odds
+        from booker.scanner import MIN_EDGE, publish_edge
+
+        for odds in (2.0, 2.5, 3.2, 4.0):
+            self.assertAlmostEqual(publish_edge(odds), min_edge_for_odds(MIN_EDGE, odds), msg=f"odds {odds}")
+
+    def test_nothing_above_the_ceiling_is_published_however_big_the_edge(self):
+        from booker.scanner import MAX_PUBLISH_ODDS, held_reason
+
+        c = dataclasses.replace(cand("e1", odds=MAX_PUBLISH_ODDS + 0.01), edge=0.60)
+        why = held_reason(c)
+        self.assertIsNotNone(why)
+        self.assertIn("above the", why)
+
+    def test_a_pick_at_the_ceiling_is_judged_on_its_edge(self):
+        from booker.scanner import MAX_PUBLISH_ODDS, held_reason, publish_edge
+
+        bar = publish_edge(MAX_PUBLISH_ODDS)
+        ok = dataclasses.replace(cand("e1", odds=MAX_PUBLISH_ODDS), edge=bar + 0.001)
+        short = dataclasses.replace(cand("e2", odds=MAX_PUBLISH_ODDS), edge=bar - 0.001)
+        self.assertIsNone(held_reason(ok))
+        self.assertIn("Long odds need", held_reason(short) or "")

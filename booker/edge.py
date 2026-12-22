@@ -161,8 +161,14 @@ def drop_anomalies(cands: list[Candidate], log: Callable[[str], None]) -> list[C
 
 # Winner's-curse guard (from E Correct's edgeDetection.js): the edge a pick must show rises with its odds.
 # Longer odds mean thinner markets where ordinary model error passes for value, and scanning many markets
-# for the biggest edge favours exactly those errors. +3 points of required edge per point of odds above 2.0.
-EDGE_PER_ODDS_POINT = 0.03  # same rule the feed publishes with (scanner.LONG_ODDS_EDGE_PER_POINT)
+# for the biggest edge favours exactly those errors.
+#
+# It started at +3 points per point of odds above 2.0. Replaying the graded feed (see the prediction log)
+# showed that bar rejecting picks that went on to break even - the ones that missed it by under 2 points -
+# while the real losses sat further out: picks missing by 2+ points returned -52%, and anything above 4.0
+# odds went 0 for 8. So the slope came down to +2 points and a hard odds ceiling took over at the far end,
+# where the evidence says the model simply cannot price.
+EDGE_PER_ODDS_POINT = 0.02  # same rule the feed publishes with (scanner.LONG_ODDS_EDGE_PER_POINT)
 
 
 def min_edge_for_odds(base: float, odds: float) -> float:

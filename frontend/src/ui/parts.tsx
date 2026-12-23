@@ -23,7 +23,9 @@ export function ShapeBadge({ shape = 'clover', size = 28, background = 'var(--co
 }
 
 /** The loading shape: one shape flowing into the next. Stops on the finished state when movement is off. */
-export function LoadingShape({ size = 72, label = 'Loading' }: { size?: number; label?: string }) {
+export function LoadingShape({ size = 72, label = 'Loading', fill = 'var(--color-green)' }: {
+  size?: number; label?: string; fill?: string
+}) {
   const ref = useRef<SVGPathElement>(null)
   useEffect(() => {
     if (still()) return
@@ -42,7 +44,7 @@ export function LoadingShape({ size = 72, label = 'Loading' }: { size?: number; 
   }, [])
   return (
     <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={label}>
-      <path ref={ref} d={morphPath('cookie', 'clover', 0)} fill="var(--color-green)" />
+      <path ref={ref} d={morphPath('cookie', 'clover', 0)} fill={fill} />
     </svg>
   )
 }
@@ -174,4 +176,115 @@ export function useReducedMotion(): boolean {
     return () => mq.removeEventListener('change', update)
   }, [])
   return reduced
+}
+
+/* ------------------------------------------------------------------ the design's common furniture */
+
+type Variant = 'primary' | 'secondary' | 'ghost' | 'lime' | 'danger'
+type Size = 'sm' | 'md' | 'lg'
+
+const SIZE: Record<Size, string> = {
+  sm: 'h-10 px-3.5 text-sm gap-1.5',
+  md: 'h-[46px] px-5 gap-2',
+  lg: 'h-[58px] px-7 text-lg gap-2.5',
+}
+const VARIANT: Record<Variant, string> = {
+  primary: 'bg-deep text-white',
+  secondary: 'bg-panel-quieter text-ink',
+  ghost: 'bg-transparent text-ink-soft',
+  lime: 'bg-lime text-deep',
+  danger: 'bg-delete text-white',
+}
+
+/** One button spec, so the design's buttons are not re-typed on every screen. */
+export function btn(variant: Variant = 'secondary', size: Size = 'md', extra = ''): string {
+  return `inline-flex flex-none items-center justify-center rounded-pill font-bold no-underline
+    transition-transform duration-300 active:scale-95 disabled:opacity-45 disabled:active:scale-100
+    ${SIZE[size]} ${VARIANT[variant]} ${extra}`.replace(/\s+/g, ' ')
+}
+
+export function Chip({ tone = 'quiet', className = '', title, children }: {
+  tone?: 'quiet' | 'lime' | 'amber' | 'coral' | 'green'; className?: string; title?: string; children: React.ReactNode
+}) {
+  const tones = {
+    quiet: 'bg-panel-quieter text-ink', lime: 'bg-lime text-deep', amber: 'bg-amber text-amber-ink',
+    coral: 'bg-coral text-coral-ink', green: 'bg-green text-white',
+  }
+  return (
+    <span title={title} className={`self-center rounded-[14px] px-2.5 py-0.5 text-sm font-bold ${tones[tone]} ${className}`}>
+      {children}
+    </span>
+  )
+}
+
+/** A white panel with the design's shadow. */
+export function Card({ children, className = '', delay }: { children: React.ReactNode; className?: string; delay?: number }) {
+  return (
+    <section className={`rounded-panel bg-panel p-[22px] shadow-panel bk-rise ${className}`}
+      style={delay ? { animationDelay: `${delay}s` } : undefined}>
+      {children}
+    </section>
+  )
+}
+
+/** One of the coloured number tiles that head a page. */
+export function StatTile({ value, label, sub, tone = 'panel', delay }: {
+  value: React.ReactNode; label: React.ReactNode; sub?: React.ReactNode
+  tone?: 'panel' | 'lime' | 'mint'; delay?: number
+}) {
+  const tones = { panel: 'bg-panel', lime: 'bg-lime', mint: 'bg-mint' }
+  return (
+    <div className={`rounded-panel px-5 py-[18px] text-ink bk-rise ${tones[tone]}`}
+      style={delay ? { animationDelay: `${delay}s` } : undefined}>
+      <div className="text-4xl font-black leading-10 tracking-[-0.04em] tabular-nums">{value}</div>
+      <div className="mt-1 font-bold">{label}</div>
+      {sub != null && <div className="text-[15px] font-medium">{sub}</div>}
+    </div>
+  )
+}
+
+/** label, bar, number. Used wherever two or three win chances are compared. */
+export function ProbBar({ label, value, tone = 'var(--color-green)' }: {
+  label: string; value: number | null | undefined; tone?: string
+}) {
+  const pct = value == null ? null : Math.max(0, Math.min(1, value))
+  return (
+    <div className="grid items-center gap-3 font-bold" style={{ gridTemplateColumns: '96px 1fr 46px' }}>
+      <span>{label}</span>
+      <span className="h-3 rounded-md bg-panel-quieter">
+        {pct != null && (
+          <span className="bk-growx block h-3 rounded-md" style={{ width: `${pct * 100}%`, background: tone }} />
+        )}
+      </span>
+      <span className="text-right tabular-nums">{pct == null ? '–' : `${Math.round(pct * 100)}%`}</span>
+    </div>
+  )
+}
+
+/** The last five results as shaped squares: won, drawn, lost. */
+export function FormDots({ form, size = 24 }: { form?: string | null; size?: number }) {
+  if (!form) return null
+  const letters = form.replace(/[^WDL]/gi, '').toUpperCase().slice(-5).split('')
+  if (!letters.length) return null
+  const look: Record<string, { shape: ShapeName; bg: string; fg: string }> = {
+    W: { shape: 'cookie', bg: 'var(--color-green)', fg: '#FFFFFF' },
+    D: { shape: 'penta', bg: '#C9D6CC', fg: 'var(--color-ink)' },
+    L: { shape: 'clover', bg: '#F2A79D', fg: '#5A100C' },
+  }
+  return (
+    <span className="flex flex-wrap gap-1" aria-label={`Last ${letters.length}: ${letters.join(' ')}`}>
+      {letters.map((c, i) => {
+        const l = look[c]
+        return (
+          <span key={i} aria-hidden="true" className="bk-pop grid place-items-center font-extrabold"
+            style={{
+              width: size, height: size, fontSize: Math.round(size * 0.46), clipPath: clipPath(l.shape),
+              background: l.bg, color: l.fg, animationDelay: `${i * 0.05}s`,
+            }}>
+            {c}
+          </span>
+        )
+      })}
+    </span>
+  )
 }

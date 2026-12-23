@@ -278,7 +278,7 @@ export default function App() {
         <div style={{ minWidth: 0 }}>
           <main className="main bk-main">
             {error && <div className="note-box neg">Couldn't reach the booker server: {error}</div>}
-            {section === 'predictions' && <Predictions />}
+            {section === 'predictions' && <Predictions tab={sub} />}
             {section === 'match' && <Match eventId={decodeURIComponent(sub ?? '')} />}
             {section === 'price' && <Price eventId={decodeURIComponent(parts[1] ?? '')} marketId={parts[2] ?? ''} outcomeId={parts[3] ?? ''}
               specifier={parts[4] && parts[4] !== '-' ? decodeURIComponent(parts[4]) : ''} />}

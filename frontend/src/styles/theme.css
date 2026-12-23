@@ -4,8 +4,12 @@
  * that have not been rebuilt yet, and Tailwind's reset would restyle all of them at once. Each rebuilt page
  * opts in; preflight goes on globally in the last step of the redesign, once nothing needs the old CSS.
  * This is why we do not `@import "tailwindcss"` or `@heroui/styles` wholesale: both pull preflight with them.
+ *
+ * Layer order matters more than source order here. `legacy` holds the 1,300 lines of hand-written CSS the
+ * not-yet-rebuilt pages still need; it sits above HeroUI so those pages keep their own .card and .chip, and
+ * below `bk` and Tailwind's utilities so a rebuilt component is never overruled by `button { background }`.
  */
-@layer theme, base, components, utilities;
+@layer theme, base, components, legacy, bk, utilities;
 
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
@@ -16,6 +20,10 @@
 @import "@heroui/styles/components/index.css" layer(components);
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";
+
+/* The old stylesheets, behind the pages still waiting their turn. */
+@import "../index.css" layer(legacy);
+@import "../design.css" layer(legacy);
 
 @font-face {
   font-family: Figtree;
@@ -65,12 +73,17 @@
 
   --spacing-shell: 1216px;
 
+  /* The one elevation in this design: panels lift off the page, nothing else does. */
+  --shadow-panel: 0 1px 2px rgba(10, 59, 36, .05), 0 8px 24px rgba(10, 59, 36, .05);
+  --shadow-lift: 0 2px 6px rgba(10, 59, 36, .08), 0 18px 48px rgba(10, 59, 36, .12);
+
   --ease-spring: linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1);
   --ease-out-booker: cubic-bezier(.2,0,0,1);
 }
 
-/* HeroUI reads these; keep them pointed at booker's tokens so its components inherit the theme. */
-:root, .light {
+/* HeroUI reads these; keep them pointed at booker's tokens so its components inherit the theme. Scoped
+ * to the rebuilt UI so the old pages keep their own --accent and --focus. */
+[data-bk] {
   --background: var(--color-page);
   --foreground: var(--color-ink);
   --surface: var(--color-panel);
@@ -102,14 +115,24 @@
 
 /* Preflight is off until the last step, so rebuilt UI opts into the small part of it that it actually
  * needs. Scoped to [data-bk], which only the new components carry, so the 27 pages still on the old CSS
- * are untouched. Without this, every list keeps its bullets and 40px indent. */
-[data-bk] :is(ul, ol, menu) { list-style: none; margin: 0; padding: 0; }
-[data-bk] :is(h1, h2, h3, h4, p, figure, blockquote) { margin: 0; }
-[data-bk] :is(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; }
-[data-bk] :is(button, [role="button"]) { background-color: transparent; background-image: none; cursor: pointer; }
-[data-bk] :is(img, svg, video, canvas) { display: block; max-width: 100%; }
-[data-bk] :is(a) { color: inherit; }
-[data-bk] * { box-sizing: border-box; }
+ * are untouched. Without this, every list keeps its bullets and 40px indent. It sits in its own layer,
+ * above the old CSS and below Tailwind's utilities, so a component's own look always wins. */
+@layer bk {
+  [data-bk] :is(ul, ol, menu) { list-style: none; margin: 0; padding: 0; }
+  [data-bk] :is(h1, h2, h3, h4, h5, h6, p, figure, blockquote) { margin: 0; font-size: inherit; font-weight: inherit; }
+  [data-bk] :is(button, input, select, textarea, optgroup) {
+    font: inherit; color: inherit; letter-spacing: inherit;
+    border: 0; border-radius: 0; padding: 0; background-color: transparent; background-image: none;
+  }
+  [data-bk] :is(button, [role="button"]) { cursor: pointer; }
+  [data-bk] :is(input, select, textarea) { width: auto; }
+  [data-bk] :is(button):active:not(:disabled) { transform: none; }
+  [data-bk] :is(img, svg, video, canvas) { display: block; max-width: 100%; }
+  [data-bk] :is(a) { color: inherit; text-decoration: inherit; }
+  [data-bk] :is(table) { border-collapse: collapse; border-spacing: 0; }
+  [data-bk] :is(th, td) { padding: 0; text-align: inherit; font-weight: inherit; }
+  [data-bk] * { box-sizing: border-box; }
+}
 
 /* Movement is part of this design, so it is defined once here and named, not re-invented per component.
  * Everything animates transform, opacity or clip-path only. */
@@ -119,13 +142,18 @@
 @keyframes bk-roll-right { from { opacity: 0; transform: translateX(38px) rotate(120deg); } to { opacity: 1; transform: none; } }
 @keyframes bk-wave { to { transform: translateX(-50%); } }
 @keyframes bk-flip { from { transform: rotateX(-90deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bk-spin { to { transform: rotate(360deg); } }
+@keyframes bk-pulse { 50% { opacity: .35; } }
+@keyframes bk-growx { from { transform: scaleX(0); } }
 
 .bk-rise { animation: bk-rise .55s var(--ease-out-booker) backwards; }
 .bk-pop { animation: bk-pop .7s var(--ease-spring) backwards; }
+.bk-spin { animation: bk-spin 26s linear infinite; }
+.bk-pulse { animation: bk-pulse 1.4s ease-in-out infinite; }
+.bk-growx { transform-origin: left; animation: bk-growx 1s var(--ease-out-booker) backwards; }
 
 /* booker's settings switch and the device setting both stop movement. The finished state is what shows. */
 @media (prefers-reduced-motion: reduce) {
-  .bk-rise, .bk-pop { animation: none; }
+  .bk-rise, .bk-pop, .bk-spin, .bk-pulse, .bk-growx { animation: none; }
 }
-:root[data-reduce-motion="true"] .bk-rise,
-:root[data-reduce-motion="true"] .bk-pop { animation: none; }
+:root[data-reduce-motion="true"] :is(.bk-rise, .bk-pop, .bk-spin, .bk-pulse, .bk-growx) { animation: none; }

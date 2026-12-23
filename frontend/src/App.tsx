@@ -4,9 +4,10 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { Icon, ICONS, Logo, PageHead, ago, until } from './components/bk'
+import { Icon, ICONS, PageHead } from './components/bk'
 import { BookingSlip } from './components/BookingSlip'
 import { SlipDrawer } from './ui/slip/SlipDrawer'
+import { BottomBar, Header } from './ui/Shell'
 import { SlipBar } from './ui/parts'
 import { BookerMotionProvider, EASE_OUT, SPRING_SNAPPY } from './components/motion'
 import { naira, useAccount } from './lib/account'
@@ -71,6 +72,49 @@ const PERSONAL: Record<string, string> = {
 
 /** The slip bar and drawer. Any price button on any page adds to the same basket, so this is the one
  *  place the slip is opened from. */
+/** Account, alerts, play safe, settings, ops and sign out. The design puts these behind the account
+ *  button rather than in the main menu. */
+function AccountMenu({ admin, scanning, onScan }: { admin: boolean; scanning: boolean; onScan: () => void }) {
+  const auth = useAuth()
+  const [open, setOpen] = useState(false)
+  const items: [string, string][] = [
+    ['/alerts', 'Alerts'], ['/safe', 'Play safe'], ['/settings', 'Settings'],
+    ...(admin ? ([['/ops', 'Ops console']] as [string, string][]) : []),
+    ['/how', 'How booker works'],
+  ]
+  if (auth.accounts && !auth.user) {
+    return <button type="button" className="h-[46px] rounded-pill bg-lime px-5 font-bold text-deep" onClick={() => askToSignIn('signin')}>Sign in</button>
+  }
+  return (
+    <div className="relative" data-bk>
+      {admin && <button type="button" disabled={scanning} onClick={onScan}
+        className="mr-2 h-[46px] rounded-pill bg-deep-light px-4 font-bold text-white disabled:opacity-60">
+        {scanning ? 'Scanning…' : 'Scan'}
+      </button>}
+      <button type="button" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((o) => !o)}
+        className="h-[46px] w-[46px] rounded-pill bg-lime font-black text-deep">
+        {(auth.user?.name || auth.user?.email || 'B').slice(0, 1).toUpperCase()}
+      </button>
+      {open && (
+        <>
+          <button type="button" aria-label="Close menu" className="fixed inset-0 z-40 border-0 bg-transparent" onClick={() => setOpen(false)} />
+          <div role="menu" className="absolute right-0 z-50 mt-2 w-64 rounded-panel bg-panel p-2 text-ink shadow-[0_18px_40px_rgba(6,28,17,.22)]">
+            <div className="px-2 pb-2"><StakeCard /></div>
+            {items.map(([to, label]) => (
+              <Link key={to} role="menuitem" to={to} onClick={() => setOpen(false)}
+                className="block rounded-2xl px-4 py-2.5 font-bold no-underline hover:bg-panel-quiet">{label}</Link>
+            ))}
+            {auth.user && (
+              <button type="button" role="menuitem" onClick={() => { setOpen(false); auth.signOut() }}
+                className="block w-full rounded-2xl px-4 py-2.5 text-left font-bold hover:bg-panel-quiet">Sign out</button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 function SlipGate() {
   const legs = useBasket()
   const [open, setOpen] = useState(false)
@@ -103,28 +147,6 @@ function SignInWall({ section }: { section: string }) {
   )
 }
 
-function AccountChip({ onClose }: { onClose: () => void }) {
-  const { accounts, user, signOut } = useAuth()
-  if (!accounts) return null
-  if (!user) {
-    return (
-      <div className="card acct-cta">
-        <b style={{ fontSize: 14 }}>Save slips, track bets, get alerts</b>
-        <button className="btn pri sm" type="button" onClick={() => { onClose(); askToSignIn('signup') }}>Create free account</button>
-        <button className="btn sm" type="button" onClick={() => { onClose(); askToSignIn('signin') }}>Sign in</button>
-      </div>
-    )
-  }
-  const label = user.name || user.email || 'Your account'
-  return (
-    <div className="card acct">
-      <span className="av">{user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : label.slice(0, 1).toUpperCase()}</span>
-      <span className="who"><b><span>{label}</span></b>{user.name && user.email && <span className="t3">{user.email}</span>}{user.admin && <span className="t3">Admin</span>}</span>
-      <button className="btn ghost sm" type="button" onClick={() => { onClose(); signOut() }}>Sign out</button>
-    </div>
-  )
-}
-
 function StakeCard() {
   const { usage } = useAccount()
   const lim = usage?.limits.daily_stake
@@ -137,74 +159,6 @@ function StakeCard() {
       {lim ? <span className="trk"><span style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--neg)' : 'var(--br)' }} /></span> : <span className="t3" style={{ fontSize: 12 }}>No daily limit · set one in Play safe</span>}
       <span className="t3" style={{ fontSize: 12 }}>Resets at midnight · {usage.minutesToday} min on booker today</span>
     </Link>
-  )
-}
-
-function StatusCard() {
-  const { status, error, startScan } = useStatus()
-  const admin = !!useAuth().user?.admin
-  const [, tick] = useState(0)
-  useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 30000); return () => window.clearInterval(id) }, [])
-  const scan = status?.scan
-  const fitted = status?.calibration?.fitted
-  const next = until(scan?.nextMs)
-  return (
-    <div className="card status-card">
-      <div className="line">
-        <span className={error ? 'live-dot' : 'ok-dot'} />
-        {error ? 'Server not reachable' : scan?.running ? 'Model scanning…' : 'Model running'}
-      </div>
-      <div className="meta">
-        {fitted ? `Calibrated ${ago(Date.parse(fitted))}` : 'Not calibrated yet'}<br />
-        {scan?.running
-          ? `Scanning: ${scan.stages[scan.stage]?.label.toLowerCase() ?? ''}`
-          : `Last scan ${ago(status?.lastScanMs)}${next ? ` · next in ${next}` : scan?.intervalMin === 0 ? ' · auto-scan off' : ''}`}
-      </div>
-      {admin && <button className="btn sm" type="button" style={{ width: '100%' }} disabled={!!scan?.running || !!error}
-        onClick={() => { startScan(); location.hash = '#/predictions' }}>
-        {scan?.running ? 'Scanning…' : <>Run a scan <span className="kbd">⌘↵</span></>}
-      </button>}
-    </div>
-  )
-}
-
-function Sidebar({ open, onClose, onSearch }: { open: boolean; onClose: () => void; onSearch: () => void }) {
-  const { liveCount } = useStatus()
-  const { unread, settings } = useAccount()
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
-  const item = (sec: Section) => (
-    <NavLink key={sec.id} to={`/${sec.id}`} onClick={onClose}>
-      <Icon d={sec.icon} /><span className="grow">{sec.label}</span>
-      {sec.id === 'live' && liveCount > 0 && <span className="badge b-neg tnum" style={{ height: 20 }}>{liveCount}</span>}
-      {sec.id === 'alerts' && unread > 0 && <span className="badge b-inf tnum" style={{ height: 20 }}>{unread}</span>}
-    </NavLink>
-  )
-  const visible = SECTIONS.filter((x) => !(x.risky && settings?.hideRisky))
-  return (
-    <>
-      {open && <div className="scrim" onClick={onClose} aria-hidden />}
-      <aside className={`side${open ? ' open' : ''}`} aria-label="Main">
-        <div className="side-top">
-          <a className="logo-link" href="#/predictions" onClick={onClose}><Logo /><span className="logo-word">booker</span></a>
-          <button type="button" className="side-search" onClick={() => { onClose(); onSearch() }} aria-label="Search teams, leagues or fixtures">
-            <Icon d={ICONS.search} size={15} />
-            <span className="grow">Search…</span>
-            <span className="kbd">⌘K</span>
-          </button>
-        </div>
-        <nav className="snav" aria-label="Sections">{visible.filter((x) => !x.lower).map(item)}</nav>
-        <nav className="snav lower" aria-label="You">{visible.filter((x) => x.lower).map(item)}</nav>
-        <AccountChip onClose={onClose} />
-        <StakeCard />
-        <StatusCard />
-        <p className="side-foot">18+ · Predictions are not guarantees · Gamble responsibly</p>
-      </aside>
-    </>
   )
 }
 
@@ -267,9 +221,9 @@ export default function App() {
   const { startScan, status, liveCount } = useStatus()
   const { settings, onBreak } = useAccount()
   const auth = useAuth()
+  const { unread } = useAccount()
   const admin = !!auth.user?.admin
   const visitor = auth.accounts && !auth.user
-  const [menu, setMenu] = useState(false)
   const [search, setSearch] = useState(false)
   const parts = pathname.slice(1).split('/')
   const [section, sub] = parts
@@ -317,20 +271,12 @@ export default function App() {
   const slipCol = SLIP_PAGES.has(section)
   return (
     <BookerMotionProvider forceReduced={settings?.reduceMotion}>
-      <div className={`shell${slipCol ? ' has-slip' : ''}`}>
-        <Sidebar open={menu} onClose={() => setMenu(false)} onSearch={() => setSearch(true)} />
+      <div className="bk-shell">
+        <Header onSearch={() => setSearch(true)} unread={unread}>
+          <AccountMenu admin={admin} scanning={!!status?.scan.running} onScan={() => { startScan(); location.hash = '#/predictions' }} />
+        </Header>
         <div style={{ minWidth: 0 }}>
-          <div className="topbar">
-            <button className="btn ghost icon" type="button" aria-label="Open menu" onClick={() => setMenu(true)}><Icon d={ICONS.menu} /></button>
-            <a className="logo-link" href="#/predictions"><Logo size={24} /><span className="logo-word" style={{ fontSize: 18 }}>booker</span></a>
-            <span className="grow" />
-            <button className="btn ghost icon" type="button" aria-label="Search" onClick={() => setSearch(true)}><Icon d={ICONS.search} /></button>
-            {admin && <button className="btn sm pri" type="button" disabled={!!status?.scan.running} onClick={() => { startScan(); location.hash = '#/predictions' }}>
-              {status?.scan.running ? 'Scanning…' : 'Scan'}
-            </button>}
-            {auth.accounts && !auth.user && <button className="btn sm pri" type="button" onClick={() => askToSignIn('signin')}>Sign in</button>}
-          </div>
-          <main className="main">
+          <main className="main bk-main">
             {error && <div className="note-box neg">Couldn't reach the booker server: {error}</div>}
             {section === 'predictions' && <Predictions />}
             {section === 'match' && <Match eventId={decodeURIComponent(sub ?? '')} />}
@@ -360,6 +306,7 @@ export default function App() {
         </div>
         {slipCol && <div className="slip-col"><BookingSlip /></div>}
         <SlipGate />
+        <BottomBar />
         <nav className="tabbar" aria-label="Mobile sections">
           {SECTIONS.filter((s) => MOBILE_TABS.includes(s.id)).map((s) => (
             <NavLink key={s.id} to={`/${s.id}`}>

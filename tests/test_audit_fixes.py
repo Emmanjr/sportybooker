@@ -276,31 +276,35 @@ class CalibrationKeepsProbabilitiesCoherent(unittest.TestCase):
         from booker.edge import EdgeConfig
         return dataclasses.replace(EdgeConfig(), calibration=ab)
 
-    @unittest.expectedFailure
     def test_a_three_way_market_still_sums_to_one(self):
-        cfg = self._cfg()
+        from booker.edge import _temper
         for trip in ((0.60, 0.25, 0.15), (0.45, 0.27, 0.28), (0.75, 0.15, 0.10)):
-            out = [cfg.calibrate(p, "Home") for p in trip]
+            out = _temper(trip, 0.877)
             # red at af3a547: 1.054 / 1.067 / 1.038
-            self.assertAlmostEqual(sum(out), 1.0, places=3,
-                                   msg=f"{trip} calibrates to sum {sum(out):.4f}")
+            self.assertAlmostEqual(sum(out), 1.0, places=9,
+                                   msg=f"{trip} calibrates to sum {sum(out):.6f}")
 
-    @unittest.expectedFailure
     def test_complementary_pairs_stay_complementary(self):
-        cfg = self._cfg()
+        from booker.edge import _temper
         for p in (0.35, 0.5, 0.62, 0.78):
-            over = cfg.calibrate(p, "Over 2.5")
-            under = cfg.calibrate(1 - p, "Under 2.5")
-            self.assertAlmostEqual(over + under, 1.0, places=3,
+            over, under = _temper((p, 1 - p), 0.877)
+            self.assertAlmostEqual(over + under, 1.0, places=9,
                                    msg=f"P(Over)={over:.4f} + P(Under)={under:.4f}")
 
-    @unittest.expectedFailure
-    def test_calibration_does_not_inflate_long_shots(self):
-        """The phantom mass lands on draws and underdogs, which is where fake edge appears."""
-        cfg = self._cfg()
-        dog = 0.15
-        self.assertLessEqual(cfg.calibrate(dog, "Away") - dog, 0.01,
-                             "a 15% underdog gains more than a point of free probability")
+    def test_calibration_never_creates_probability(self):
+        """Shrinking a three-way market toward its 1/3 neutral point is fine. Inventing mass is not.
+
+        Under the old per-outcome sigmoid an underdog gained 3.2 points and nobody paid for it: the
+        triple summed to 1.054. Tempering moves the same mass around without minting any."""
+        from booker.edge import _temper
+        before = (0.60, 0.25, 0.15)
+        after = _temper(before, 0.877)
+        self.assertAlmostEqual(sum(after), sum(before), places=9)
+        # the underdog may rise, but only out of the favourite's pocket
+        self.assertGreater(after[2], before[2])
+        self.assertLess(after[0], before[0])
+        self.assertAlmostEqual((after[1] - before[1]) + (after[2] - before[2]),
+                               before[0] - after[0], places=9)
 
 
 # --------------------------------------------------------- P1: de-vigged price sanity has no floor

@@ -61,7 +61,11 @@ class Fit:
 
     @property
     def net_helps(self) -> bool:
-        return bool(self.net is not None and self.net_walk.get("helps"))
+        # Walking forward well is not enough on its own: a net that ignores its inputs can beat a weak
+        # rule simply by being a short-odds filter, which is not a model and must not read as one.
+        if self.net is None or not self.net_walk.get("helps"):
+            return False
+        return not nn.collapse_report(self.net).get("collapsed", True)
 
     @property
     def policy_helps(self) -> bool:
@@ -71,7 +75,10 @@ class Fit:
         return {
             "fittedMs": self.fitted_ms, "rows": self.rows,
             "net": {"report": self.net_report.to_dict() if self.net_report else None,
-                    "walk": self.net_walk, "helps": self.net_helps},
+                    "walk": self.net_walk, "helps": self.net_helps,
+                    # Published so the Model Lab can say "this one stopped reading its inputs", which is
+                    # a different and worse thing than "this one did not help".
+                    "shape": nn.collapse_report(self.net) if self.net is not None else None},
             "policy": {"walk": self.policy_walk, "helps": self.policy_helps,
                        "cells": self.policy.to_dict()["cells"] if self.policy else []},
             "goals": {"matches": self.matches, "walk": self.goals_walk, "helps": self.goals_helps,
@@ -221,7 +228,9 @@ class Advisor:
         self.policy = learn.load(cache_dir)
         state = load_state(cache_dir) or {}
         # Even when asked to go live, a half that failed its walk stays in shadow.
-        self.live_net = bool(live_net and self.net is not None and (state.get("net") or {}).get("helps"))
+        collapsed = self.net is not None and nn.collapse_report(self.net).get("collapsed", True)
+        self.live_net = bool(live_net and self.net is not None and not collapsed
+                             and (state.get("net") or {}).get("helps"))
         self.live_policy = bool(live_policy and self.policy is not None
                                 and (state.get("policy") or {}).get("helps"))
         self.threshold = float(((state.get("net") or {}).get("report") or {}).get("threshold", 0.5))

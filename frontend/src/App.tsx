@@ -277,7 +277,7 @@ export default function App() {
             <div {...show('accumulators')}>{onBreak && <BreakNote />}<Accumulators tab={section === 'accumulators' ? sub : undefined} /></div>
             {section === 'live' && <Live />}
             {visitor && section in PERSONAL && <SignInWall section={section} />}
-            {!visitor && section === 'mybets' && <MyBets />}
+            {!visitor && section === 'mybets' && <MyBets tab={sub} />}
             {section === 'record' && <Record tab={sub} />}
             {!visitor && <div {...show('check')}><Check /></div>}
             {!visitor && <div {...show('rollover')}>{onBreak ? <BreakNote /> : <Rollover />}</div>}

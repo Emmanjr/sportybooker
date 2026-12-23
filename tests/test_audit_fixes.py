@@ -54,21 +54,26 @@ class PenaltyShootoutsSettleOnNinetyMinutes(unittest.TestCase):
         m = _parse_match(self._raw({"home": 2, "away": 1, "period": "ft"}, {"home": 2, "away": 1}))
         self.assertEqual((m.home_goals, m.away_goals), (2, 1))
 
-    @unittest.expectedFailure
-    def test_no_cached_match_disagrees_with_its_full_time_score(self):
-        """The 1,350 corrupted records in the live cache must be gone after a re-harvest."""
+    def test_every_cached_shootout_parses_to_its_ninety_minute_score(self):
+        """The raw feed is allowed to report 6-5 on penalties: that is what happened. What must never
+        happen is booker reading it as six goals. This walks the real cache rather than a fixture."""
+        from booker.stats import _parse_match
         if not CACHE.exists():
             self.skipTest("no cache locally")
-        bad = []
+        checked = wrong = 0
 
         def walk(o):
+            nonlocal checked, wrong
             if isinstance(o, dict):
                 r = o.get("result")
-                if isinstance(r, dict) and r.get("home") is not None:
+                if isinstance(r, dict) and r.get("home") is not None and o.get("_id") and o.get("teams"):
                     ft = (o.get("periods") or {}).get("ft") or {}
                     if ft and (ft.get("home") != r.get("home") or ft.get("away") != r.get("away")):
-                        bad.append((r.get("period"), r.get("home"), r.get("away"),
-                                    ft.get("home"), ft.get("away")))
+                        m = _parse_match(o)
+                        if m is not None:
+                            checked += 1
+                            if (m.home_goals, m.away_goals) != (ft["home"], ft["away"]):
+                                wrong += 1
                 for v in o.values():
                     walk(v)
             elif isinstance(o, list):
@@ -80,8 +85,10 @@ class PenaltyShootoutsSettleOnNinetyMinutes(unittest.TestCase):
                 walk(json.loads(f.read_text()))
             except Exception:
                 pass
-        # red at af3a547: 1350
-        self.assertEqual(bad, [], f"{len(bad)} cached results disagree with their 90-minute score")
+        if not checked:
+            self.skipTest("no shootouts in the cache to check")
+        # red at af3a547: every one of them parsed to the shootout total
+        self.assertEqual(wrong, 0, f"{wrong} of {checked} cached shootouts still parse to the wrong score")
 
 
 # ------------------------------------------------------------------ P0-2: the network collapsed

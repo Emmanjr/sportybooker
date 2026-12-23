@@ -33,8 +33,8 @@ grep -rn "\[Support line\|placeholder-box\">\[" $src && bad "placeholder text in
 grep -q "admin && <button" $src/App.tsx || bad "Scan button no longer limited to admins"
 # Reduced motion: anything using the motion library must respect the user's setting.
 for f in $(grep -rlE "from 'motion/react'" $src); do
-  case "$f" in *components/motion.tsx) continue ;; esac
-  grep -qE "useBookerReducedMotion|MotionProvider|MotionConfig" "$f" || echo "WARN: $f animates without checking reduced motion"
+  case "$f" in *ui/motion.tsx) continue ;; esac
+  grep -qE "useReducedMotion|MotionProvider|MotionConfig" "$f" || echo "WARN: $f animates without checking reduced motion"
 done
 
 echo

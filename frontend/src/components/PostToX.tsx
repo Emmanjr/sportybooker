@@ -1,5 +1,6 @@
 // "Post on X": preview and edit the post, copy the ticket image, then open X's compose page to send it.
 import { useEffect, useRef, useState } from 'react'
+import { btn } from '../ui/parts'
 import { ticketCanvas, toBlob } from '../lib/ticketImage'
 import { DEFAULT_FOOTER, OLD_FOOTER, X_LIMIT, canCopyImage, copyImage, ticketPost, xIntentUrl, xLength } from '../lib/social'
 import { useToast } from '../lib/toast'
@@ -46,30 +47,57 @@ export function PostToX({ t }: { t: Ticket }) {
 
   return (
     <>
-      <button type="button" className="x-btn" onClick={open}><XLogo />Post on X</button>
-      <dialog ref={ref} className="x-dialog" onClose={() => setShown(false)} onClick={(e) => { if (e.target === ref.current) ref.current?.close() }}>
-        {shown && <form method="dialog" onSubmit={(e) => { e.preventDefault(); void post() }}>
-          <h3><XLogo /> Post {(t.label ?? `ticket ${t.number}`).toLowerCase()} on X</h3>
-          {!booked && <p className="x-warn">This {t.label ? t.label.toLowerCase() : 'ticket'} has no booking code yet, so followers can’t load it. Book it first to include one.</p>}
-          <textarea value={text} rows={11} onChange={(e) => { setText(e.target.value); setEdited(true) }} aria-label="Post text" />
-          <div className="x-row">
-            <span className={`x-count${len > X_LIMIT ? ' neg' : ''}`}>{len} / {X_LIMIT}</span>
-            {edited && <button type="button" className="link-btn sub" onClick={() => setEdited(false)}>Reset text</button>}
-          </div>
-          <label className="x-field">
-            <span className="sub">Hashtags and sign-off (remembered)</span>
-            <input value={footer} onChange={(e) => { setFooter(e.target.value); setEdited(false) }} />
-          </label>
-          {canCopyImage()
-            ? <label className="x-check"><input type="checkbox" checked={withImage} onChange={(e) => setWithImage(e.target.checked)} />
-                Copy the {t.label ? t.label.toLowerCase() : 'ticket'} image so I can paste it into the post</label>
-            : <p className="sub">To add the ticket image, use <b>Share</b> or <b>Download image</b> and attach it in X.</p>}
-          <p className="sub">X opens in a new tab with this text filled in. Nothing is posted until you press <b>Post</b> there.</p>
-          <div className="x-actions">
-            <button type="button" onClick={() => ref.current?.close()}>Cancel</button>
-            <button type="submit" className="primary" disabled={len > X_LIMIT || !text.trim()}>Open X to post</button>
-          </div>
-        </form>}
+      <button type="button" onClick={open} className={btn('secondary', 'md')}><XLogo />Post on X</button>
+      <dialog data-bk ref={ref} onClose={() => setShown(false)}
+        onClick={(e) => { if (e.target === ref.current) ref.current?.close() }}
+        className="w-full max-w-[520px] rounded-feature border-0 bg-panel p-7 text-ink shadow-lift backdrop:bg-[var(--color-scrim)]">
+        {shown && (
+          <form method="dialog" className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void post() }}>
+            <h2 className="flex items-center gap-2 text-[28px] font-black tracking-[-0.03em]">
+              <XLogo /> Post this on X
+            </h2>
+            {!booked && (
+              <p className="rounded-panel bg-amber px-4 py-3 font-semibold text-amber-ink">
+                This ticket has no booking code yet, so followers can't load it. Get a code first to include one.
+              </p>
+            )}
+            <textarea value={text} rows={10} aria-label="Post text"
+              onChange={(e) => { setText(e.target.value); setEdited(true) }}
+              className="w-full rounded-[22px] border-2 border-line-strong bg-panel p-4 font-medium" />
+            <div className="flex items-center justify-between gap-3 font-semibold">
+              <span className={len > X_LIMIT ? 'text-delete' : 'text-ink-soft'}>{len} of {X_LIMIT}</span>
+              {edited && (
+                <button type="button" onClick={() => setEdited(false)} className="underline">Reset text</button>
+              )}
+            </div>
+            <label className="flex flex-col gap-1 font-bold">Hashtags and sign-off
+              <input value={footer} onChange={(e) => { setFooter(e.target.value); setEdited(false) }}
+                className="h-[46px] rounded-pill border-2 border-line-strong bg-panel px-4 font-semibold" />
+            </label>
+            {canCopyImage() ? (
+              <label className="flex items-center gap-2.5 font-semibold">
+                <input type="checkbox" checked={withImage} onChange={(e) => setWithImage(e.target.checked)}
+                  className="h-5 w-5 accent-[var(--color-green)]" />
+                Copy the ticket image so I can paste it in
+              </label>
+            ) : (
+              <p className="font-medium text-ink-soft">
+                To add the ticket image, use Save image and attach it in X.
+              </p>
+            )}
+            <p className="font-medium text-ink-soft">
+              X opens in a new tab with this text filled in. Nothing is posted until you press Post there.
+            </p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              <button type="submit" disabled={len > X_LIMIT || !text.trim()} className={btn('primary', 'lg')}>
+                Open X to post
+              </button>
+              <button type="button" onClick={() => ref.current?.close()} className={btn('secondary', 'lg')}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
       </dialog>
     </>
   )

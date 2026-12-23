@@ -1,216 +1,148 @@
-// League tables & motivation (docs/design/Leagues): live standings with zone stripes, geometric club
-// shields, animated table-motivation meters, and Standings vs Most motivated sorting.
-import { useState } from 'react'
-import { motion } from 'motion/react'
-import { EmptyState, Icon, ICONS, Seg } from '../components/bk'
-import { EASE_OUT, TeamShield, useBookerReducedMotion } from '../components/motion'
+// 13-league-tables: the standings, what each club is playing for, and how much it has to play for.
+// Every row comes from /api/tables. The motivation column is the model's own number, not a guess.
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, errorText } from '../lib/api'
-import { useStoredForm } from '../lib/forms'
-import { useOptions } from '../lib/options'
+import { ClubBadge } from '../ui/ClubBadge'
+import { Blocks, Card, Chip } from '../ui/parts'
 
-const DEFAULTS = { league: 'epl', region: 'ng' }
 const QUICK_LEAGUES: [string, string][] = [
-  ['epl', 'Premier League'],
-  ['laliga', 'La Liga'],
-  ['seriea', 'Serie A'],
-  ['bundesliga', 'Bundesliga'],
-  ['ligue1', 'Ligue 1'],
-  ['efl', 'Championship'],
-  ['ucl', 'Champions League'],
-  ['uel', 'Europa League'],
+  ['epl', 'Premier League'], ['laliga', 'La Liga'], ['seriea', 'Serie A'], ['bundesliga', 'Bundesliga'],
+  ['ligue1', 'Ligue 1'], ['efl', 'Championship'], ['ucl', 'Champions League'], ['uel', 'Europa League'],
 ]
-const ZONE: Record<string, [string, string]> = {
-  title: ['Title race', 'b-inf'],
-  europe: ['Europe', 'b-inf'],
-  promotion: ['Promotion', 'b-pos'],
-  relegation: ['Relegation', 'b-neg'],
-  midtable: ['Mid-table', 'b-neu'],
-  locked: ['Settled', 'b-neu'],
-  relegated: ['Relegated', 'b-neg'],
-  early: ['Early season', 'b-neu'],
+
+const ZONE: Record<string, { label: string; tone: 'lime' | 'green' | 'amber' | 'coral' | 'quiet' }> = {
+  title: { label: 'Title', tone: 'lime' },
+  europe: { label: 'Europe', tone: 'green' },
+  promotion: { label: 'Promotion', tone: 'green' },
+  relegation: { label: 'Relegation', tone: 'coral' },
+  relegated: { label: 'Relegated', tone: 'coral' },
+  midtable: { label: 'Mid-table', tone: 'quiet' },
+  locked: { label: 'Settled', tone: 'quiet' },
+  early: { label: 'Early season', tone: 'quiet' },
 }
 
 interface Row {
-  pos: number; team: string; played: number; wins: number; draws: number; losses: number; gd: number; points: number
+  pos: number; team: string; played: number; wins: number; draws: number; losses: number
+  gd: number; points: number
   motivationZone?: string; motivationScore?: number | null; motivationDetail?: string
 }
 interface Table { table: string; competition: string; round: number; maxRounds: number; rows: Row[] }
 
-export default function Tables() {
-  const form = useStoredForm('f-tables', DEFAULTS)
-  const { options } = useOptions()
-  const reduced = useBookerReducedMotion()
-  const [sort, setSort] = useState<'pos' | 'mot'>('pos')
-  const [state, setState] = useState<{ loading?: boolean; tables?: Table[]; league?: string; error?: string }>({})
-  const regions = options?.regions ?? ['ng', 'gh', 'ke', 'tz', 'ug', 'zm']
+const LEAGUE_KEY = 'booker.tables.league'
 
-  async function fetchLeague(leagueName: string, regionCode = String(form.values.region || 'ng')) {
-    const q = leagueName.trim() || 'epl'
-    form.set('league', q)
-    form.save()
-    setState({ loading: true, league: q })
-    try {
-      const tables = await api<Table[]>(`/api/tables?league=${encodeURIComponent(q)}&region=${regionCode}`)
-      setState({ tables, league: q })
-    } catch (err) {
-      setState({ error: errorText(err), league: q })
-    }
-  }
+export default function Tables() {
+  const [league, setLeague] = useState(() => {
+    try { return localStorage.getItem(LEAGUE_KEY) || 'epl' } catch { return 'epl' }
+  })
+  const [tables, setTables] = useState<Table[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [sort, setSort] = useState<'pos' | 'mot'>('pos')
+
+  useEffect(() => {
+    try { localStorage.setItem(LEAGUE_KEY, league) } catch { /* private mode */ }
+    let on = true
+    setTables(null); setErr(null)
+    api<Table[]>(`/api/tables?league=${encodeURIComponent(league)}`)
+      .then((t) => on && setTables(t))
+      .catch((e) => on && setErr(errorText(e)))
+    return () => { on = false }
+  }, [league])
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <form
-        className="card league-bar"
-        autoComplete="off"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void fetchLeague(String(form.values.league || 'epl'))
-        }}
-      >
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {QUICK_LEAGUES.map(([code, label]) => (
-            <button
-              key={code}
-              type="button"
-              className={`chip${String(form.values.league).toLowerCase() === code ? ' on' : ''}`}
-              onClick={() => void fetchLeague(code)}
-            >
-              {label}
+    <div data-bk className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h1 className="text-[46px] font-black leading-[50px] tracking-[-0.045em] bk-rise">
+          {tables?.[0]?.table ?? QUICK_LEAGUES.find(([c]) => c === league)?.[1] ?? 'League tables'}
+        </h1>
+        <div className="flex gap-1 rounded-pill bg-panel p-1">
+          {([['pos', 'Standings'], ['mot', 'Most to play for']] as const).map(([v, l]) => (
+            <button key={v} type="button" aria-pressed={sort === v} onClick={() => setSort(v)}
+              className={`h-[38px] rounded-pill px-4 font-bold ${sort === v ? 'bg-deep text-white' : 'text-ink-soft'}`}>
+              {l}
             </button>
           ))}
         </div>
-        <div className="league-bar-row">
-          <label className="fld" style={{ flex: 1, minWidth: 200 }}>
-            <span className="lab">Competition or alias</span>
-            <input
-              className="inp"
-              placeholder="epl, laliga, seriea, 'england championship'..."
-              value={String(form.values.league ?? '')}
-              onChange={(e) => form.set('league', e.target.value)}
-            />
-          </label>
-          <label className="fld" style={{ width: 108 }}>
-            <span className="lab">Region</span>
-            <select className="inp" value={String(form.values.region ?? 'ng')} onChange={(e) => form.set('region', e.target.value)}>
-              {regions.map((r) => <option key={r} value={r}>{r.toUpperCase()}</option>)}
-            </select>
-          </label>
-          <button className="btn pri" type="submit" disabled={state.loading}>
-            <Icon d={ICONS.trophy} size={15} />
-            {state.loading ? 'Loading…' : 'Load table'}
-          </button>
-          {state.tables && state.tables.length > 0 && (
-            <Seg<'pos' | 'mot'>
-              label="Sort table"
-              value={sort}
-              onChange={setSort}
-              options={[['pos', 'Standings'], ['mot', 'Most motivated']]}
-            />
-          )}
-        </div>
-      </form>
+      </div>
 
-      {state.loading ? (
-        <section className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="ok-dot scan-pulse" /><b>Loading standings and motivation…</b>
-          </div>
-          {[0, 1, 2, 3, 4].map((i) => <div key={i} className="sk" style={{ height: 34 }} />)}
-        </section>
-      ) : state.error ? (
-        <div className="note-box neg">{state.error}</div>
-      ) : !state.tables ? (
-        <section className="card">
-          <EmptyState scene="stadium" title="League standings & what’s at stake">
-            <p>Pick any league above to see live standings paired with table motivation—title races, European spots, promotion chases, and relegation battles.</p>
-          </EmptyState>
-        </section>
-      ) : !state.tables.length ? (
-        <section className="card">
-          <EmptyState title={`No active tables matched “${state.league}”`}>
-            <p>Try one of the league chips above, or an alias like <code>epl</code>, <code>laliga</code>, or <code>seriea</code>.</p>
-          </EmptyState>
-        </section>
-      ) : (
-        state.tables.map((t) => {
-          const ordered = sort === 'mot'
-            ? [...t.rows].sort((a, b) => (b.motivationScore ?? -1) - (a.motivationScore ?? -1) || a.pos - b.pos)
-            : t.rows
-          return (
-            <section key={t.table + t.competition} className="card" style={{ padding: 0, overflow: 'hidden' }}>
-              <div style={{ padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', borderBottom: '1px solid var(--bd)' }}>
-                <h2 style={{ fontSize: 18 }}>{t.table}</h2>
-                <span className="t3" style={{ fontSize: 12.5 }}>{t.competition} · Round {t.round} of {t.maxRounds}</span>
-              </div>
-              <div className="tbl-wrap">
-                <table className="tbl">
-                  <thead>
-                    <tr>
-                      <th className="r">#</th>
-                      <th>Team</th>
-                      <th className="r">P</th>
-                      <th className="r wide">W</th>
-                      <th className="r wide">D</th>
-                      <th className="r wide">L</th>
-                      <th className="r">GD</th>
-                      <th className="r">Pts</th>
-                      <th>Playing for</th>
-                      <th>Motivation</th>
-                      <th className="wide">Context</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ordered.map((r, idx) => {
-                      const z = r.motivationZone
-                      const [zLabel, zCls] = (z && ZONE[z]) || [z ?? '–', 'b-neu']
-                      const mScore = r.motivationScore
-                      return (
-                        <tr key={`${r.pos}-${r.team}`} className={z ? `zone-${z}` : ''}>
-                          <td className="r tnum t3" style={{ fontWeight: 600 }}>{r.pos}</td>
-                          <td>
-                            <span className="ptable-team">
-                              <TeamShield name={r.team} size={24} />
-                              <b>{r.team}</b>
-                            </span>
-                          </td>
-                          <td className="r tnum">{r.played}</td>
-                          <td className="r tnum wide t2">{r.wins}</td>
-                          <td className="r tnum wide t2">{r.draws}</td>
-                          <td className="r tnum wide t2">{r.losses}</td>
-                          <td className={`r tnum ${r.gd > 0 ? 'pos' : r.gd < 0 ? 'neg' : 't3'}`}>{r.gd > 0 ? '+' : ''}{r.gd}</td>
-                          <td className="r tnum"><b>{r.points}</b></td>
-                          <td>{z ? <span className={`badge ${zCls}`}>{zLabel}</span> : <span className="t3">–</span>}</td>
-                          <td>
-                            {mScore != null ? (
-                              <span className="tbl-mot">
-                                <span className="trk">
-                                  <motion.span
-                                    className="fm"
-                                    style={{
-                                      width: `${Math.round(mScore * 100)}%`,
-                                      background: mScore >= 0.7 ? 'var(--br)' : mScore >= 0.4 ? 'var(--wrn)' : 'var(--tx3)',
-                                      transformOrigin: 'left',
-                                    }}
-                                    initial={reduced ? false : { scaleX: 0 }}
-                                    animate={{ scaleX: 1 }}
-                                    transition={{ duration: 0.42, delay: Math.min(idx, 12) * 0.02, ease: EASE_OUT }}
-                                  />
-                                </span>
-                                <span className="tnum" style={{ fontSize: 12, fontWeight: 600 }}>{Math.round(mScore * 100)}%</span>
-                              </span>
-                            ) : <span className="t3">–</span>}
-                          </td>
-                          <td className="t3 wrap wide" style={{ fontSize: 12.5 }}>{r.motivationDetail ?? ''}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )
-        })
+      <div className="flex flex-wrap gap-1.5">
+        {QUICK_LEAGUES.map(([code, label]) => (
+          <button key={code} type="button" aria-pressed={league === code} onClick={() => setLeague(code)}
+            className={`h-[42px] rounded-pill px-4 font-bold ${league === code ? 'bg-deep text-white' : 'bg-panel text-ink'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {err && (
+        <Card>
+          <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">No table for that competition</h2>
+          <p className="mt-2 font-medium text-ink-soft">{err}</p>
+        </Card>
       )}
+
+      {!tables && !err && <Blocks rows={1} height={420} />}
+
+      {tables?.map((t) => {
+        const rows = sort === 'mot'
+          ? [...t.rows].sort((a, b) => (b.motivationScore ?? -1) - (a.motivationScore ?? -1))
+          : t.rows
+        return (
+          <section key={t.table} className="overflow-x-auto rounded-panel bg-panel shadow-panel bk-rise">
+            <div className="flex flex-wrap items-baseline justify-between gap-3 px-5 pt-5">
+              <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">{t.competition}</h2>
+              <span className="font-semibold text-ink-soft">Round {t.round} of {t.maxRounds}</span>
+            </div>
+            <table className="mt-3 w-full text-left" style={{ minWidth: 760 }}>
+              <thead>
+                <tr className="border-b border-line text-sm font-bold uppercase tracking-wide text-ink-soft">
+                  <th className="px-4 py-3">Team</th>
+                  <th className="px-4 py-3 text-right">Played</th>
+                  <th className="px-4 py-3 text-right">Goal difference</th>
+                  <th className="px-4 py-3 text-right">Points</th>
+                  <th className="px-4 py-3">Playing for</th>
+                  <th className="px-4 py-3 text-right">Motivation</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const zone = r.motivationZone ? ZONE[r.motivationZone] : undefined
+                  return (
+                    <tr key={r.team} className="border-b border-line font-semibold last:border-0 hover:bg-panel-quiet">
+                      <th scope="row" className="px-4 py-3 text-left font-bold">
+                        <span className="flex items-center gap-3">
+                          <span className="w-6 flex-none text-right text-ink-soft tabular-nums">{r.pos}</span>
+                          <ClubBadge name={r.team} size={32} />
+                          <span className="min-w-0 truncate">{r.team}</span>
+                        </span>
+                      </th>
+                      <td className="px-4 py-3 text-right tabular-nums">{r.played}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{r.gd > 0 ? `+${r.gd}` : r.gd}</td>
+                      <td className="px-4 py-3 text-right font-black tabular-nums">{r.points}</td>
+                      <td className="px-4 py-3">
+                        {zone && <Chip tone={zone.tone} title={r.motivationDetail}>{zone.label}</Chip>}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums" title={r.motivationDetail}>
+                        {r.motivationScore == null ? '–' : `${Math.round(r.motivationScore * 100)}%`}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </section>
+        )
+      })}
+
+      <p className="font-semibold text-ink-soft">
+        Motivation is how much the club still has riding on the season at this point in it. booker uses it
+        when a table position is worth more than form.
+      </p>
+
+      <p className="pt-2 text-[15px] font-medium text-ink-soft">
+        18+. Predictions are not guarantees. A booking code only reserves a betslip, it never places a bet.{' '}
+        <Link to="/how" className="underline">How booker works</Link>
+      </p>
     </div>
   )
 }

@@ -1,71 +1,326 @@
-// Model lab: how the model works and how honest it is. Calibration status, the caution rules that decide
-// what gets published, the backtest, and the grading of the AI news flag.
+// 10 to 13: the model lab. The rules that decide what booker publishes, the test that replays past
+// matches to check the model is honest, and the deliberate press that makes a test public. Admins only
+// run and publish; everyone can read the rules and the last published test.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Icon, ICONS, PageHead, Q, StatCard, ago } from '../components/bk'
-import { PerfTable } from '../components/PerfTable'
-import { api } from '../lib/api'
+import { CalibChart, type CalibRow } from '../components/charts'
+import { api, errorText, runJob } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import type { PerfRow } from '../lib/types'
+import { useStoredForm } from '../lib/forms'
+import { useOptions } from '../lib/options'
 import { useStatus } from '../lib/status'
-import Backtest from './Backtest'
+import { useToast } from '../lib/toast'
+import { Card, Chip, LoadingShape, StatTile, btn } from '../ui/parts'
 
-interface Perf { model?: { newsRisk?: PerfRow[] } | null }
+interface MarketRow {
+  n: number; hitRate: number; avgPredicted: number; brier: number; baselineBrier: number; verdict: string
+}
+interface Result {
+  matches: number; predictions: number; from: string; to: string; saved: boolean
+  overall: { brier: number; baselineBrier: number }
+  platt: { a: number; b: number; brierAfter: number; brierBefore?: number; outOfSample?: number }
+  markets: Record<string, MarketRow>; marketOrder: string[]
+  calibration: CalibRow[]; calibrationAfter: CalibRow[]
+}
 
-export const MIN_EDGE_TEXT = 'picks need at least +5% edge; smaller edges sit inside the model’s noise'
+const DEFAULTS = {
+  sport: 'football', days: '30', teams: '160', samples: '600', tier: '', league: '',
+  no_h2h: false, save: false,
+}
+
+export const MIN_EDGE_TEXT = "picks need at least +5% edge; smaller edges sit inside the model's noise"
 
 const RULES: [string, string][] = [
-  ['Too good to trust', 'An edge above 20%, or the model 25 points away from the bookmaker, usually means it’s missing news. Held back.'],
-  ['Clear value only', 'The feed publishes picks with at least +5% edge. Smaller edges sit inside the model’s noise.'],
-  ['Long odds need more', 'Above 2.00 odds, every extra point of odds needs 3 more points of edge.'],
-  ['Weak markets', 'Both-teams-to-score and the outer goal lines did worse than guessing in the backtest, so they’re held back or need extra edge.'],
-  ['Medium confidence or better', 'Confidence drops for thin recent data, no league ratings, or a wide gap from the bookmaker. Low-confidence value isn’t published.'],
-  ['One pick per match', 'Only the best-value pick on each match is published, so the record isn’t padded with correlated bets.'],
-  ['Everything is graded', 'Held-back picks are logged and settled too. If they win more than expected, the rules are too strict.'],
+  ['Too good to trust', 'Gaps over 20% usually mean missing news, so they are held back.'],
+  ['Clear value only', 'At least 5% better than the price. Smaller edges sit inside the noise.'],
+  ['Long odds need more', 'The longer the odds, the bigger the edge booker needs before it publishes.'],
+  ['Weak markets', 'Both teams to score and the outer goal lines did worse than guessing, so they are held back.'],
+  ['Medium confidence', 'Thin data means no pick, however good the gap looks.'],
+  ['One pick per match', "So the record isn't padded with bets that rise and fall together."],
+  ['Everything is graded', 'Held-back picks settle too. If they win more than expected, the rules are too strict.'],
 ]
+
+const pct = (x: number | null | undefined, d = 1) => (x == null ? '–' : `${(x * 100).toFixed(d)}%`)
+const field = 'h-[46px] w-full rounded-pill border border-line-strong bg-panel px-4 font-semibold'
 
 export default function Lab({ active }: { active: boolean }) {
   const { status } = useStatus()
+  const { options } = useOptions()
   const admin = !!useAuth().user?.admin
-  const [perf, setPerf] = useState<Perf | null>(null)
-  useEffect(() => { if (active) api<Perf>('/api/performance').then(setPerf).catch(() => setPerf(null)) }, [active])
+  const toast = useToast()
+  const form = useStoredForm('f-backtest', DEFAULTS)
+  const [job, setJob] = useState<{ status: 'idle' | 'running' | 'error' | 'done'; data?: Result; error?: string }>({ status: 'idle' })
+  const [live, setLive] = useState<{ ranMs: number; matches: number } | null | undefined>(undefined)
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [published, setPublished] = useState(false)
   const cal = status?.calibration
-  const flag = perf?.model?.newsRisk ?? []
+
+  useEffect(() => {
+    if (!active) return
+    api<{ backtest: { ranMs: number; matches: number } | null }>('/api/backtest')
+      .then((d) => setLive(d.backtest))
+      .catch(() => setLive(null))
+  }, [active, published])
+
+  async function run() {
+    form.save()
+    setJob({ status: 'running' })
+    try {
+      const data = await runJob<Result>('/api/jobs/backtest', form.params(), 'Testing the model', () => {})
+      setJob({ status: 'done', data })
+    } catch (e) { setJob({ status: 'error', error: errorText(e) }) }
+  }
+
+  async function publish() {
+    if (!job.data) return
+    setBusy(true)
+    try {
+      await api('/api/backtest/publish', { report: job.data })
+      setPublished(true)
+      setConfirm(false)
+      toast('This test is what everyone sees now', 'ok')
+    } catch (e) { toast(errorText(e), 'err') } finally { setBusy(false) }
+  }
+
+  // 11: the whole page is the progress while a test runs.
+  if (job.status === 'running') {
+    return (
+      <div data-bk className="flex flex-col gap-5">
+        <section className="flex flex-wrap items-center justify-center gap-x-16 gap-y-8 bg-deep px-10 py-12 text-white"
+          style={{ borderRadius: 44 }} role="status">
+          <LoadingShape size={200} label="Testing the model" fill="var(--color-lime)" />
+          <div style={{ flex: '0 1 420px' }}>
+            <h1 className="text-[46px] font-black leading-[50px] tracking-[-0.045em]">Testing the model</h1>
+            <ol className="mt-4 flex flex-col gap-2 text-xl font-extrabold">
+              <li>Finding teams</li>
+              <li>Reading past results</li>
+              <li>Replaying each match</li>
+            </ol>
+            <p className="mt-4 font-semibold">1 to 3 minutes the first time. You can switch pages.</p>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  const r = job.data
+
   return (
-    <>
-      <PageHead title="Model lab" sub="How the model prices a match, the rules that decide what gets published, and the tests that keep it honest.">
-        <Link className="btn" to="/how">How booker works</Link>
-        {admin && <Link className="btn" to="/ops">Ops console</Link>}
-      </PageHead>
-      <section className="grid-stats">
-        <StatCard k="Model" v={<>Poisson <small>+ ratings</small></>} s="Recent form, opponent-adjusted team ratings and a low-score correction, blended with the bookmaker’s price"
-          help="Each team’s expected goals come from its last 10 games and season ratings that account for opponent strength. Every market is priced from those, then blended with the bookmaker’s de-vigged price: 40% model, 60% bookmaker, less when the data is thin." />
-        <StatCard k="Calibration fitted" v={cal?.fitted ? ago(Date.parse(cal.fitted)) : 'never'}
-          s={cal?.matches ? `${cal.matches.toLocaleString()} matches · a ${cal.a?.toFixed(2)}, b ${cal.b?.toFixed(3)}` : 'Run a backtest with Save to fit one'}
-          help="A small correction fitted on past matches so the model’s 70% means 70%. a = 1 and b = 0 would mean no correction needed." />
-        <StatCard k="Last scan" v={ago(status?.lastScanMs)} s={status?.fixtures != null ? `${status.fixtures} fixtures · ${status.published} published` : 'No scan yet'} />
-      </section>
-      {status?.calibrationStale && <div className="note-box wrn">{status.calibrationStale}</div>}
-
-      <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="sec-h"><h2>Built-in caution rules</h2><span className="t3" style={{ fontSize: 13 }}>Applied to every scan before anything is published</span></div>
-        <div className="rules stagger">
-          {RULES.map(([t, d]) => (
-            <div key={t} className="card rule"><b style={{ display: 'flex', gap: 8, alignItems: 'center' }}><Icon d={ICONS.shield} size={16} style={{ color: 'var(--br)' }} />{t}</b><p>{d}</p></div>
-          ))}
+    <div data-bk className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h1 className="text-[46px] font-black leading-[50px] tracking-[-0.045em] bk-rise">
+          {r ? 'Test result' : 'Model lab'}
+        </h1>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/how" className={btn('secondary', 'md')}>How booker works</Link>
+          {admin && <Link to="/ops" className={btn('secondary', 'md')}>Ops console</Link>}
         </div>
-      </section>
+      </div>
 
-      <section className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <h2 style={{ fontSize: 18, display: 'flex', gap: 6, alignItems: 'center' }}>Grading the AI news flag <Q>When you open a prediction’s AI briefing, the news-risk flag is saved. Once the match settles, flagged and clear picks are compared here. Only if flagged picks clearly lose more than expected should the flag ever change a prediction.</Q></h2>
-        {flag.length ? <PerfTable title="By Jev's news-risk flag" rows={flag} col="Jev flag" />
-          : <p className="t3" style={{ fontSize: 13 }}>No graded flags yet. Open AI briefings on predictions; their flags are graded once the matches settle.</p>}
-      </section>
+      {r ? (
+        <>
+          <section className="rounded-feature bg-lime p-7 text-ink bk-rise">
+            <p className="text-[28px] font-black leading-9 tracking-[-0.03em]">
+              {r.platt.a < 0.97 ? 'The model is a little overconfident.'
+                : r.platt.a > 1.03 ? 'The model is a little timid.'
+                  : 'The model is about right.'}
+            </p>
+            <p className="mt-2 text-lg font-semibold">
+              {r.platt.a < 0.97 ? 'Its probabilities should shrink towards 50%.'
+                : r.platt.a > 1.03 ? 'Its probabilities could be bolder.'
+                  : 'Its probabilities land where it says they will.'}
+              {r.saved ? ' The correction is saved, so picks use it already.'
+                : ' Tick "use the result to correct picks" and run again to apply it.'}
+            </p>
+          </section>
 
-      <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="sec-h"><h2>Backtest</h2><span className="t3" style={{ fontSize: 13 }}>Replays recent finished matches: does the model beat simply guessing?</span></div>
-        <Backtest />
-      </section>
-    </>
+          <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))' }}>
+            <StatTile tone="mint" value={r.matches.toLocaleString()} label="Matches tested" sub={`${r.from} to ${r.to}`} />
+            <StatTile delay={0.05} value={r.overall.brier.toFixed(3)} label="Score"
+              sub={`Guessing gets ${r.overall.baselineBrier.toFixed(3)}. Lower is better`} />
+            <StatTile delay={0.1} value={r.predictions.toLocaleString()} label="Predictions checked"
+              sub={`After correction ${r.platt.brierAfter.toFixed(3)}`} />
+          </div>
+
+          <div className="overflow-x-auto rounded-panel bg-panel shadow-panel bk-rise">
+            <table className="w-full text-left" style={{ minWidth: 640 }}>
+              <thead>
+                <tr className="border-b border-line text-sm font-bold uppercase tracking-wide text-ink-soft">
+                  <th className="px-4 py-3">Outcome</th>
+                  <th className="px-4 py-3 text-right">Tests</th>
+                  <th className="px-4 py-3 text-right">Happened</th>
+                  <th className="px-4 py-3 text-right">booker said</th>
+                  <th className="px-4 py-3">Verdict</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.marketOrder.map((k) => {
+                  const m = r.markets[k]
+                  const good = m.verdict.startsWith('beats')
+                  const bad = m.verdict.startsWith('WORSE')
+                  return (
+                    <tr key={k} className="border-b border-line font-semibold last:border-0">
+                      <th scope="row" className="px-4 py-3 text-left font-bold">{k}</th>
+                      <td className="px-4 py-3 text-right tabular-nums">{m.n}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{pct(m.hitRate)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{pct(m.avgPredicted)}</td>
+                      <td className="px-4 py-3">
+                        <Chip tone={good ? 'lime' : bad ? 'coral' : 'quiet'}>{m.verdict}</Chip>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <Card>
+            <h2 className="mb-1 text-[22px] font-extrabold leading-7 tracking-[-0.02em]">
+              When the model says 70%, how often does it happen?
+            </h2>
+            <p className="mb-4 font-medium text-ink-soft">
+              Dots on the dashed line are exactly right. The second colour is after the correction; a bigger
+              dot means more predictions.
+            </p>
+            <CalibChart rows={r.calibration} after={r.calibrationAfter} />
+          </Card>
+
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setJob({ status: 'idle' })} className={btn('secondary', 'lg')}>
+              Test again
+            </button>
+            {admin && !published && (
+              <button type="button" onClick={() => setConfirm(true)} className={btn('primary', 'lg')}>
+                Show everyone
+              </button>
+            )}
+            {published && <Chip tone="green">Everyone sees this test now</Chip>}
+          </div>
+        </>
+      ) : (
+        <>
+          <section className="flex flex-col gap-4">
+            <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">The rules behind every pick</h2>
+            <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))' }}>
+              {RULES.map(([t, d], i) => (
+                <Card key={t} delay={Math.min(i, 6) * 0.04}>
+                  <b className="text-lg">{t}</b>
+                  <p className="mt-1 font-medium text-ink-soft">{d}</p>
+                </Card>
+              ))}
+            </div>
+          </section>
+
+          <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))' }}>
+            <StatTile tone="lime" value={cal?.fitted ? new Date(cal.fitted).toLocaleDateString([], { day: 'numeric', month: 'short' }) : 'never'}
+              label="Last corrected" sub={cal?.matches ? `${cal.matches.toLocaleString()} matches` : 'Run a test with save to fit one'} />
+            <StatTile tone="mint" delay={0.05} value={live ? live.matches.toLocaleString() : '–'}
+              label="The public test" sub={live ? `From ${new Date(live.ranMs).toLocaleDateString()}` : 'Nothing published yet'} />
+            <StatTile delay={0.1} value={status?.published ?? '–'} label="Published last scan"
+              sub={status?.fixtures != null ? `${status.fixtures} fixtures rated` : 'No scan yet'} />
+          </div>
+
+          {status?.calibrationStale && (
+            <p className="rounded-panel bg-amber px-5 py-4 font-semibold text-amber-ink">{status.calibrationStale}</p>
+          )}
+
+          {job.status === 'error' && (
+            <p className="rounded-panel bg-coral px-5 py-4 font-semibold text-coral-ink">{job.error}</p>
+          )}
+
+          {admin && (
+            <Card>
+              <h2 className="mb-4 text-[22px] font-extrabold leading-7 tracking-[-0.02em]">Test the model on past matches</h2>
+              <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
+                <label className="flex flex-col gap-1 font-bold">Sport
+                  <select className={field} value={String(form.values.sport ?? 'football')}
+                    onChange={(e) => form.set('sport', e.target.value)}>
+                    {(options?.sports?.map((s) => s.name) ?? ['football']).map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 font-bold">Days back
+                  <input className={field} type="number" min={3} max={120} value={String(form.values.days ?? '30')}
+                    onChange={(e) => form.set('days', e.target.value)} />
+                </label>
+                <label className="flex flex-col gap-1 font-bold">Teams
+                  <input className={field} type="number" min={10} max={600} value={String(form.values.teams ?? '160')}
+                    onChange={(e) => form.set('teams', e.target.value)} />
+                </label>
+                <label className="flex flex-col gap-1 font-bold">Most matches
+                  <input className={field} type="number" min={20} max={3000} value={String(form.values.samples ?? '600')}
+                    onChange={(e) => form.set('samples', e.target.value)} />
+                </label>
+                <label className="flex flex-col gap-1 font-bold">Leagues
+                  <select className={field} value={String(form.values.tier ?? '')}
+                    onChange={(e) => form.set('tier', e.target.value)}>
+                    <option value="">All</option>
+                    {(options?.tiers ?? []).map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 font-bold">Only this league
+                  <input className={field} placeholder="all" value={String(form.values.league ?? '')}
+                    onChange={(e) => form.set('league', e.target.value)} />
+                </label>
+              </div>
+              <div className="mt-4 flex flex-col gap-2.5">
+                <label className="flex items-center gap-2.5 font-semibold">
+                  <input type="checkbox" checked={!!form.values.no_h2h}
+                    onChange={(e) => form.set('no_h2h', e.target.checked)}
+                    className="h-5 w-5 accent-[var(--color-green)]" />
+                  Skip past meetings, which runs faster
+                </label>
+                <label className="flex items-center gap-2.5 font-semibold">
+                  <input type="checkbox" checked={!!form.values.save}
+                    onChange={(e) => form.set('save', e.target.checked)}
+                    className="h-5 w-5 accent-[var(--color-green)]" />
+                  Use the result to correct picks
+                </label>
+              </div>
+              <button type="button" onClick={run} className={`${btn('primary', 'lg')} mt-5`}>Run the test</button>
+              <p className="pt-3 text-[15px] font-medium text-ink-soft">
+                booker rebuilds each team's form as it stood before every finished match, runs the model, and
+                checks how often it was right.
+              </p>
+            </Card>
+          )}
+        </>
+      )}
+
+      {confirm && r && (
+        <div data-bk role="dialog" aria-modal="true" aria-label="Show this test to everyone"
+          className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[14vh]">
+          <button type="button" aria-label="Not now" onClick={() => setConfirm(false)}
+            className="absolute inset-0" style={{ backgroundColor: 'var(--color-scrim)' }} />
+          <div className="relative w-full max-w-[480px] rounded-feature bg-panel p-7 shadow-lift bk-pop">
+            <h2 className="text-[28px] font-black tracking-[-0.03em]">Show this test to everyone?</h2>
+            <p className="mt-2 font-medium text-ink-soft">
+              It replaces the one visitors see now on Predictions, Results and How it works.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-4">
+              <div className="rounded-panel bg-panel-quiet px-4 py-3">
+                <div className="font-bold">Now public</div>
+                <div className="text-ink-soft">{live ? `${live.matches.toLocaleString()} matches` : 'Nothing yet'}</div>
+              </div>
+              <div className="rounded-panel bg-mint px-4 py-3">
+                <div className="font-bold">This test</div>
+                <div className="text-ink-soft">{r.matches.toLocaleString()} matches</div>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button type="button" onClick={() => setConfirm(false)} className={btn('secondary', 'lg')}>Not now</button>
+              <button type="button" disabled={busy} onClick={publish} className={btn('primary', 'lg')}>
+                {busy ? 'Publishing…' : 'Show it'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <p className="pt-2 text-[15px] font-medium text-ink-soft">
+        18+. Predictions are not guarantees. A booking code only reserves a betslip, it never places a bet.{' '}
+        <Link to="/how" className="underline">How booker works</Link>
+      </p>
+    </div>
   )
 }

@@ -6,7 +6,7 @@ export interface Point { t: number | null; units: number }
 
 export function ProfitChart({ points, width }: { points: Point[]; width: number }) {
   const [hover, setHover] = useState<{ i: number; left: number; top: number } | null>(null)
-  if (points.length < 2) return <div className="sub" style={{ padding: 16 }}>The profit chart appears once two or more picks have settled.</div>
+  if (points.length < 2) return <div className="font-medium text-ink-soft" style={{ padding: 16 }}>The profit chart appears once two or more picks have settled.</div>
   const W = Math.max(300, Math.round(width || 760)), H = 240, L = 52, R = 16, T = 14, B = 30
   const ys = points.map((p) => p.units), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), pad = (hi - lo || 1) * 0.1
   const y0 = lo - pad, y1 = hi + pad, n = points.length
@@ -40,7 +40,7 @@ export function ProfitChart({ points, width }: { points: Point[]; width: number 
           }} />
       </svg>
       {hover && (
-        <div className="tip" style={{ display: 'block', left: hover.left, top: hover.top }}>
+        <div className="font-medium text-ink-soft" style={{ display: 'block', left: hover.left, top: hover.top }}>
           Pick {hover.i + 1}{points[hover.i].t ? ' · ' + new Date(points[hover.i].t as number).toLocaleDateString() : ''}<br />
           <b>{(points[hover.i].units >= 0 ? '+' : '') + points[hover.i].units.toFixed(2)} units</b>
         </div>

@@ -22,7 +22,8 @@ export function useJob<T>() {
     }
   }, [])
   const set = useCallback((data: T) => setState({ status: 'done', data }), [])
-  return { state, run, set, running: state.status === 'running' }
+  const reset = useCallback(() => setState({ status: 'idle' }), [])
+  return { state, run, set, reset, running: state.status === 'running' }
 }
 
 /** Seconds since `running` turned on, counted here in the browser. Hosted jobs run inside one request and

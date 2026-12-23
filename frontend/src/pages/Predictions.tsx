@@ -1,100 +1,25 @@
-// Home: the autonomous scan's published value predictions — Market Pulse ticker, dark stadium Matchday
-// Spotlight hero, telemetry KPIs, and visual matchday cards (or compact table), plus held-back picks.
-import { BacktestProof, useBacktest } from '../components/BacktestProof'
+// The Matches section's Predictions tab, in three views: the day's picks (01-picks), every published pick
+// with its numbers (02-all-predictions), and what booker held back (03-held-back-today). One fetch of
+// /api/predictions feeds all three; the fixture rows come from /api/fixtures. Nothing here invents a
+// number: a missing value shows as a dash and an empty day says it is empty.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { AnimatePresence, motion } from 'motion/react'
-import {
-  ConfBars, EmptyState, FormSquares, Icon, ICONS, Legend, ModelBook, PageHead, Q, Seg, StatCard,
-  ago, kickoff, pct0, signedPct, splitFixture, units,
-} from '../components/bk'
-import {
-  EASE_OUT, HeroGauge, MarketTicker, MatchPitchBackdrop, MiniBars, MiniRatio, NumberRoll,
-  SmoothCollapse, TeamShield, useBookerReducedMotion, type TickerItem,
-} from '../components/motion'
-import { PostToX } from '../components/PostToX'
-import { ResearchPanel } from '../components/Research'
-import { ScanPanel } from '../components/ScanPanel'
+import { Icon, ICONS } from '../ui/icons'
 import { api, errorText } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { dayKey, type Feed, type Fixture, type FixtureFeed } from '../lib/feed'
 import { fmtOdds } from '../lib/format'
-import { basket, useBasket } from '../lib/basket'
 import { useStatus } from '../lib/status'
 import { useToast } from '../lib/toast'
 import type { Pick, Ticket } from '../lib/types'
+import { btn } from '../ui/parts'
+import { AllPredictions, dayOf, type Filters } from '../ui/pages/AllPredictions'
+import { HeldBack, type HeldRecord } from '../ui/pages/HeldBack'
+import { Picks } from '../ui/pages/Picks'
+import { BeforeFirstScan, PicksPaused, ScanFailed, ScanRunning } from '../ui/pages/ScanStates'
 
-export interface FeedPick extends Pick {
-  winProb: number
-  publishedOdds?: number
-  fair?: number | null
-  confidence: number
-  confidenceLabel?: string
-  factors?: { k: string; v: string }[]
-  guard?: string
-  reason?: string
-  newsRisk?: number | null
-}
-interface Feed {
-  finishedMs?: number; fixtures?: number; leagues?: string[]; prices?: number; rated?: number; hoursAhead?: number
-  published?: FeedPick[]; held?: FeedPick[]; withdrawn?: Withdrawn[]; paused?: { reason: string } | null
-  record?: { hitRate: number | null; expected: number | null; won: number; lost: number; settled: number; profit: number; worstWeek: number | null } | null
-}
-interface Withdrawn {
-  eventId: string; fixture: string; league: string; pick: string; marketId: string; outcomeId: string
-  specifier: string; publishedOdds: number; odds: number; fair: number; startMs: number; noLongerValue: boolean
-}
-
-export const priceHref = (p: { eventId: string; marketId: string; outcomeId: string; specifier?: string }) =>
-  `/price/${encodeURIComponent(p.eventId)}/${p.marketId}/${p.outcomeId}/${encodeURIComponent(p.specifier || '-')}`
-
-/** "@ 1.95" with how the price moved since booker published it. */
-export function Price({ p }: { p: FeedPick }) {
-  const from = p.publishedOdds
-  const moved = from != null && Math.abs(from - p.odds) >= 0.005
-  const down = moved && p.odds < (from as number)
-  return (
-    <Link to={priceHref(p)} className="price-cell" onClick={(e) => e.stopPropagation()} title="Price history and other bookmakers">
-      <span className="mono">@ {fmtOdds(p.odds)}</span>
-      {moved ? (
-        <span className={`price-move ${down ? 'down' : 'up'}`}>
-          {down ? '▼' : '▲'} {fmtOdds(from)}
-        </span>
-      ) : <span className="t3">steady</span>}
-    </Link>
-  )
-}
-
-export function AddButton({ p, size = 'sm', variant }: { p: Pick; size?: string; variant?: 'hero' }) {
-  const inSlip = useBasket().some((x) => x.eventId === p.eventId && x.outcomeId === p.outcomeId && x.marketId === p.marketId)
-  const toast = useToast()
-  const cls = variant === 'hero'
-    ? `btn ${size} ${inSlip ? 'hero-btn-ghost' : 'hero-btn-pri'}`
-    : `btn ${size} ${inSlip ? 'inv' : ''}`
-  return (
-    <button type="button" className={cls} aria-pressed={inSlip}
-      onClick={(e) => {
-        e.stopPropagation()
-        if (inSlip) { basket.remove(p.eventId); return }
-        const replaced = basket.get().some((x) => x.eventId === p.eventId)
-        basket.add(p)
-        toast(replaced ? 'Replaced the other pick from this match' : 'Added to your booking slip', 'ok')
-      }}>
-      {inSlip ? <><Icon d={ICONS.check2} size={14} />In slip</> : <><Icon d={ICONS.plus} size={14} />Add to slip</>}
-    </button>
-  )
-}
-
-type Day = 'all' | 'today' | 'tomorrow' | 'weekend'
-const MARKETS: [string, string][] = [['all', 'All markets'], ['1', 'Match result'], ['10', 'Double chance'], ['11', 'Draw no bet'], ['18', 'Goals']]
-
-function dayOf(iso: string): Day[] {
-  const d = new Date(iso), t = new Date(), m = new Date(); m.setDate(t.getDate() + 1)
-  const out: Day[] = ['all']
-  if (d.toDateString() === t.toDateString()) out.push('today')
-  if (d.toDateString() === m.toDateString()) out.push('tomorrow')
-  if (d.getDay() === 0 || d.getDay() === 6) out.push('weekend')
-  return out
-}
+export type { FeedPick } from '../lib/feed'
+export { priceHref } from '../lib/feed'
 
 export const marketName = (m: string) => m.replace(/\s*\(.*\)$/, '').replace('1X2', 'Match result')
 
@@ -103,472 +28,198 @@ export const singleTicket = (p: Pick): Ticket => ({
   avgEdge: p.edge, expectedReturn: p.winProb != null ? p.winProb * p.odds - 1 : null, selections: [p], booking: null,
 })
 
-function MatchdayHero({ picks }: { picks: FeedPick[] }) {
-  const reduced = useBookerReducedMotion()
-  const [idx, setIdx] = useState(0)
-  // The spotlight is for picks nothing argues against: a briefing that flagged news risk (50%+) keeps a pick
-  // in the list but out of the hero.
-  const top = picks.filter((p) => !(p.newsRisk != null && p.newsRisk >= 0.5)).slice(0, 3)
-  useEffect(() => { if (idx >= top.length) setIdx(0) }, [idx, top.length])
-  const p = top[idx]
-  if (!p) return null
-  const [home, away] = splitFixture(p.fixture)
-  const ko = kickoff(p.startTime)
-  const from = p.publishedOdds
-  const moved = from != null && Math.abs(from - p.odds) >= 0.005
+const minsAgo = (ms?: number) => (ms ? Math.max(1, Math.round((Date.now() - ms) / 60000)) : null)
 
-  return (
-    <section className="hero-card" aria-label="Matchday spotlight">
-      <MatchPitchBackdrop />
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={p.eventId}
-          className="hero-inner"
-          initial={reduced ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={reduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-          transition={{ duration: 0.24, ease: EASE_OUT }}
-        >
-          <div>
-            <div className="hero-top">
-              <span className="hero-pill"><Icon d={ICONS.zap} size={12} />Spotlight · #{idx + 1} edge</span>
-              <span className="hero-meta">{p.league} · {ko.day} {ko.time}</span>
-              {top.length > 1 && (
-                <span className="hero-nav">
-                  <span className="hero-meta tnum">{idx + 1} / {top.length}</span>
-                  <button type="button" aria-label="Previous spotlight" onClick={() => setIdx((i) => (i - 1 + top.length) % top.length)}>
-                    <Icon d={ICONS.arrowLeft} size={14} />
-                  </button>
-                  <button type="button" aria-label="Next spotlight" onClick={() => setIdx((i) => (i + 1) % top.length)}>
-                    <Icon d={ICONS.arrowRight} size={14} />
-                  </button>
-                </span>
-              )}
-            </div>
-
-            <div className="hero-matchup">
-              <div className="hero-vs">
-                <TeamShield name={home} size={46} />
-                <span>vs</span>
-                <TeamShield name={away || home} size={46} />
-              </div>
-              <div className="hero-title">
-                <Link to={`/match/${encodeURIComponent(p.eventId)}`}>{home} v {away}</Link>
-                <div className="hero-forms">
-                  <span>{p.confidenceLabel} confidence</span>
-                  <span>·</span>
-                  <span>Win chance {pct0(p.winProb)} · model {pct0(p.modelProb)}, bookmaker {pct0(p.bookProb)}</span>
-                  {p.fair != null && <><span>·</span><span className="mono">Fair {fmtOdds(p.fair)}</span></>}
-                </div>
-              </div>
-            </div>
-
-            <div className="hero-pickbar">
-              <div className="hero-pick-main">
-                <b>{p.pick}</b>
-                <span>{marketName(p.market)}{moved ? ` · moved from ${fmtOdds(from)}` : ''}</span>
-              </div>
-              <Link to={priceHref(p)} className="hero-odds" title="Price history and comparison">
-                @ {fmtOdds(p.odds)}
-              </Link>
-              <div className="hero-acts">
-                <AddButton p={p} size="sm" variant="hero" />
-                <Link className="btn sm hero-btn-ghost" to={`/match/${encodeURIComponent(p.eventId)}`}>
-                  Match analysis <Icon d={ICONS.arrowRight} size={14} />
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          <HeroGauge model={p.modelProb} book={p.bookProb} blended={p.winProb} edge={p.edge} />
-        </motion.div>
-      </AnimatePresence>
-    </section>
-  )
-}
-
-function Why({ p }: { p: FeedPick }) {
-  return (
-    <div className="why">
-      <div>
-        <h4>Why the model priced it here</h4>
-        <ul className="factors-l">
-          {(p.factors ?? []).map((f) => <li key={f.k}><span className="k">{f.k}</span><span className="tnum">{f.v}</span></li>)}
-          {p.fair != null && <li><span className="k">Fair price</span><span className="tnum">{fmtOdds(p.fair)} · below this there’s no value</span></li>}
-        </ul>
-        {p.guard && <p className="guard"><Icon d={ICONS.shield} size={15} style={{ color: 'var(--pos)', flex: 'none' }} />{p.guard}</p>}
-        <div className="why-acts">
-          <Link className="btn sm" to={`/match/${encodeURIComponent(p.eventId)}`}>Open match page</Link>
-          <Link className="btn sm" to={priceHref(p)}>Price history</Link>
-          <AddButton p={p} />
-          <PostToX t={singleTicket(p)} />
-        </div>
-      </div>
-      <div>
-        <h4>AI news briefing <Q>Team news found by web search and summarised by AI. Context only: it never changes the model’s numbers. Its risk flags are graded in Model lab.</Q></h4>
-        <div className="brief"><ResearchPanel p={p} /></div>
-      </div>
-    </div>
-  )
-}
-
-function MatchCard({ p, open, topPick, onToggle }: { p: FeedPick; open: boolean; topPick?: boolean; onToggle: () => void }) {
-  const [home, away] = splitFixture(p.fixture)
-  const ko = kickoff(p.startTime)
-  return (
-    <article className={`card mcard${topPick ? ' top-pick' : ''}`}>
-      <div className="mcard-head">
-        <span className="mcard-league">{p.league}</span>
-        <span className="mcard-ko tnum">{ko.day} · {ko.time}</span>
-        <span className="mcard-edge tnum">{signedPct(p.edge)} edge</span>
-      </div>
-
-      <Link className="mcard-teams" to={`/match/${encodeURIComponent(p.eventId)}`}>
-        <div className="mcard-team">
-          <TeamShield name={home} size={28} />
-          <b>{home}</b>
-          <FormSquares form={p.formHome} />
-        </div>
-        <div className="mcard-team">
-          <TeamShield name={away || home} size={28} />
-          <b>{away}</b>
-          <FormSquares form={p.formAway} />
-        </div>
-      </Link>
-
-      <div className="mcard-pick">
-        <div className="mcard-pick-l">
-          <b>{p.pick}</b>
-          <span>{marketName(p.market)}</span>
-        </div>
-        <div className="mcard-pick-r">
-          <Price p={p} />
-          <AddButton p={p} />
-        </div>
-      </div>
-
-      <div className="mcard-metrics">
-        <ModelBook model={p.modelProb} book={p.bookProb} blended={p.winProb} />
-        <div className="mcard-conf">
-          <ConfBars level={p.confidence} />
-          <span>{p.confidenceLabel}</span>
-        </div>
-      </div>
-
-      <div className="mcard-foot">
-        <button className="btn ghost sm" type="button" onClick={onToggle} aria-expanded={open} style={{ padding: '0 8px' }}>
-          <Icon d={ICONS.chevron} size={15} className={`chev${open ? ' open' : ''}`} style={{ transform: open ? 'rotate(180deg)' : undefined }} />
-          {open ? 'Hide reasoning' : 'Why this pick?'}
-        </button>
-        <Link className="btn ghost sm" to={`/match/${encodeURIComponent(p.eventId)}`} style={{ padding: '0 8px' }}>
-          Match <Icon d={ICONS.arrowRight} size={14} />
-        </Link>
-      </div>
-      <SmoothCollapse open={open}><Why p={p} /></SmoothCollapse>
-    </article>
-  )
-}
-
-function Row({ p, open, topPick, onToggle }: { p: FeedPick; open: boolean; topPick?: boolean; onToggle: () => void }) {
-  const ko = kickoff(p.startTime)
-  const [home, away] = splitFixture(p.fixture)
-  return (
-    <div className={`pred-row${open ? ' open' : ''}${topPick ? ' top-pick' : ''}`}>
-      <div className="pred-grid" onClick={onToggle}>
-        <div className="ko"><b className="tnum">{ko.time}</b><span>{ko.day}</span><span className="lg">{p.league}</span></div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-          <Link className="fx-name ptable-team" to={`/match/${encodeURIComponent(p.eventId)}`} onClick={(e) => e.stopPropagation()}>
-            <TeamShield name={home} size={22} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{home} v {away}</span>
-          </Link>
-          <span className="t2" style={{ fontSize: 13 }}>
-            {p.pick} <span className="t3">· {marketName(p.market)}</span>
-            {topPick && <span className="badge b-pos" style={{ marginLeft: 6, height: 18, fontSize: 11 }}>Top edge</span>}
-          </span>
-        </div>
-        <Price p={p} />
-        <ModelBook model={p.modelProb} book={p.bookProb} blended={p.winProb} />
-        <span className="edge-big tnum pos">{signedPct(p.edge)}</span>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-          <ConfBars level={p.confidence} /><span className="t2" style={{ fontSize: 12 }}>{p.confidenceLabel}</span>
-        </div>
-        <AddButton p={p} />
-        <button type="button" className="btn ghost sm icon" aria-expanded={open} aria-label={open ? 'Hide reasoning' : 'Why this pick?'}
-          onClick={(e) => { e.stopPropagation(); onToggle() }}>
-          <Icon d={ICONS.chevron} size={16} className="chev" />
-        </button>
-      </div>
-      <SmoothCollapse open={open}><Why p={p} /></SmoothCollapse>
-    </div>
-  )
-}
-
-export default function Predictions() {
+export default function Predictions({ tab }: { tab?: string }) {
   const { scanVersion, startScan, status } = useStatus()
   const admin = !!useAuth().user?.admin
   const nav = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [feed, setFeed] = useState<Feed | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const [day, setDay] = useState<Day>('all')
-  const [league, setLeague] = useState(() => searchParams.get('league') || 'all')
-  const [market, setMarket] = useState('all')
-  const [minConf, setMinConf] = useState(1)
-  const [rank, setRank] = useState<'edge' | 'conf'>('edge')
-  const [view, setView] = useState<'cards' | 'table'>(() => (localStorage.getItem('booker.predView') === 'table' ? 'table' : 'cards'))
-  const [openId, setOpenId] = useState<string | null>(null)
   const toast = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
 
-  useEffect(() => {
-    const q = searchParams.get('league')
-    if (q) setLeague(q)
-  }, [searchParams])
+  const [feed, setFeed] = useState<Feed | null>(null)
+  const [fixtures, setFixtures] = useState<Fixture[]>([])
+  const [heldRecord, setHeldRecord] = useState<HeldRecord | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [day, setDay] = useState(() => dayKey(Date.now()))
+  const [filters, setFilters] = useState<Filters>(() => ({
+    day: 'all', league: searchParams.get('league') || 'all', market: 'all', minConf: 1, rank: 'edge',
+  }))
 
-  const pickLeague = (next: string) => {
-    setLeague(next)
-    if (next === 'all') {
-      if (searchParams.has('league')) { const p = new URLSearchParams(searchParams); p.delete('league'); setSearchParams(p, { replace: true }) }
-    } else {
-      setSearchParams({ league: next }, { replace: true })
-    }
-  }
-  const changeView = (v: 'cards' | 'table') => {
-    setView(v)
-    try { localStorage.setItem('booker.predView', v) } catch { /* private mode */ }
-  }
+  const view: 'picks' | 'all' | 'held' = tab === 'all' ? 'all' : tab === 'held' ? 'held' : 'picks'
 
   const load = useCallback(async () => {
-    try { setFeed(await api<Feed>('/api/predictions')); setErr(null) } catch (e) { setErr(errorText(e)) }
+    setLoading(true)
+    try {
+      setFeed(await api<Feed>('/api/predictions'))
+      setErr(null)
+    } catch (e) {
+      setErr(errorText(e))
+    } finally {
+      setLoading(false)
+    }
   }, [])
   useEffect(() => { if (scanVersion !== null) load() }, [scanVersion, load])
 
-  const pub = feed?.published ?? []
+  // The fixture rows behind the day's picks. A failure here leaves the picks alone.
+  useEffect(() => {
+    let live = true
+    api<FixtureFeed>('/api/fixtures?days=5')
+      .then((f) => { if (live) setFixtures(f.fixtures ?? []) })
+      .catch(() => { if (live) setFixtures([]) })
+    return () => { live = false }
+  }, [scanVersion])
+
+  // Only the held-back view needs the held record, so it is fetched only there.
+  useEffect(() => {
+    if (view !== 'held' || heldRecord) return
+    let live = true
+    api<{ held?: HeldRecord }>('/api/record?period=30')
+      .then((r) => { if (live && r.held) setHeldRecord(r.held) })
+      .catch(() => { /* the table is still worth showing without it */ })
+    return () => { live = false }
+  }, [view, heldRecord])
+
+  useEffect(() => {
+    const q = searchParams.get('league')
+    if (q) setFilters((f) => (f.league === q ? f : { ...f, league: q }))
+  }, [searchParams])
+
+  const published = useMemo(() => feed?.published ?? [], [feed])
   const leagues = useMemo(() => {
     const n = new Map<string, number>()
-    pub.forEach((p) => n.set(p.league, (n.get(p.league) ?? 0) + 1))
-    return [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([l]) => l)
-  }, [pub])
-  const rows = useMemo(() => pub
-    .filter((p) => dayOf(p.startTime).includes(day) && (league === 'all' || p.league === league)
-      && (market === 'all' || p.marketId === market) && p.confidence >= minConf)
-    .sort((a, b) => rank === 'edge' ? (b.edge ?? 0) - (a.edge ?? 0) : b.confidence - a.confidence || (b.winProb - a.winProb)),
-  [pub, day, league, market, minConf, rank])
-  const held = (feed?.held ?? []).filter((p) => dayOf(p.startTime).includes(day))
-  const avgEdge = rows.length ? rows.reduce((a, p) => a + (p.edge ?? 0), 0) / rows.length : null
-  const edgeBars = useMemo(() => rows.slice(0, 7).map((p) => (p.edge ?? 0) * 100), [rows])
-  const tickerItems = useMemo<TickerItem[]>(() => {
-    const items: TickerItem[] = []
-    pub.slice(0, 10).forEach((p) => {
-      const moved = p.publishedOdds != null && Math.abs(p.publishedOdds - p.odds) >= 0.005
-      const down = moved && p.odds < (p.publishedOdds as number)
-      const [h, a] = splitFixture(p.fixture)
-      items.push({
-        id: p.eventId,
-        label: `${h.split(' ')[0]} v ${a.split(' ')[0]}`,
-        detail: `${p.pick} @ ${fmtOdds(p.odds)}`,
-        badge: moved ? `${down ? '▼' : '▲'} ${fmtOdds(p.publishedOdds)}` : signedPct(p.edge),
-        tone: moved ? (down ? 'wrn' : 'pos') : 'pos',
-        href: moved ? priceHref(p) : `/match/${encodeURIComponent(p.eventId)}`,
-      })
-    })
-    return items
-  }, [pub])
+    published.forEach((p) => n.set(p.league, (n.get(p.league) ?? 0) + 1))
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l)
+  }, [published])
 
-  const rec = feed?.record
-  const bt = useBacktest()
+  const rows = useMemo(() => published
+    .filter((p) => dayOf(p.startTime).includes(filters.day)
+      && (filters.league === 'all' || p.league === filters.league)
+      && (filters.market === 'all' || p.marketId === filters.market)
+      && p.confidence >= filters.minConf)
+    .sort((a, b) => (filters.rank === 'edge'
+      ? (b.edge ?? 0) - (a.edge ?? 0)
+      : b.confidence - a.confidence || (b.winProb ?? 0) - (a.winProb ?? 0))),
+  [published, filters])
+
+  const onFilter = (next: Partial<Filters>) => {
+    setFilters((f) => ({ ...f, ...next }))
+    if (next.league !== undefined) {
+      const p = new URLSearchParams(searchParams)
+      if (next.league === 'all') p.delete('league'); else p.set('league', next.league)
+      setSearchParams(p, { replace: true })
+    }
+  }
+  const clearFilters = () => {
+    setFilters({ day: 'all', league: 'all', market: 'all', minConf: 1, rank: 'edge' })
+    const p = new URLSearchParams(searchParams)
+    p.delete('league')
+    setSearchParams(p, { replace: true })
+  }
+
+  const copyList = async () => {
+    const list = rows.length ? rows : published
+    if (!list.length) return
+    const text = `booker predictions, ${new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}\n`
+      + list.slice(0, 10).map((p) => `${p.fixture}: ${p.pick} @ ${fmtOdds(p.odds)}`).join('\n')
+      + '\n18+. A booking code only reserves a betslip, it never places a bet.'
+    try { await navigator.clipboard.writeText(text); toast('Copied', 'ok') } catch { toast("Couldn't copy", 'err') }
+  }
+
   const running = !!status?.scan.running
-  const today = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
+  const neverScanned = !running && !feed?.finishedMs && !published.length && status?.lastScanMs == null
+  const scanError = status?.scan.error && !running ? status.scan.error : null
+  const held = feed?.held ?? []
+
+  if (feed?.paused) {
+    return (
+      <div data-bk className="flex flex-col gap-5">
+        <PicksPaused reason={feed.paused.reason} />
+        <Legal />
+      </div>
+    )
+  }
 
   return (
-    <>
-      <MarketTicker items={tickerItems} onSelect={(href) => nav(href)} />
+    <div data-bk className="flex flex-col gap-5">
+      {err && <div className="rounded-panel bg-coral px-5 py-4 font-semibold text-coral-ink">Couldn't reach booker: {err}</div>}
+      {scanError && <ScanFailed error={scanError} sinceMs={feed?.finishedMs} onRetry={admin ? () => startScan() : undefined} />}
+      {running && <ScanRunning />}
+      {neverScanned && !running && (
+        <BeforeFirstScan admin={admin} onScan={() => startScan()} />
+      )}
 
-      <PageHead
-        eyebrow={<>{today}{feed?.fixtures != null && <> · {feed.fixtures} fixtures scanned</>}</>}
-        title="Value predictions"
-        sub="Every pick comes from the model, and every pick is graded in public, including the ones it held back.">
-        <span className="t3" style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span className="ok-dot" style={{ width: 6, height: 6 }} />Updated {ago(feed?.finishedMs)}
-        </span>
-        <button className="btn" type="button" disabled={!rows.length} onClick={async () => {
-          const text = `booker value predictions, ${today}\n` + rows.slice(0, 5).map((p) => `${p.fixture}: ${p.pick} @ ${fmtOdds(p.odds)} (edge ${signedPct(p.edge)})`).join('\n')
-          try { await navigator.clipboard.writeText(text); toast('Top predictions copied to share', 'ok') } catch { toast('Couldn’t copy', 'err') }
-        }}><Icon d={ICONS.share} size={16} />Share</button>
-        {admin && (
-          <button className="btn pri" type="button" disabled={running} onClick={() => startScan()}>
-            {running ? 'Scanning…' : <>Run a scan <span className="kbd">⌘↵</span></>}
-          </button>
-        )}
-      </PageHead>
-
-      {err && <div className="note-box neg">{err}</div>}
-      {feed?.paused && <div className="note-box"><b>Publishing is paused.</b> {feed.paused.reason || 'New picks are hidden while the team checks something.'} Settled records stay public.</div>}
-      <ScanPanel />
-      {status?.scan.error && !running && <div className="note-box neg">The last scan failed: {status.scan.error}. The previous predictions are still shown.</div>}
-
-      {rows.length > 0 && <MatchdayHero picks={rows} />}
-
-      <section className="grid-stats four stagger" aria-label="Summary">
-        <StatCard
-          k="Published"
-          icon={ICONS.zap}
-          v={<><NumberRoll value={rows.length} format={(n) => String(Math.round(n))} ms={380} /> <small>of {feed?.fixtures ?? 0} scanned</small></>}
-          spark={feed?.fixtures ? <MiniRatio a={rows.length / Math.max(1, rows.length + held.length)} /> : undefined}
-          s={`${held.length} held back by the caution rules`}
-        />
-        <StatCard
-          k="Average edge"
-          icon={ICONS.trendUp}
-          tone="pos"
-          v={avgEdge == null ? '–' : <NumberRoll value={avgEdge} format={(n) => signedPct(n)} ms={420} />}
-          spark={edgeBars.length > 1 ? <MiniBars values={edgeBars} /> : undefined}
-          s="Model price vs bookmaker price"
-          help="Edge = the model’s win chance × the odds − 1. +6% means that, if the model is right, every ₦100 staked returns ₦106 on average."
-        />
-        <StatCard
-          k="Hit rate · last 30 days"
-          icon={ICONS.target}
-          v={rec?.hitRate == null ? '–' : <><NumberRoll value={rec.hitRate} format={pct0} ms={480} /> <small>vs {pct0(rec.expected)} expected</small></>}
-          spark={rec?.hitRate != null ? <MiniRatio a={rec.hitRate} b={rec.expected ?? undefined} /> : undefined}
-          s={rec?.settled ? `${rec.won} won · ${rec.lost} lost in the last 30 days` : 'No predictions settled in the last 30 days'}
-        />
-        <StatCard
-          k="Profit · last 30 days"
-          icon={ICONS.record}
-          tone={rec && rec.profit < 0 ? 'neg' : rec?.settled ? 'pos' : ''}
-          v={rec?.settled ? <><NumberRoll value={rec.profit} format={(n) => units(n)} ms={480} /> <small>units</small></> : '–'}
-          s={rec?.worstWeek != null ? `1 unit per pick · worst week ${units(rec.worstWeek)}` : '1 unit staked on every published pick'}
-          help="Profit if you’d staked 1 unit on every published prediction at the odds shown when it was published. Losses count in full."
-        />
-      </section>
-
-      {/* Until the live record has enough settled picks to mean much, show the replay test instead. */}
-      {bt && (rec?.settled ?? 0) < 50 && <BacktestProof bt={bt} title={rec?.settled ? `Only ${rec.settled} live picks settled so far · tested on past matches` : 'No live picks settled yet · tested on past matches'} />}
-
-      <section className="filters" aria-label="Filters">
-        <Seg<Day> label="Day" value={day} onChange={setDay} options={[['all', 'All'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['weekend', 'Weekend']]} />
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button type="button" className={`chip${league === 'all' ? ' on' : ''}`} onClick={() => pickLeague('all')}>All leagues</button>
-          {leagues.map((l) => <button key={l} type="button" className={`chip${league === l ? ' on' : ''}`} onClick={() => pickLeague(l)}>{l}</button>)}
-          {league !== 'all' && !leagues.includes(league) && (
-            <button type="button" className="chip on" onClick={() => pickLeague('all')}>{league} ×</button>
-          )}
-        </div>
-        <select className="pick-sel" value={market} onChange={(e) => setMarket(e.target.value)} aria-label="Market">
-          {MARKETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <select className="pick-sel" value={minConf} onChange={(e) => setMinConf(+e.target.value)} aria-label="Confidence">
-          <option value={1}>Any confidence</option><option value={3}>Medium+</option><option value={4}>High+</option>
-        </select>
-        <span className="grow" />
-        <Seg label="Rank by" value={rank} onChange={setRank} options={[['edge', 'Edge'], ['conf', 'Confidence']]} />
-        {/* Phones always get cards, so the switch would only mislead there. */}
-        <span className="layout-toggle">
-          <Seg<'cards' | 'table'> label="Layout" value={view} onChange={changeView} options={[
-            ['cards', <span key="c" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Icon d={ICONS.grid} size={13} />Cards</span>],
-            ['table', <span key="t" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Icon d={ICONS.list} size={13} />Table</span>],
-          ]} />
-        </span>
-      </section>
-
-      {!feed && !err ? (
-        <section className="mfeed-grid">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="sk" style={{ height: 220, borderRadius: 14 }} />)}
-        </section>
-      ) : !pub.length ? (
-        <section className="card">
-          <EmptyState scene="radar" title={running ? 'The first scan is running' : 'No predictions yet'}>
-            <p>{running ? 'Predictions appear here as soon as it finishes, usually within a minute.'
-              : 'booker scans every upcoming top-league match, prices it, and publishes only the picks with clear value. Run a scan to see today’s.'}</p>
-            {!running && admin && <button className="btn pri" type="button" onClick={() => startScan()}>Run a scan</button>}
-          </EmptyState>
-        </section>
-      ) : !rows.length ? (
-        <section className="card">
-          <EmptyState title="Nothing matches these filters">
-            <p>{pub.length} prediction{pub.length === 1 ? '' : 's'} published in this scan. Try another day, league or market.</p>
-            <button className="btn" type="button" onClick={() => { setDay('all'); pickLeague('all'); setMarket('all'); setMinConf(1) }}>Clear filters</button>
-          </EmptyState>
-        </section>
-      ) : view === 'cards' ? (
-        <section className="mfeed-grid stagger" aria-label="Predictions">
-          {rows.map((p, idx) => (
-            <MatchCard
-              key={p.eventId}
-              p={p}
-              topPick={rank === 'edge' && idx === 0 && (p.edge ?? 0) >= 0.08}
-              open={openId === p.eventId}
-              onToggle={() => setOpenId((o) => (o === p.eventId ? null : p.eventId))}
-            />
-          ))}
-        </section>
-      ) : (
+      {view === 'picks' && !neverScanned && (
         <>
-          <section className="card ptable" aria-label="Predictions" style={{ overflowX: 'auto' }}>
-            <div style={{ minWidth: 860 }}>
-              <div className="pred-grid pred-head eyebrow">
-                <span>Kick-off</span><span>Fixture · pick</span><span>Odds</span><Legend short />
-                <span>Edge</span><span>Confidence</span><span /><span />
-              </div>
-              <div className="stagger">
-                {rows.map((p, idx) => (
-                  <Row key={p.eventId} p={p} topPick={rank === 'edge' && idx === 0 && (p.edge ?? 0) >= 0.08}
-                    open={openId === p.eventId} onToggle={() => setOpenId((o) => (o === p.eventId ? null : p.eventId))} />
-                ))}
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <p className="flex items-center gap-2.5 font-semibold">
+              <span aria-hidden="true" className="bk-pulse inline-block h-2.5 w-2.5 rounded-pill bg-green" />
+              <span>
+                All {published.length} prediction{published.length === 1 ? '' : 's'}
+                {feed?.finishedMs && <span className="text-ink-soft"> · checked {minsAgo(feed.finishedMs)} min ago</span>}
+              </span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/predictions/all" className={btn('secondary', 'md')}>All predictions</Link>
+              {admin && (
+                <button type="button" disabled={running} onClick={() => startScan()} className={btn('primary', 'md')}>
+                  {running ? 'Checking…' : 'Scan now'}
+                </button>
+              )}
             </div>
-          </section>
-          <section className="pcards stagger">
-            {rows.map((p, idx) => (
-              <MatchCard
-                key={p.eventId}
-                p={p}
-                topPick={rank === 'edge' && idx === 0 && (p.edge ?? 0) >= 0.08}
-                open={openId === p.eventId}
-                onToggle={() => setOpenId((o) => (o === p.eventId ? null : p.eventId))}
-              />
-            ))}
-          </section>
+          </div>
+          <Picks feed={feed} fixtures={fixtures} loading={loading} day={day} onDay={setDay} />
+          {held.length > 0 && (
+            <section className="rounded-panel bg-panel-quieter px-6 py-5 bk-rise">
+              <p className="text-xl font-extrabold">{held.length} pick{held.length === 1 ? '' : 's'} held back.</p>
+              <p className="mt-1 font-medium text-ink-soft">
+                booker didn't trust the price or the data. They are still graded.
+              </p>
+              <Link to="/predictions/held" className={`${btn('secondary', 'md', 'bg-panel')} mt-3.5`}>See why</Link>
+            </section>
+          )}
         </>
       )}
 
-      {(feed?.withdrawn ?? []).filter((w) => w.noLongerValue).length > 0 && (
-        <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="sec-h">
-            <h2>No longer value</h2>
-            <span className="t3" style={{ fontSize: 13 }}>Published earlier, but the price has fallen below fair, so booker withdrew them. They still count in the record from the moment they were published.</span>
+      {view === 'all' && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5">
+            <h1 className="text-[46px] font-black leading-[50px] tracking-[-0.045em] bk-rise">All predictions</h1>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={copyList} disabled={!published.length} className={btn('secondary', 'lg')}>
+                <Icon d={ICONS.share} size={20} />Copy list
+              </button>
+              {admin && (
+                <button type="button" disabled={running} onClick={() => startScan()} className={btn('primary', 'lg')}>
+                  {running ? 'Checking…' : 'Scan now'}
+                </button>
+              )}
+            </div>
           </div>
-          <div className="held-grid stagger">
-            {(feed?.withdrawn ?? []).filter((w) => w.noLongerValue).map((w) => (
-              <Link key={`${w.eventId}${w.outcomeId}`} className="held" to={priceHref(w)} style={{ textDecoration: 'none', color: 'var(--tx)' }}>
-                <span className="t3" style={{ fontSize: 12 }}>{kickoff(w.startMs).day} · {kickoff(w.startMs).time} · {w.league}</span>
-                <b>{w.fixture.replace(' vs ', ' v ')}</b>
-                <span className="t2" style={{ fontSize: 13 }}>{w.pick} · <span className="mono">{fmtOdds(w.publishedOdds)} → {fmtOdds(w.odds)}</span> · fair {fmtOdds(w.fair)}</span>
-                <span className="why-l">Withdrawn: the price is now worse than fair.</span>
-              </Link>
-            ))}
-          </div>
-        </section>
+          <AllPredictions feed={feed} loading={loading} rows={rows} filters={filters}
+            onFilter={onFilter} leagues={leagues} onClear={clearFilters} />
+        </>
       )}
 
-      {held.length > 0 && (
-        <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="sec-h">
-            <h2>Held back today</h2>
-            <span className="t3" style={{ fontSize: 13 }}>Value the caution rules wouldn’t publish. Still logged and graded in Results.</span>
-          </div>
-          <div className="held-grid stagger">
-            {held.slice(0, 12).map((p) => (
-              <Link key={p.eventId} className="held" to={`/match/${encodeURIComponent(p.eventId)}`} style={{ textDecoration: 'none', color: 'var(--tx)' }}>
-                <span className="t3" style={{ fontSize: 12 }}>{kickoff(p.startTime).day} · {kickoff(p.startTime).time} · {p.league}</span>
-                <b>{p.fixture}</b>
-                <span className="t2" style={{ fontSize: 13 }}>{p.pick} @ <span className="mono">{fmtOdds(p.odds)}</span> · win chance {pct0(p.winProb)} (model {pct0(p.modelProb)}, book {pct0(p.bookProb)})</span>
-                <span className="why-l">{p.reason}</span>
-              </Link>
-            ))}
-          </div>
-        </section>
+      {view === 'held' && <HeldBack held={held} record={heldRecord} loading={loading} />}
+
+      {view !== 'picks' && (
+        <button type="button" onClick={() => nav('/predictions')} className={`${btn('ghost', 'md')} self-start underline`}>
+          Back to the day's picks
+        </button>
       )}
-    </>
+
+      <Legal />
+    </div>
+  )
+}
+
+function Legal() {
+  return (
+    <p className="pt-2 text-[15px] font-medium text-ink-soft">
+      18+. Predictions are not guarantees. A booking code only reserves a betslip, it never places a bet.{' '}
+      <Link to="/how" className="underline">How booker works</Link>
+    </p>
   )
 }

@@ -18,8 +18,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={push}>
       {children}
-      <div className="toasts" role="status" aria-live="polite">
-        {toasts.map((t) => <div key={t.id} className={`toast ${t.tone}`}>{t.text}</div>)}
+      <div data-bk role="status" aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-5 z-[80] flex flex-col items-center gap-2 px-4">
+        {toasts.map((t) => (
+          <div key={t.id} className={`bk-rise max-w-full rounded-pill px-5 py-3 font-bold shadow-lift ${
+            t.tone === 'err' ? 'bg-coral text-coral-ink' : t.tone === 'ok' ? 'bg-deep text-white' : 'bg-panel text-ink'
+          }`}>
+            {t.text}
+          </div>
+        ))}
       </div>
     </Ctx.Provider>
   )

@@ -12,8 +12,8 @@ export const RISK_PROFILES: Record<string, RiskProfile> = {
   extra_safe: { label: 'Extra safe', kellyFraction: 0.05, maxStakePct: 0.01 },
   safe: { label: 'Safe', kellyFraction: 0.1, maxStakePct: 0.02 },
   balanced: { label: 'Balanced', kellyFraction: 0.25, maxStakePct: 0.05 },
-  greed: { label: 'Greed', kellyFraction: 0.4, maxStakePct: 0.07 },
-  gluttony: { label: 'Gluttony', kellyFraction: 0.5, maxStakePct: 0.1 },
+  greed: { label: 'Bold', kellyFraction: 0.4, maxStakePct: 0.07 },
+  gluttony: { label: 'Very bold', kellyFraction: 0.5, maxStakePct: 0.1 },
 }
 
 // Settings saved before the five levels existed.

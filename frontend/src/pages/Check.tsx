@@ -1,38 +1,36 @@
-// Check a code (docs/design/CheckCode): paste any SportyBet booking code, rate every leg against the
-// model, highlight the weakest leg, swap in safer or better-value picks, and re-book or track.
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { motion } from 'motion/react'
-import {
-  EmptyState, Icon, ICONS, ModelBook, StatCard, kickoff, pct0, signedPct, splitFixture,
-} from '../components/bk'
+// 15 to 18: check a code. Paste any SportyBet booking code, see what booker makes of every leg, swap the
+// weak ones, and get a new code. The original code is never touched. Legs that have already been played
+// keep the price they were taken at and get no model view, because there is nothing left to predict.
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { SlipCard, type Booked } from '../components/BookingSlip'
 import { StakeField } from '../components/StakeField'
-import { EASE_OUT, NumberRoll, SPRING_SNAPPY, TeamShield, useBookerReducedMotion } from '../components/motion'
-import { ResearchToggle } from '../components/Research'
 import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
+import { matchHref, splitTeams } from '../lib/feed'
 import { useStoredForm } from '../lib/forms'
 import { fmtOdds, fmtTotal } from '../lib/format'
 import { useOptions } from '../lib/options'
 import { pickWin } from '../lib/slip'
 import { useToast } from '../lib/toast'
 import type { Booking, Pick } from '../lib/types'
-import { useElapsed, useJob } from '../lib/useJob'
+import { useJob } from '../lib/useJob'
+import { CrestPair } from '../ui/pages/Picks'
+import { Card, Chip, LoadingShape, ProbBar, StatTile, btn } from '../ui/parts'
 
 const DEFAULTS = { code: '', region: 'ng' }
 
 const RESULT_WORDS: Record<string, string> = {
   won: 'Won', lost: 'Lost', void: 'Void', 'half-won': 'Half won', 'half-lost': 'Half lost',
 }
-
-const VERDICT: Record<string, [string, string]> = {
-  value: ['Good value', 'b-pos'],
-  fair: ['Fair', 'b-neu'],
-  weak: ['Weak', 'b-neg'],
-  suspect: ['Too good to trust', 'b-wrn'],
-  unrated: ['Not rated', 'b-neu'],
-  started: ['Started', 'b-inf'],
+type Tone = 'quiet' | 'lime' | 'amber' | 'coral' | 'green'
+const VERDICT: Record<string, [string, Tone]> = {
+  value: ['Good value', 'lime'],
+  fair: ['Fair', 'quiet'],
+  weak: ['Weak', 'coral'],
+  suspect: ['Too good to trust', 'amber'],
+  unrated: ['Not rated', 'quiet'],
+  started: ['Started', 'quiet'],
 }
 
 interface Leg {
@@ -42,48 +40,131 @@ interface Leg {
   started: boolean
   matchStatus?: string
   score?: string
-  /** won / lost / void for a played leg, from the same settlement rule Live and Your tickets use. */
   result?: string | null
   alternatives: Pick[]
 }
 
 interface CheckResult {
-  code: string
-  region: string
-  totalOdds: number
-  modelWinProb: number | null
-  bookWinProb: number | null
-  settledLegs?: number
-  asBooked?: boolean
-  legs: Leg[]
-  weakest: number | null
-  counts: Record<string, number>
-  notes: string[]
+  code: string; region: string; totalOdds: number
+  modelWinProb: number | null; bookWinProb: number | null
+  settledLegs?: number; asBooked?: boolean
+  legs: Leg[]; weakest: number | null; counts: Record<string, number>; notes: string[]
+}
+
+export default function Check() {
+  const form = useStoredForm('f-check', DEFAULTS)
+  const { options } = useOptions()
+  const job = useJob<CheckResult>()
+  const [runId, setRunId] = useState(0)
+  const [params] = useSearchParams()
+  const regions = options?.regions ?? ['ng', 'gh', 'ke', 'tz', 'ug', 'zm']
+  const code = String(form.values.code ?? '')
+
+  const check = (c = code) => {
+    form.set('code', c.toUpperCase())
+    form.save()
+    setRunId((n) => n + 1)
+    void job.run('/api/jobs/check',
+      { code: c.toUpperCase(), region: String(form.values.region || 'ng') },
+      `Checking ${c.toUpperCase()}`)
+  }
+
+  // A code can arrive from the search overlay.
+  useEffect(() => {
+    const q = params.get('code')
+    if (q) check(q)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params])
+
+  return (
+    <div data-bk className="flex flex-col gap-5">
+      <h1 className="text-[46px] font-black leading-[50px] tracking-[-0.045em] bk-rise">Check a code</h1>
+      <p className="font-semibold text-ink-soft">Yours, a friend's, or one you saw online.</p>
+
+      <Card>
+        <form autoComplete="off" className="flex flex-wrap items-end gap-3"
+          onSubmit={(e) => { e.preventDefault(); check() }}>
+          <label className="flex min-w-0 flex-1 flex-col gap-1 font-bold" style={{ flexBasis: 280 }}>
+            SportyBet booking code
+            <input required placeholder="e.g. NPTWUK" value={code}
+              onChange={(e) => form.set('code', e.target.value.toUpperCase())}
+              className="h-[58px] w-full rounded-pill border border-line-strong bg-panel px-5 text-2xl font-black tracking-[0.12em]" />
+          </label>
+          <label className="flex flex-col gap-1 font-bold">Country
+            <select value={String(form.values.region ?? 'ng')} onChange={(e) => form.set('region', e.target.value)}
+              className="h-[58px] rounded-pill border border-line-strong bg-panel px-4 font-semibold">
+              {regions.map((r) => <option key={r} value={r}>{r.toUpperCase()}</option>)}
+            </select>
+          </label>
+          <button type="submit" disabled={job.running} className={btn('primary', 'lg')}>
+            {job.running ? 'Checking…' : 'Check it'}
+          </button>
+        </form>
+      </Card>
+
+      {job.state.status === 'idle' && (
+        <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))' }}>
+          {[['1', 'booker rates every pick'], ['2', 'It points out the weak ones'], ['3', 'Swap them and get a new code']]
+            .map(([n, t], i) => (
+              <Card key={n} delay={i * 0.05}>
+                <div className="text-4xl font-black leading-10 tracking-[-0.04em] text-green">{n}</div>
+                <p className="mt-2 text-lg font-bold">{t}</p>
+              </Card>
+            ))}
+        </div>
+      )}
+
+      {job.running && (
+        <section className="flex flex-wrap items-center justify-center gap-x-16 gap-y-8 bg-deep px-10 py-12 text-white"
+          style={{ borderRadius: 44 }} role="status">
+          <LoadingShape size={160} label="Checking the code" fill="var(--color-lime)" />
+          <div style={{ flex: '0 1 380px' }}>
+            <h2 className="text-[38px] font-black leading-[42px] tracking-[-0.04em]">Checking {code}</h2>
+            <p className="mt-3 text-lg font-semibold">Fetching the fixtures and pricing every market.</p>
+          </div>
+        </section>
+      )}
+
+      {job.state.status === 'error' && (
+        <Card>
+          <h2 className="text-[28px] font-black tracking-[-0.03em]">SportyBet doesn't know that code.</h2>
+          <p className="mt-2 font-medium text-ink-soft">
+            {job.state.error} {code && `It has ${code.length} characters. Check the country too.`}
+          </p>
+        </Card>
+      )}
+
+      {job.state.status === 'done' && <CheckView key={runId} d={job.state.data} />}
+
+      <p className="pt-2 text-[15px] font-medium text-ink-soft">
+        18+. Predictions are not guarantees. A booking code only reserves a betslip, it never places a bet.{' '}
+        <Link to="/how" className="underline">How booker works</Link>
+      </p>
+    </div>
+  )
 }
 
 function CheckView({ d }: { d: CheckResult }) {
-  const reduced = useBookerReducedMotion()
   const toast = useToast()
+  const { refresh } = useAccount()
   const [chosen, setChosen] = useState<number[]>(() => d.legs.map(() => -1))
-  const [status, setStatus] = useState<{ tone: 'pos' | 'neg'; text: React.ReactNode } | null>(null)
+  const [status, setStatus] = useState<{ ok: boolean; text: React.ReactNode } | null>(null)
   const [tracked, setTracked] = useState(false)
   const [bookingBusy, setBookingBusy] = useState(false)
   const [trackBusy, setTrackBusy] = useState(false)
   const [booked, setBooked] = useState<Booked | null>(null)
   const [stake, setStake] = useState('')
-  const { refresh } = useAccount()
 
   const picks = d.legs.map((l, i) => (chosen[i] >= 0 ? l.alternatives[chosen[i]] : l.pick))
-  const prod = (f: (p: Pick) => number) => picks.reduce((a, p) => a * f(p), 1)
   const swapped = chosen.some((c) => c >= 0)
   const started = d.legs.some((l) => l.started)
   const settled = d.legs.filter((l) => l.started).length
-  const total = prod((p) => p.odds)
-  // A played game has no model view: the chance covers what's left to play, or nothing.
-  const live = d.legs.map((l, i) => (chosen[i] >= 0 ? l.alternatives[chosen[i]] : l.pick)).filter((_, i) => !d.legs[i].started)
+  const total = picks.reduce((a, p) => a * p.odds, 1)
+  // A played game has no model view: the chance covers what is left to play, or nothing.
+  const live = picks.filter((_, i) => !d.legs[i].started)
   const win = live.length ? live.reduce((a, p) => a * pickWin(p), 1) : null
-  const book = live.length && live.every((p) => p.bookProb != null) ? live.reduce((a, p) => a * (p.bookProb as number), 1) : null
-  const er = win == null ? null : win * total - 1
+  const book = live.length && live.every((p) => p.bookProb != null)
+    ? live.reduce((a, p) => a * (p.bookProb as number), 1) : null
   const c = d.counts
 
   async function trackOriginal() {
@@ -94,9 +175,9 @@ function CheckView({ d }: { d: CheckResult }) {
         modelWinProb: d.modelWinProb, bookWinProb: d.bookWinProb, shareCode: d.code,
       })
       setTracked(true)
-      setStatus({ tone: 'pos', text: <>Saved to Your tickets. Follow it on the <Link to="/live">Live</Link> tab.</> })
+      setStatus({ ok: true, text: <>Saved to Your tickets. Follow it on the <Link to="/live" className="underline">Live</Link> tab.</> })
       toast('Saved to Your tickets', 'ok')
-    } catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) } finally { setTrackBusy(false) }
+    } catch (e) { setStatus({ ok: false, text: errorText(e) }) } finally { setTrackBusy(false) }
   }
 
   async function rebook() {
@@ -109,239 +190,128 @@ function CheckView({ d }: { d: CheckResult }) {
       setBooked({ booking: b, legs: picks, stake: Number(stake) || 0, totalOdds: total, win, book, createdMs: Date.now(), mode: 'acca' })
       void refresh()
       toast(`Booking code ready: ${b.shareCode}`, 'ok')
-    } catch (e) { setStatus({ tone: 'neg', text: errorText(e) }) } finally { setBookingBusy(false) }
+    } catch (e) { setStatus({ ok: false, text: errorText(e) }) } finally { setBookingBusy(false) }
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <section className="grid-stats stagger">
-        <StatCard
-          k={swapped ? 'Total odds (with swaps)' : 'Total odds'}
-          icon={ICONS.ticket}
-          v={<NumberRoll value={total} format={fmtTotal} ms={360} />}
-          s={swapped ? `was ${fmtTotal(d.totalOdds)}` : `${d.legs.length} legs · code ${d.code}`}
-        />
-        <StatCard
-          k={settled ? 'Win chance (games left)' : 'Win chance (model)'}
-          icon={ICONS.target}
-          v={win == null ? '–' : <NumberRoll value={win} format={pct0} ms={400} />}
-          s={win == null ? 'Every game has been played'
-            : settled ? `${settled} leg${settled === 1 ? '' : 's'} already settled, not counted here`
-            : swapped ? `was ${pct0(d.modelWinProb)}` : `Bookmaker implies ${pct0(d.bookWinProb)}`}
-        />
-        <StatCard
-          k="Expected return"
-          icon={ICONS.trendUp}
-          tone={er == null ? undefined : er >= 0 ? 'pos' : 'neg'}
-          v={er == null ? '–' : <NumberRoll value={er} format={(n) => signedPct(n)} ms={400} />}
-          s={er == null ? 'Nothing left to play for' : 'Per unit staked on model numbers'}
-        />
-        <StatCard
-          k="Leg verdicts"
-          icon={ICONS.check}
-          v={<>{c.value ?? 0} <small>value</small> · {c.weak ?? 0} <small>weak</small></>}
-          s={`${c.fair ?? 0} fair${c.suspect ? ` · ${c.suspect} too good to trust` : ''}${c.unrated ? ` · ${c.unrated} unrated` : ''}${c.started ? ` · ${c.started} started` : ''}`}
-        />
-      </section>
+    <div className="flex flex-col gap-5">
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))' }}>
+        <StatTile tone="lime" value={fmtTotal(total)} label="Total odds"
+          sub={swapped ? `was ${fmtTotal(d.totalOdds)}` : `${d.legs.length} match${d.legs.length === 1 ? '' : 'es'}, code ${d.code}`} />
+        <StatTile tone="mint" delay={0.05} value={win == null ? '–' : `${Math.round(win * 100)}%`}
+          label={settled ? 'Chance from here' : 'Win chance'}
+          sub={win == null ? 'Every game has been played'
+            : settled ? `${settled} of ${d.legs.length} already settled`
+              : `SportyBet implies ${d.bookWinProb == null ? '–' : `${Math.round(d.bookWinProb * 100)}%`}`} />
+        <StatTile delay={0.1} value={c.value ?? 0} label={`Good value pick${(c.value ?? 0) === 1 ? '' : 's'}`}
+          sub={(c.weak ?? 0) === 0 ? 'No weak ones' : `${c.weak} weak`} />
+        <StatTile delay={0.15} value={(c.suspect ?? 0) + (c.unrated ?? 0)} label="Not trusted or not rated"
+          sub={`${c.fair ?? 0} fair${c.started ? ` · ${c.started} started` : ''}`} />
+      </div>
 
-      {d.notes.map((n, i) => <div key={i} className="note-box">{n}</div>)}
+      {d.notes.map((n, i) => <p key={i} className="font-semibold text-ink-soft">{n}</p>)}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div className="flex flex-col gap-4">
         {d.legs.map((l, i) => {
           const p = l.pick
           const ch = chosen[i]
           const active = ch >= 0 ? l.alternatives[ch] : p
-          const [home, away] = splitFixture(p.fixture)
-          const ko = kickoff(p.startTime)
-          const [vLabel, vCls] = VERDICT[l.verdict] ?? [l.verdict, 'b-neu']
+          const [home, away] = splitTeams(p.fixture)
+          const [vLabel, vTone] = VERDICT[l.verdict] ?? [l.verdict, 'quiet' as Tone]
           return (
-            <motion.article
-              key={`${p.eventId}-${i}`}
-              className={`card leg-card${d.weakest === i ? ' weakest' : ''}`}
-              initial={reduced ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.28, delay: i * 0.04, ease: EASE_OUT }}
-            >
-              <div className="leg-card-top">
-                <div className="leg-card-match">
-                  <TeamShield name={home} size={40} />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <Link className="fx-name" to={`/match/${encodeURIComponent(p.eventId)}`} style={{ fontSize: 15 }}>
-                        {home} v {away}
-                      </Link>
-                      <span className={`badge ${vCls}`}>{vLabel}</span>
-                      {d.weakest === i && <span className="badge b-wrn">Weakest leg</span>}
-                    </div>
-                    <div style={{ marginTop: 4, fontSize: 13.5 }}>
-                      <span style={ch >= 0 ? { textDecoration: 'line-through', opacity: 0.55 } : { fontWeight: 600 }}>
-                        {p.pick} <span className="t3" style={{ fontWeight: 400 }}>· {p.market}</span>
-                      </span>
-                      {ch >= 0 && (
-                        <span className="pos" style={{ marginLeft: 8, fontWeight: 600 }}>
-                          → {active.pick} ({fmtOdds(active.odds)})
-                        </span>
-                      )}
-                    </div>
-                    <div className="t3" style={{ fontSize: 12, marginTop: 3 }}>
-                      {p.league} · {ko.day} {ko.time}
-                      {l.started && l.score && <> · <b style={{ color: 'var(--tx)' }}>{l.score}</b> {l.matchStatus}</>}
-                      {l.result && <> · <b className={l.result === 'won' ? 'pos' : l.result === 'lost' ? 'neg' : ''}>{RESULT_WORDS[l.result] ?? l.result}</b></>}
-                    </div>
+            <Card key={`${p.eventId}-${i}`} delay={Math.min(i, 8) * 0.04}
+              className={d.weakest === i ? 'ring-2 ring-coral-ink/30' : ''}>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                <CrestPair home={home} away={away} homeId={p.homeId as string} awayId={p.awayId as string} size={42} />
+                <div className="min-w-0" style={{ flex: '1 1 260px' }}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`text-[21px] font-extrabold tracking-[-0.02em] ${ch >= 0 ? 'line-through opacity-55' : ''}`}>
+                      {p.pick}
+                    </span>
+                    {ch >= 0 && <span className="text-[21px] font-extrabold text-green">→ {active.pick}</span>}
+                    <Chip tone={vTone}>{vLabel}</Chip>
+                    {d.weakest === i && <Chip tone="amber">Weakest</Chip>}
                   </div>
+                  <Link to={matchHref(p.eventId)} className="mt-0.5 block font-medium text-ink-soft no-underline">
+                    {home} v {away}
+                    {l.started && l.score ? `. ${l.score}. ${l.matchStatus ?? ''}` : ''}
+                    {l.result ? ` ${RESULT_WORDS[l.result] ?? l.result}.` : ''}
+                  </Link>
                 </div>
-
-                <div className="leg-card-nums">
-                  {!l.started && <div style={{ width: 210 }}><ModelBook model={active.modelProb} book={active.bookProb} blended={active.winProb ?? null} /></div>}
-                  <div style={{ textAlign: 'right' }}>
-                    <div className="mono" style={{ fontSize: 16, fontWeight: 700 }}>@ {fmtOdds(active.odds)}</div>
-                    {l.started ? (
-                      <div className="t3" style={{ fontSize: 12 }}>{d.asBooked ? 'price you took' : 'price now'}</div>
-                    ) : (
-                      <div className={`tnum ${(active.edge ?? 0) >= 0 ? 'pos' : 'neg'}`} style={{ fontSize: 12.5, fontWeight: 600 }}>
-                        {signedPct(active.edge)} edge
-                      </div>
-                    )}
-                  </div>
-                  {!l.started && <ResearchToggle p={active} />}
-                </div>
+                <strong className="text-2xl font-black tabular-nums">{fmtOdds(active.odds)}</strong>
               </div>
 
-              {l.warning && <div className="note-box wrn" style={{ margin: 0 }}>{l.warning}</div>}
+              {l.warning && (
+                <p className="mt-3 rounded-[20px] bg-amber px-4 py-3 font-semibold text-amber-ink">{l.warning}</p>
+              )}
 
-              {!!l.alternatives.length && (
-                <div className="swap-list">
-                  <span className="eyebrow">Suggested swaps for this match</span>
-                  {l.alternatives.map((a, j) => (
-                    <div key={j} className={`swap-card${ch === j ? ' on' : ''}`}>
-                      <div className="grow">
-                        <b>{a.pick}</b> <span className="t3">· {a.market}</span>
-                        {a.why && <div className="t2" style={{ fontSize: 12, marginTop: 2 }}>{a.why}</div>}
-                      </div>
-                      <span className="mono" style={{ fontWeight: 700 }}>@ {fmtOdds(a.odds)}</span>
-                      <span className={`badge ${(a.edge ?? 0) >= 0 ? 'b-pos' : 'b-neu'} tnum`}>{signedPct(a.edge)}</span>
-                      <button
-                        type="button"
-                        className={`btn sm ${ch === j ? 'inv' : ''}`}
-                        disabled={!!booked}
-                        onClick={() => setChosen((cs) => cs.map((x, k) => (k === i ? (x === j ? -1 : j) : x)))}
-                      >
-                        {ch === j ? 'Undo swap' : 'Use swap'}
-                      </button>
-                    </div>
-                  ))}
+              {!l.started && (
+                <div className="mt-3 grid gap-2">
+                  <ProbBar label="booker" value={pickWin(active)} />
+                  <ProbBar label="SportyBet" value={active.bookProb} tone="#8AA394" />
                 </div>
               )}
-            </motion.article>
+
+              {!!l.alternatives.length && (
+                <div className="mt-4">
+                  <h3 className="font-bold">You could swap it for</h3>
+                  <ul className="mt-2 flex flex-col gap-2">
+                    {l.alternatives.map((a, j) => (
+                      <li key={j} className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[22px] px-3.5 py-2.5 ${
+                        ch === j ? 'bg-mint' : 'bg-panel-quiet'
+                      }`}>
+                        <span className="min-w-0" style={{ flex: '1 1 220px' }}>
+                          <span className="block font-extrabold">{a.pick}</span>
+                          {a.why && <span className="block font-medium text-ink-soft">{a.why}</span>}
+                        </span>
+                        {a.edge != null && (
+                          <Chip tone={a.edge >= 0 ? 'lime' : 'quiet'}>
+                            {a.edge >= 0 ? '+' : ''}{Math.round(a.edge * 100)}%
+                          </Chip>
+                        )}
+                        <strong className="text-lg font-black tabular-nums">{fmtOdds(a.odds)}</strong>
+                        <button type="button" disabled={!!booked}
+                          onClick={() => setChosen((cs) => cs.map((x, k) => (k === i ? (x === j ? -1 : j) : x)))}
+                          className={btn(ch === j ? 'primary' : 'secondary', 'sm', ch === j ? '' : 'bg-panel')}>
+                          {ch === j ? 'Undo' : 'Swap'}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </Card>
           )
         })}
       </div>
 
       {booked ? (
-        <div style={{ maxWidth: 460 }}>
-          <SlipCard s={booked} />
-        </div>
+        <div className="max-w-[460px]"><SlipCard s={booked} /></div>
       ) : (
-        <motion.div
-          className="card"
-          style={{ padding: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}
-          initial={reduced ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={SPRING_SNAPPY}
-        >
-          <div style={{ flex: 1, minWidth: 220, fontSize: 13.5 }}>
-            {status ? <span className={status.tone}>{status.text}</span>
-              : started ? <span className="t2">{settled} game{settled === 1 ? ' has' : 's have'} been played, so this ticket can’t be re-booked. Those legs keep the price they were taken at.</span>
-              : swapped ? <span className="t2">Create a new SportyBet code with your swaps. The original code stays untouched.</span>
-              : <span className="t2">Track the original code in Your tickets, or swap picks above and book an improved code.</span>}
-          </div>
-          {!tracked && (
-            <button type="button" className="btn" disabled={trackBusy} onClick={trackOriginal}>
-              {trackBusy ? 'Saving…' : 'Track original'}
-            </button>
-          )}
-          {!started && <StakeField value={stake} onChange={setStake} />}
-          {!started && (
-            <button type="button" className="btn pri" disabled={bookingBusy} onClick={rebook}>
-              {bookingBusy ? 'Booking…' : swapped ? 'Book improved ticket' : 'Re-book as is'}
-            </button>
-          )}
-        </motion.div>
-      )}
-    </div>
-  )
-}
-
-export default function Check() {
-  const form = useStoredForm('f-check', DEFAULTS)
-  const { options } = useOptions()
-  const job = useJob<CheckResult>()
-  const elapsed = useElapsed(job.running)
-  const [runId, setRunId] = useState(0)
-  const regions = options?.regions ?? ['ng', 'gh', 'ke', 'tz', 'ug', 'zm']
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <form
-        className="card check-hero spotlight-card"
-        autoComplete="off"
-        onSubmit={(e) => {
-          e.preventDefault()
-          form.save()
-          const p = form.params()
-          setRunId((n) => n + 1)
-          job.run('/api/jobs/check', { code: p.code, region: p.region || 'ng' }, `Checking ${String(p.code).toUpperCase()}`)
-        }}
-      >
-        <label className="fld">
-          <span className="lab">SportyBet booking code</span>
-          <input
-            className="inp code-inp"
-            placeholder="e.g. NPTWUK"
-            required
-            value={String(form.values.code ?? '')}
-            onChange={(e) => form.set('code', e.target.value.toUpperCase())}
-          />
-        </label>
-        <label className="fld" style={{ flex: 'none', width: 120 }}>
-          <span className="lab">Region</span>
-          <select className="inp" style={{ height: 46 }} value={String(form.values.region ?? 'ng')} onChange={(e) => form.set('region', e.target.value)}>
-            {regions.map((r) => <option key={r} value={r}>{r.toUpperCase()}</option>)}
-          </select>
-        </label>
-        <button className="btn pri lg" type="submit" disabled={job.running}>
-          <Icon d={ICONS.check} size={18} />
-          {job.running ? 'Checking ticket…' : 'Check code'}
-        </button>
-      </form>
-
-      {job.state.status === 'idle' ? (
-        <section className="card">
-          <EmptyState scene="ticket" title="Inspect any SportyBet booking code">
-            <p>Paste a code—yours, a friend’s, or one shared online. booker prices every leg with the model, flags weak picks, and suggests stronger alternatives from the same matches.</p>
-          </EmptyState>
-        </section>
-      ) : job.state.status === 'running' ? (
-        <section className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-              <span className="ok-dot scan-pulse" />
-              <b>{typeof job.state.progress === 'string' ? job.state.progress : job.state.progress.title}</b>
-            </span>
-            <span className="mono t3" style={{ fontSize: 12 }}>{elapsed}s</span>
-          </div>
-          <p className="t2" style={{ fontSize: 13 }}>
-            {typeof job.state.progress === 'string'
-              ? 'Fetching fixtures and pricing markets…'
-              : job.state.progress.log[job.state.progress.log.length - 1] || 'Fetching fixtures and pricing markets…'}
+        <Card>
+          <p className="font-semibold text-ink-soft">
+            {status ? <span className={status.ok ? 'text-green' : 'text-delete'}>{status.text}</span>
+              : started ? <>
+                {settled === 1 ? 'One match has finished' : `${settled} matches have finished`}, so this ticket
+                can't be booked again. You can still follow it.
+              </>
+                : swapped ? 'A new SportyBet code is made with your swaps. The original code stays untouched.'
+                  : 'Follow the original code in Your tickets, or swap picks above and book an improved code.'}
           </p>
-          <div className="sk" style={{ height: 74 }} />
-          <div className="sk" style={{ height: 74 }} />
-        </section>
-      ) : job.state.status === 'error' ? (
-        <div className="note-box neg">{job.state.error}</div>
-      ) : (
-        <CheckView key={runId} d={job.state.data} />
+          <div className="mt-4 flex flex-wrap items-end gap-3">
+            {!tracked && (
+              <button type="button" disabled={trackBusy} onClick={trackOriginal} className={btn('secondary', 'lg')}>
+                {trackBusy ? 'Saving…' : started ? 'Follow it' : 'Follow the original'}
+              </button>
+            )}
+            {!started && <StakeField value={stake} onChange={setStake} />}
+            {!started && (
+              <button type="button" disabled={bookingBusy} onClick={rebook} className={btn('primary', 'lg')}>
+                {bookingBusy ? 'Getting your code…' : swapped ? 'Get the improved code' : 'Re-book as is'}
+              </button>
+            )}
+          </div>
+        </Card>
       )}
     </div>
   )

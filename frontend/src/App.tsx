@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { Icon, ICONS, PageHead } from './components/bk'
+import { Icon, ICONS } from './components/bk'
 import { BookingSlip } from './components/BookingSlip'
 import { SlipDrawer } from './ui/slip/SlipDrawer'
 import { BottomBar, Header } from './ui/Shell'
@@ -279,14 +279,8 @@ export default function App() {
             {visitor && section in PERSONAL && <SignInWall section={section} />}
             {!visitor && section === 'mybets' && <MyBets />}
             {section === 'record' && <Record tab={sub} />}
-            {!visitor && <div {...show('check')}>
-              <PageHead title="Check a code" sub="Paste any SportyBet booking code. booker rates every leg against the model and suggests safer or riskier swaps, then re-books it for you if you want." />
-              <Check />
-            </div>}
-            {!visitor && <div {...show('rollover')}>
-              <PageHead title="Rollover" sub="A small daily accumulator built from the most likely picks, with the chance of surviving each day of a ladder." />
-              {onBreak ? <BreakNote /> : <Rollover />}
-            </div>}
+            {!visitor && <div {...show('check')}><Check /></div>}
+            {!visitor && <div {...show('rollover')}>{onBreak ? <BreakNote /> : <Rollover />}</div>}
             {section === 'fixtures' && <Fixtures />}
             {(section === 'leagues' || section === 'team') && <Teams sub={section === 'leagues' ? sub : undefined} id={section === 'team' ? decodeURIComponent(sub ?? '') : undefined} />}
             <div {...show('lab')}><Lab active={section === 'lab'} /></div>

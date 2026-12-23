@@ -66,7 +66,9 @@ export function ReadyMade() {
   const risk = account.settings?.risk || o.risk
   const ticket = open != null ? res?.tickets[open] : undefined
   const advice = ticket && bankroll > 0 && ticket.modelWinProb != null
-    ? suggestStake(bankroll, ticket.modelWinProb, ticket.totalOdds, riskProfile(risk)) : null
+    ? suggestStake(bankroll, ticket.modelWinProb, ticket.totalOdds, riskProfile(risk), {
+      legs: ticket.selections.length, relaxed: Boolean(ticket.relaxed),
+    }) : null
   const started = startedPicks(ticket?.selections ?? [], useNow())
 
   async function book(i: number) {

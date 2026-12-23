@@ -57,6 +57,7 @@ export interface Slip {
   warnings?: string[]
   stake?: number | null
   ladder?: LadderRow[] | null
+  relaxed?: number
 }
 
 export interface Ticket {
@@ -74,6 +75,7 @@ export interface Ticket {
   bookingError?: string
   sport?: string
   rated?: boolean // false when booker has no stats model for this sport: prices only, no edge
+  relaxed?: number
 }
 
 export interface TicketsResult {

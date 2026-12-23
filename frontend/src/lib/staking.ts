@@ -43,10 +43,30 @@ export function kelly(p: number, odds: number): number {
 }
 
 export interface StakeAdvice { stake: number; fullKelly: number; capped: boolean }
+export interface StakeOptions {
+  /** Number of legs on a combined ticket. Multi-leg parlays get stricter fractional Kelly & bankroll caps. */
+  legs?: number
+  /** True when the builder relaxed edge/win-chance rules to return a slip; never size a Kelly bet on those. */
+  relaxed?: boolean
+}
 
-export function suggestStake(bankroll: number, p: number, odds: number, profile: RiskProfile): StakeAdvice {
+// Parlays compound both estimation error and bookmaker margin multiplicatively across legs.
+export const PARLAY_KELLY_SCALE = 0.5
+export const MAX_PARLAY_STAKE_PCT = 0.02
+
+export function suggestStake(
+  bankroll: number,
+  p: number,
+  odds: number,
+  profile: RiskProfile,
+  opts?: StakeOptions,
+): StakeAdvice {
+  if (opts?.relaxed) return { stake: 0, fullKelly: 0, capped: false }
   const fullKelly = kelly(p, odds)
-  const raw = bankroll * fullKelly * profile.kellyFraction
-  const cap = bankroll * profile.maxStakePct
+  const parlay = (opts?.legs ?? 1) > 1
+  const fraction = parlay ? profile.kellyFraction * PARLAY_KELLY_SCALE : profile.kellyFraction
+  const maxPct = parlay ? Math.min(profile.maxStakePct * PARLAY_KELLY_SCALE, MAX_PARLAY_STAKE_PCT) : profile.maxStakePct
+  const raw = bankroll * fullKelly * fraction
+  const cap = bankroll * maxPct
   return { stake: Math.floor(Math.min(raw, cap)), fullKelly, capped: raw > cap }
 }

@@ -276,3 +276,45 @@ Everything here must be kept, restyled, and is listed for your decision about wh
 4. The design's sample content on Every pick booker rated, All your bets, Skill or luck, Why? and team news
    sources is invented. I will wire all of it to the API and leave gaps visible where the API has nothing,
    rather than filling them.
+
+---
+
+## Done
+
+Every screen in `booker-design/` is built, wired to the live API and checked in a browser
+against the design at 1280px and at 390px.
+
+| Section | Screens | Where it lives now |
+| --- | --- | --- |
+| Predictions and matches | 23 | `/predictions`, `/predictions/all`, `/predictions/held`, `/match/:id`, `/price/...`, `/fixtures`, `/leagues/tables`, `/leagues`, `/team/:id`, the ⌘K overlay |
+| Betslips | 23 | the slip drawer, `ui/CodeCard.tsx`, `/mybets/slips` |
+| Accumulators | 18 | `/accumulators`, `/accumulators/custom`, `/rollover`, `/check` |
+| My bets and live | 6 | `/mybets`, `/mybets/all`, `/live` |
+| Results and model lab | 13 | `/record`, `/record/closing`, `/record/yours`, `/how`, `/lab` |
+| Account and play safe | 15 | the account menu, `/alerts`, `/settings`, `/safe`, `/ops` |
+| Sign up and sign in | 14 | `/auth/*` and the first visit |
+| Loading, limits and errors | 9 | `ui/States.tsx` |
+| Phone | 8 | the same pages; the header stands down and the bottom bar takes over |
+
+### The twelve the design never drew
+
+Each one is rebuilt in the design system and placed where it belongs rather than left
+homeless: fixtures, league tables and teams under Matches; rollover and check a code
+under Accumulators; the closing-price test, your picks and the model lab under Results;
+the ops console behind the account menu; alerts, play safe and settings there too.
+
+### Answers to the two open questions
+
+- **"Skill or luck?"** The design answers it itself on screen 04 of the results section:
+  it is the closing-price page read the other way, profit against what the prices
+  predicted, with a verdict per market. Built as the second view of `/record/closing`.
+- **`/classic`** is left alone. It is a self-contained single-file interface that shares
+  no CSS or JavaScript with the app, so the redesign does not touch it and it still
+  works as an escape hatch. Deleting it is a call for the owner, not the redesign.
+
+### What changed outside the frontend
+
+Three additive things, no contract broken: `/api/fixtures` now carries the Sportradar
+competitor ids and each price's outcome id, so the calendar can show real crests and add
+a price to a slip; and the two riskiest appetites are called Bold and Very bold rather
+than Greed and Gluttony, with their keys unchanged.

@@ -96,6 +96,7 @@ export function SlipBar({ count, odds, onOpen }: { count: number; odds: number; 
     <button
       type="button"
       onClick={onOpen}
+      data-bk
       className="fixed bottom-24 left-1/2 z-20 flex h-[76px] -translate-x-1/2 items-center gap-3.5 rounded-pill bg-lime pl-5 pr-4 font-bold text-deep shadow-[0_10px_34px_rgba(6,28,17,.34)] transition-transform active:scale-95 md:bottom-6 bk-pop"
     >
       <span className="grid h-11 w-11 place-items-center rounded-pill bg-deep text-lg text-lime">{count}</span>

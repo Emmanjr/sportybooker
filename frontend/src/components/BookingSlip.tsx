@@ -29,7 +29,7 @@ export interface Booked { booking: Booking; legs: Pick[]; stake: number; totalOd
 // the mobile sheet doesn't discard a freshly generated code (clears on reload or "Start a new slip").
 let bookedCache: Booked | null = null
 const bookedListeners = new Set<() => void>()
-const bookedStore = {
+export const bookedStore = {
   get: () => bookedCache,
   set(next: Booked | null) {
     bookedCache = next
@@ -37,7 +37,7 @@ const bookedStore = {
   },
   sub(fn: () => void) { bookedListeners.add(fn); return () => bookedListeners.delete(fn) },
 }
-const useBooked = () => useSyncExternalStore(bookedStore.sub, bookedStore.get, () => null)
+export const useBooked = () => useSyncExternalStore(bookedStore.sub, bookedStore.get, () => null)
 // A booking code belongs to whoever made it: forget it when they sign out.
 if (typeof window !== 'undefined') window.addEventListener('booker:signed-out', () => bookedStore.set(null))
 

@@ -67,7 +67,7 @@ export function Header({ onSearch, unread = 0, children }: {
   const { pathname } = useLocation()
   const here = sectionFor(pathname)
   return (
-    <header className="bg-deep text-white">
+    <header data-bk className="bg-deep text-white">
       <div className="mx-auto box-border flex max-w-shell flex-wrap items-center gap-x-7 gap-y-2.5 px-8 py-3.5">
         <Link to="/predictions" className="text-[30px] font-black leading-[34px] tracking-[-0.05em] text-white no-underline">
           booker
@@ -160,7 +160,7 @@ export function BottomBar() {
 }
 
 export function Page({ children }: { children: React.ReactNode }) {
-  return <main className="mx-auto box-border w-full max-w-shell px-8 pb-28 pt-7 md:pb-10">{children}</main>
+  return <main data-bk className="mx-auto box-border w-full max-w-shell px-8 pb-28 pt-7 md:pb-10">{children}</main>
 }
 
 /** Used by screens that have not been rebuilt yet, so they keep their own styling untouched. */

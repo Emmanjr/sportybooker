@@ -5,9 +5,12 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { Icon, ICONS, Logo, PageHead, ago, until } from './components/bk'
-import { BookingSlip, SlipSheetButton } from './components/BookingSlip'
+import { BookingSlip } from './components/BookingSlip'
+import { SlipDrawer } from './ui/slip/SlipDrawer'
+import { SlipBar } from './ui/parts'
 import { BookerMotionProvider, EASE_OUT, SPRING_SNAPPY } from './components/motion'
 import { naira, useAccount } from './lib/account'
+import { useBasket } from './lib/basket'
 import { askToSignIn, useAuth } from './lib/auth'
 import { useOptions } from './lib/options'
 import { useStatus } from './lib/status'
@@ -64,6 +67,25 @@ const PERSONAL: Record<string, string> = {
   settings: 'Your leagues, bankroll, odds format and notifications.',
   rollover: 'Build a small daily rollover from the most likely picks.',
   check: 'Paste any SportyBet code and have booker rate every leg.',
+}
+
+/** The slip bar and drawer. Any price button on any page adds to the same basket, so this is the one
+ *  place the slip is opened from. */
+function SlipGate() {
+  const legs = useBasket()
+  const [open, setOpen] = useState(false)
+  const total = legs.reduce((a, p) => a * p.odds, 1)
+  useEffect(() => {
+    const show = () => setOpen(true)
+    window.addEventListener('booker:open-slip', show)
+    return () => window.removeEventListener('booker:open-slip', show)
+  }, [])
+  return (
+    <>
+      {!open && <SlipBar count={legs.length} odds={total} onOpen={() => setOpen(true)} />}
+      {open && <SlipDrawer onClose={() => setOpen(false)} />}
+    </>
+  )
 }
 
 function SignInWall({ section }: { section: string }) {
@@ -337,7 +359,7 @@ export default function App() {
           </main>
         </div>
         {slipCol && <div className="slip-col"><BookingSlip /></div>}
-        <SlipSheetButton showOnDesktop={!slipCol} />
+        <SlipGate />
         <nav className="tabbar" aria-label="Mobile sections">
           {SECTIONS.filter((s) => MOBILE_TABS.includes(s.id)).map((s) => (
             <NavLink key={s.id} to={`/${s.id}`}>

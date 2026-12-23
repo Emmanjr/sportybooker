@@ -54,6 +54,7 @@
   --color-delete: #B3261E;
   --color-line: #E1EBE3;
   --color-line-strong: #CBDCCE;
+  --color-scrim: rgba(6, 28, 17, 0.62);
 
   --font-sans: Figtree, ui-sans-serif, system-ui, sans-serif;
 
@@ -98,6 +99,17 @@
   --spring: var(--ease-spring);
   --out: var(--ease-out-booker);
 }
+
+/* Preflight is off until the last step, so rebuilt UI opts into the small part of it that it actually
+ * needs. Scoped to [data-bk], which only the new components carry, so the 27 pages still on the old CSS
+ * are untouched. Without this, every list keeps its bullets and 40px indent. */
+[data-bk] :is(ul, ol, menu) { list-style: none; margin: 0; padding: 0; }
+[data-bk] :is(h1, h2, h3, h4, p, figure, blockquote) { margin: 0; }
+[data-bk] :is(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: inherit; }
+[data-bk] :is(button, [role="button"]) { background-color: transparent; background-image: none; cursor: pointer; }
+[data-bk] :is(img, svg, video, canvas) { display: block; max-width: 100%; }
+[data-bk] :is(a) { color: inherit; }
+[data-bk] * { box-sizing: border-box; }
 
 /* Movement is part of this design, so it is defined once here and named, not re-invented per component.
  * Everything animates transform, opacity or clip-path only. */

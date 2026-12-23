@@ -3,7 +3,7 @@
 // shape of this bet is the thing people misjudge.
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { Booked } from '../components/BookingSlip'
+import type { Booked } from '../lib/booked'
 import { CodeCard } from '../ui/CodeCard'
 import { PostToX } from '../components/PostToX'
 import { StakeField } from '../components/StakeField'

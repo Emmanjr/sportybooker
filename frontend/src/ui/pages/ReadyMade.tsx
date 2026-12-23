@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CodeCard } from '../CodeCard'
 import { LongShot } from '../../components/LongShot'
-import { PlacedPrompt } from '../../components/PlacedPrompt'
 import { PostToX } from '../../components/PostToX'
 import { StakeField } from '../../components/StakeField'
 import { celebrate } from '../../components/fx'
@@ -47,7 +46,6 @@ export function ReadyMade() {
   const [options, setOptions] = useState(false)
   const [coding, setCoding] = useState<number | null>(null)
   const [stake, setStake] = useState('')
-  const [bookedWithStake, setBookedWithStake] = useState(false)
 
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* private mode */ } }, [o])
 
@@ -82,7 +80,6 @@ export function ReadyMade() {
         stake: Number(stake) > 0 ? Number(stake) : undefined,
       })
       celebrate()
-      setBookedWithStake(Number(stake) > 0)
       setRes((r) => r && { ...r, tickets: r.tickets.map((x, j) => (j === i ? { ...x, booking, bookingError: undefined } : x)) })
     } catch (e) {
       setRes((r) => r && { ...r, tickets: r.tickets.map((x, j) => (j === i ? { ...x, bookingError: errorText(e) } : x)) })
@@ -117,11 +114,6 @@ export function ReadyMade() {
           )}
           {ticket.bookingError && (
             <p className="mt-3 rounded-panel bg-coral px-5 py-4 font-semibold text-coral-ink">{ticket.bookingError}</p>
-          )}
-          {ticket.booking?.shareCode && !bookedWithStake && (
-            <div className="mt-3">
-              <PlacedPrompt booking={ticket.booking} totalOdds={ticket.totalOdds} suggestion={advice?.stake} />
-            </div>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={btn('secondary', 'md')} onClick={async () => {

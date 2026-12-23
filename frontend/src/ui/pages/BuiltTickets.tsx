@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { CodeCard } from '../CodeCard'
 import { LongShot } from '../../components/LongShot'
-import { PlacedPrompt } from '../../components/PlacedPrompt'
 import { PostToX } from '../../components/PostToX'
 import { StakeField } from '../../components/StakeField'
 import { celebrate } from '../../components/fx'
@@ -45,14 +44,13 @@ function useBook() {
 }
 
 /** The bar under a ticket: stake, code, image, share. Same for one slip and for several tickets. */
-function TicketActions({ t, region, onChange, autoBooked }: {
-  t: Ticket; region: string; onChange: (t: Ticket) => void; autoBooked: boolean
+function TicketActions({ t, region, onChange }: {
+  t: Ticket; region: string; onChange: (t: Ticket) => void
 }) {
   const { advise, book } = useBook()
   const toast = useToast()
   const [stake, setStake] = useState('')
   const [busy, setBusy] = useState(false)
-  const [withStake, setWithStake] = useState(false)
   const started = startedPicks(t.selections, useNow())
   const advice = advise(t)
 
@@ -75,7 +73,6 @@ function TicketActions({ t, region, onChange, autoBooked }: {
             onClick={async () => {
               setBusy(true)
               const next = await book(t, region, Number(stake) || undefined)
-              setWithStake(Number(stake) > 0)
               onChange(next)
               setBusy(false)
             }}>
@@ -90,9 +87,6 @@ function TicketActions({ t, region, onChange, autoBooked }: {
       {t.bookingError && (
         <p className="rounded-panel bg-coral px-5 py-4 font-semibold text-coral-ink">{t.bookingError}</p>
       )}
-      {t.booking?.shareCode && !withStake && !autoBooked && (
-        <PlacedPrompt booking={t.booking} totalOdds={t.totalOdds} suggestion={advice?.stake} />
-      )}
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btn('secondary', 'md')} onClick={async () => {
@@ -105,9 +99,8 @@ function TicketActions({ t, region, onChange, autoBooked }: {
   )
 }
 
-export function BuiltTickets({ d, autoBooked, update, onAgain, target }: {
+export function BuiltTickets({ d, update, onAgain, target }: {
   d: TicketsResult | null
-  autoBooked: boolean
   update: (d: TicketsResult) => void
   onAgain: () => void
   target: number | null
@@ -148,7 +141,7 @@ export function BuiltTickets({ d, autoBooked, update, onAgain, target }: {
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(480px, 100%), 1fr))' }}>
         {d.tickets.map((t, i) => (
           <AccaCard key={`${t.number}-${t.selections.map((p) => p.eventId).join()}`} t={asAcca(t)} i={i}>
-            <TicketActions t={t} region={d.region} autoBooked={autoBooked}
+            <TicketActions t={t} region={d.region}
               onChange={(nt) => update({ ...d, tickets: d.tickets.map((x, j) => (j === i ? nt : x)) })} />
           </AccaCard>
         ))}
@@ -198,7 +191,7 @@ export function BuiltSlip({ slip, onChange, onAgain }: {
 
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(480px, 100%), 1fr))' }}>
         <AccaCard t={asAcca(t)}>
-          <TicketActions t={t} region={slip.region ?? 'ng'} autoBooked={false}
+          <TicketActions t={t} region={slip.region ?? 'ng'}
             onChange={(nt) => { setBooked(nt); onChange({ ...slip }) }} />
         </AccaCard>
       </div>

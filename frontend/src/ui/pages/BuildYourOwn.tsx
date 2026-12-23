@@ -33,7 +33,6 @@ export default function BuildYourOwn({ active = true }: { active?: boolean }) {
   const slipJob = useJob<Slip>()
   const ticketsJob = useJob<TicketsResult>()
   const [ran, setRan] = useState<'slip' | 'tickets' | null>(null)
-  const [autoBooked, setAutoBooked] = useState(false)
   const [depth, setDepth] = useState<'simple' | 'games' | 'all'>('simple')
   const [rows, setRows] = useState<League[] | null>(null)
   const [rowsBusy, setRowsBusy] = useState(false)
@@ -119,7 +118,6 @@ export default function BuildYourOwn({ active = true }: { active?: boolean }) {
     if (many) {
       if (multiSport) { p.sports = sports; delete p.count }
       setRan('tickets')
-      setAutoBooked(!!v.book)
       void ticketsJob.run('/api/jobs/tickets', p, v.book ? 'Building and booking tickets' : 'Building tickets')
     } else {
       delete p.count
@@ -177,7 +175,7 @@ export default function BuildYourOwn({ active = true }: { active?: boolean }) {
     const again = () => { slipJob.reset(); ticketsJob.reset() }
     return ran === 'tickets'
       ? <BuiltTickets d={ticketsJob.state.status === 'done' ? ticketsJob.state.data : null}
-          autoBooked={autoBooked} update={ticketsJob.set} onAgain={again} target={sh?.target ?? null} />
+          update={ticketsJob.set} onAgain={again} target={sh?.target ?? null} />
       : <BuiltSlip slip={slipJob.state.status === 'done' ? slipJob.state.data : null}
           onChange={slipJob.set} onAgain={again} />
   }

@@ -2,7 +2,7 @@
 // bets, a kicked-off match, a moved price, waiting, code ready, and "did you place it?".
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { bookedStore, useBooked } from '../../components/BookingSlip'
+import { bookedStore, useBooked } from '../../lib/booked'
 import { useAccount, naira } from '../../lib/account'
 import { api, errorText } from '../../lib/api'
 import { basket, useBasket } from '../../lib/basket'

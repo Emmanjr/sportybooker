@@ -3,7 +3,7 @@
 // keep the price they were taken at and get no model view, because there is nothing left to predict.
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import type { Booked } from '../components/BookingSlip'
+import type { Booked } from '../lib/booked'
 import { CodeCard } from '../ui/CodeCard'
 import { StakeField } from '../components/StakeField'
 import { useAccount } from '../lib/account'

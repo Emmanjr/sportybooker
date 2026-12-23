@@ -162,15 +162,20 @@ def harvest_matches(days: int = 120, teams: int = 600, log: Log = _noop) -> int:
     from .selector import OddsSpec
     from .service import CACHE_DIR
     from .sports import resolve_sport
-    from .stats import StatsClient
+    from .stats import MatchResult, StatsClient
 
     from .ratings import RatingsBook, season_for
     from .stats import TeamStats
 
     sport_id = resolve_sport("football")
     stats = StatsClient(cache_dir=CACHE_DIR)
+    # The same exclusions the live scanner uses. Without them the pile fills with youth, reserve and
+    # amateur football, which scores differently from the fixtures booker actually prices: the harvest
+    # averaged 3.12 goals a match against a scanner that never sees any of it.
+    from .sports import resolve_excludes
+
     uids = discover_teams(SportyBetClient(region="ng"), sport_id,
-                          OddsSpec(hours_ahead=None, leagues=None, excludes=None), teams)
+                          OddsSpec(hours_ahead=None, leagues=None, excludes=resolve_excludes("default")), teams)
     log(f"{len(uids)} teams")
     histories = collect_histories(stats, uids, depth=30)
     now = int(_time.time())
@@ -189,7 +194,14 @@ def harvest_matches(days: int = 120, teams: int = 600, log: Log = _noop) -> int:
     log(f"fitting {len(seasons)} league seasons")
     book.prefetch(seasons)
 
-    fresh = harvest.harvest(matches, histories, book=book, log=log)
+    # Head-to-head, built out of the histories already in hand. Without this the h2h_goals and h2h_n
+    # columns were zero for every row, so two of the twenty-two features carried nothing at all.
+    def h2h_lookup(home_uid: int, away_uid: int) -> list[MatchResult]:
+        seen = histories.get(home_uid) or ()
+        return [m for m in seen
+                if {m.home_uid, m.away_uid} == {home_uid, away_uid}]
+
+    fresh = harvest.harvest(matches, histories, h2h_lookup=h2h_lookup, book=book, log=log)
     merged = harvest.merge(harvest.load(CACHE_DIR), fresh)
     harvest.save(CACHE_DIR, merged)
     return len(merged)

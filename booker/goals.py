@@ -163,9 +163,11 @@ def form_rates(x: Sequence[float]) -> tuple[float, float]:
     if len(x) > 17 and x[15] >= 0.5:
         rh, ra = x[16], x[17]
         if rh > 0 and ra > 0:
+            # Linear, matching edge.fit_goal_model: a geometric mean of two rates sits below their
+            # arithmetic mean whenever they disagree, which biases every total downward.
             w = RATINGS_WEIGHT
-            home = math.exp((1 - w) * math.log(home) + w * math.log(rh))
-            away = math.exp((1 - w) * math.log(away) + w * math.log(ra))
+            home = (1 - w) * home + w * rh
+            away = (1 - w) * away + w * ra
     return max(MIN_RATE, min(MAX_RATE, home)), max(MIN_RATE, min(MAX_RATE, away))
 
 

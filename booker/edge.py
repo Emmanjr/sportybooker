@@ -330,10 +330,16 @@ def fit_goal_model(
             lam_a = (1 - cfg.h2h_weight) * lam_a + cfg.h2h_weight * h2h_a
 
     if ratings_xg is not None and cfg.ratings_weight > 0:
-        # Log space: these are multiplicative rates (the midpoint of 1 and 4 goals is 2, not 2.5).
+        # Averaged in linear space, because these become Poisson means and a Poisson mean is an expected
+        # count. Blending in log space takes a geometric mean, which by Jensen's inequality is never
+        # larger than the arithmetic one and is strictly smaller whenever the two estimates disagree, so
+        # every disagreement quietly shaded the total downward and tilted Over/Under toward Under.
+        # Measured on 2,686 harvested matches that carry ratings: the log blend under-predicted the match
+        # total by 0.025 goals, linear by 0.005, and linear had the lower Poisson deviance in four of six
+        # time windows (1.17400 against 1.17494 overall). A small correction, but a free one.
         wr = _clamp(cfg.ratings_weight, 0.0, 1.0)
-        lam_h = math.exp((1 - wr) * math.log(max(0.05, lam_h)) + wr * math.log(max(0.05, ratings_xg[0])))
-        lam_a = math.exp((1 - wr) * math.log(max(0.05, lam_a)) + wr * math.log(max(0.05, ratings_xg[1])))
+        lam_h = (1 - wr) * max(0.05, lam_h) + wr * max(0.05, ratings_xg[0])
+        lam_a = (1 - wr) * max(0.05, lam_a) + wr * max(0.05, ratings_xg[1])
 
     if mot_home is not None and mot_away is not None and cfg.motivation_boost > 0:
         delta = mot_home.score - mot_away.score

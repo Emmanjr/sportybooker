@@ -172,9 +172,14 @@ class RatingsBook:
         h, a = r.teams.get(home.uid), r.teams.get(away.uid)
         return (h, a) if h and a and h.confident and a.confident else None
 
-    def expected_goals(self, home: TeamStats, away: TeamStats, before_uts: int) -> tuple[float, float] | None:
+    def expected_goals(self, home: TeamStats, away: TeamStats, before_uts: int,
+                       neutral: bool = False) -> tuple[float, float] | None:
+        """Expected goals from the league-season ratings. `neutral` drops the home advantage.
+
+        A cup final or an international on neutral ground has no home side, and the fitted advantage is
+        worth about a tenth of a goal, so handing it to whoever is listed first is simply wrong."""
         sid = season_for(home, away)
         if sid is None:
             return None
         r = self.ratings(sid, before_uts)
-        return r.expected_goals(home.uid, away.uid) if r else None
+        return r.expected_goals(home.uid, away.uid, neutral=neutral) if r else None

@@ -50,7 +50,12 @@ FEATURE_NAMES = [
 ]
 
 
-def _per_game(ms: Iterable[MatchResult], uid: int, decay: float = 0.9) -> tuple[float, float, float, int]:
+# The live model weights an older match at 0.85 of the next newer one (EdgeConfig.decay). Training on a
+# different decay describes the same team two different ways, which is train/serve skew by another name.
+DECAY = 0.85
+
+
+def _per_game(ms: Iterable[MatchResult], uid: int, decay: float = DECAY) -> tuple[float, float, float, int]:
     """Goals for, goals against, points, all per game and weighted towards the recent ones."""
     tot_w = scored = conceded = points = 0.0
     n = 0
@@ -160,7 +165,7 @@ def harvest(matches: list[MatchResult], histories: dict[int, list[MatchResult]],
 def _ratings_for(book: Any, home: TeamStats, away: TeamStats, m: MatchResult):
     """Expected goals and both sides' attack/defence from the ratings, or None when they do not apply."""
     try:
-        xg = book.expected_goals(home, away, m.uts)
+        xg = book.expected_goals(home, away, m.uts, neutral=bool(getattr(m, "neutral", False)))
         pair = book.team_ratings(home, away, m.uts)
     except Exception:  # noqa: BLE001 - a harvest must not die on one unrateable league
         return None

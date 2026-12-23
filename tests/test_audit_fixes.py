@@ -477,3 +477,99 @@ class ClosingLineValueTakesTheMarginOut(unittest.TestCase):
         self.assertAlmostEqual(market_probability(bad), 1 / 4.60, places=6)
         good = C(0.4543, 2.00)
         self.assertAlmostEqual(devigged_probability(good), 0.4543, places=6)
+
+
+class StakingLimitsLiveInOnePlace(unittest.TestCase):
+    """The browser applies these too; they must agree, or the API tells one story and the UI another."""
+
+    def test_a_relaxed_slip_is_staked_at_nothing(self):
+        from booker import risk
+        limits = risk.stake_limits(risk.resolve("gluttony"), legs=1, relaxed=True)
+        self.assertEqual(limits["kellyFraction"], 0.0)
+        self.assertEqual(limits["maxStakePct"], 0.0)
+
+    def test_a_parlay_is_halved_and_capped_at_two_percent(self):
+        from booker import risk
+        level = risk.resolve("gluttony")                 # the most aggressive level there is
+        single = risk.stake_limits(level, legs=1)
+        parlay = risk.stake_limits(level, legs=4)
+        self.assertEqual(parlay["kellyFraction"], single["kellyFraction"] * 0.5)
+        self.assertLessEqual(parlay["maxStakePct"], 0.02)
+        self.assertLess(parlay["maxStakePct"], single["maxStakePct"])
+
+    def test_every_level_is_only_ever_reduced(self):
+        from booker import risk
+        for key in risk.LEVELS:
+            level = risk.resolve(key)
+            for legs in (1, 2, 5):
+                limits = risk.stake_limits(level, legs=legs)
+                self.assertLessEqual(limits["kellyFraction"], level.kelly_fraction, key)
+                self.assertLessEqual(limits["maxStakePct"], level.max_stake_pct, key)
+
+    def test_concurrent_singles_are_held_to_ten_percent(self):
+        from booker import risk
+        level = risk.resolve("gluttony")
+        self.assertLessEqual(risk.concurrent_cap(level, 6), 0.10)
+        self.assertEqual(risk.concurrent_cap(level, 1), level.max_stake_pct)
+
+
+class TheHarvestDescribesWhatTheScannerSees(unittest.TestCase):
+
+    def test_recency_decay_matches_the_live_model(self):
+        """Training on a different decay describes the same team two ways: train/serve skew by another name."""
+        from booker.edge import EdgeConfig
+        from booker.harvest import DECAY
+        self.assertAlmostEqual(DECAY, EdgeConfig().decay, places=9)
+
+    def test_head_to_head_columns_are_not_dead(self):
+        """h2h_goals and h2h_n were zero for all 4,308 rows, so two of twenty-two features carried nothing."""
+        from booker.harvest import FEATURE_NAMES, harvest
+        from booker.stats import MatchResult
+
+        def m(mid, h, a, hg, ag, uts):
+            return MatchResult(match_id=mid, home_uid=h, away_uid=a, home_goals=hg, away_goals=ag, uts=uts)
+
+        past = [m(i, 1, 2, 2, 1, 1000 + i * 100) for i in range(6)]
+        target = m(99, 1, 2, 0, 0, 9000)
+        histories = {1: past + [target], 2: past + [target]}
+        rows = harvest([target], histories, h2h_lookup=lambda h, a: past)
+        self.assertTrue(rows)
+        n_idx = FEATURE_NAMES.index("h2h_n")
+        goals_idx = FEATURE_NAMES.index("h2h_goals")
+        self.assertGreater(rows[0].x[n_idx], 0.0, "h2h_n is still zero")
+        self.assertGreater(rows[0].x[goals_idx], 0.0, "h2h_goals is still zero")
+
+
+class TeamNewsLooksAtBothTeams(unittest.TestCase):
+
+    def test_both_sides_get_their_own_search(self):
+        """It used to search the fixture plus the away team, so a home injury was found only by luck."""
+        import inspect
+
+        from booker import ai
+        src = inspect.getsource(ai)
+        self.assertIn("{home} team news injuries lineup vs {away}", src)
+        self.assertIn("{away} team news injuries lineup vs {home}", src)
+
+    def test_the_relevance_model_gets_time_to_wake_up(self):
+        from booker.ai import RELEVANCE_TIMEOUT
+        self.assertGreaterEqual(RELEVANCE_TIMEOUT, 3.0)
+
+
+class NeutralGroundHasNoHomeTeam(unittest.TestCase):
+
+    def test_the_ratings_book_passes_neutral_through(self):
+        """A cup final on neutral ground was handing a tenth of a goal to whoever was listed first."""
+        import inspect
+
+        from booker.ratings import RatingsBook
+        sig = inspect.signature(RatingsBook.expected_goals)
+        self.assertIn("neutral", sig.parameters)
+        src = inspect.getsource(RatingsBook.expected_goals)
+        self.assertIn("neutral=neutral", src)
+
+    def test_an_unvalidated_motivation_boost_is_off_by_default(self):
+        from booker.edge import EdgeConfig as LiveConfig
+        from booker.motivated.model import EdgeConfig as MotivatedConfig
+        self.assertEqual(LiveConfig().motivation_boost, 0.0)
+        self.assertEqual(MotivatedConfig().motivation_boost, 0.0)

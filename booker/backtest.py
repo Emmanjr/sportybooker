@@ -189,7 +189,8 @@ def evaluate(
         home = TeamStats(m.home_uid, h_recent, h2h)
         away = TeamStats(m.away_uid, a_recent, h2h)
         # Ratings fitted only on results before this kick-off, so the replay never sees the future.
-        xg = book.expected_goals(home, away, m.uts) if (book and is_football) else None
+        xg = (book.expected_goals(home, away, m.uts, neutral=bool(getattr(m, "neutral", False)))
+              if (book and is_football) else None)
         out.extend(football_samples(m, home, away, cfg, xg) if is_football else two_way_samples(m, home, away, cfg))
     return out
 

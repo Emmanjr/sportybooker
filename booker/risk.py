@@ -64,7 +64,7 @@ LEVELS: dict[str, Level] = {
         ),
         Level(
             key="greed",
-            label="Greed",
+            label="Bold",
             blurb="Longer prices and thinner edges. Lands less often, pays more.",
             parlay=6.0, min_odds=1.30, max_odds=3.00,
             min_prob=0.45, min_book_prob=0.40, min_edge=0.04,
@@ -72,7 +72,7 @@ LEVELS: dict[str, Level] = {
         ),
         Level(
             key="gluttony",
-            label="Gluttony",
+            label="Very bold",
             blurb="Long shots. Most of these lose, so stake only what you'd spend for fun.",
             parlay=15.0, min_odds=1.40, max_odds=5.00,
             min_prob=0.30, min_book_prob=0.25, min_edge=0.03,

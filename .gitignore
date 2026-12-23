@@ -6,3 +6,8 @@ __pycache__/
 .env
 .DS_Store
 .vercel
+
+# Also as symlinks, which a trailing-slash rule does not match (a worktree may point these elsewhere)
+.booker
+.booker_cache
+frontend/node_modules

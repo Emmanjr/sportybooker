@@ -14,6 +14,7 @@ import json
 import math
 import time
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -373,6 +374,71 @@ def football_market_key(c: Candidate) -> str | None:
     return None
 
 
+def _temper(ps: Sequence[float], a: float) -> list[float]:
+    """Temperature scaling across a set of mutually exclusive outcomes: p_i ** a, renormalised.
+
+    This is the coherent form of the shrinkage Platt was doing per outcome. Because it divides through by
+    the total, the set always sums back to 1, and a two-outcome set stays exactly complementary. Applying
+    a sigmoid to each outcome on its own cannot do either: it pulls every probability toward one half,
+    which on a three-way market is not even the neutral point, and the mass it invents lands on the
+    draw and the underdog as free edge."""
+    if a == 1.0:
+        return list(ps)
+    powered = [max(pi, 1e-12) ** a for pi in ps]
+    total = sum(powered)
+    return [pi / total for pi in powered] if total > 0 else list(ps)
+
+
+def _family_a(cfg: "EdgeConfig", keys: Sequence[str | None]) -> float:
+    """The temperature for one family of outcomes, from whichever per-market fits it has."""
+    per = cfg.calibration_markets or {}
+    found = [per[k][0] for k in keys if k and k in per]
+    if found:
+        return sum(found) / len(found)
+    return (cfg.calibration or (1.0, 0.0))[0]
+
+
+def calibrated_outcome_prob(c: Candidate, model: GoalModel, cfg: "EdgeConfig") -> float | None:
+    """This pick's model probability, calibrated with its whole market rather than on its own.
+
+    Double Chance and Draw No Bet are composed from the calibrated 1X2 rather than calibrated separately,
+    so P(1X) is always exactly P(Home) + P(Draw) and the two can never disagree."""
+    desc = c.outcome_desc.strip().lower()
+    o = model.outcomes()
+
+    if c.market_id in ("1", "10", "11"):
+        home, draw, away = _temper((o["home"], o["draw"], o["away"]), _family_a(cfg, ("Home", "Draw", "Away")))
+        if c.market_id == "1":
+            return {"home": home, "1": home, "draw": draw, "x": draw, "away": away, "2": away}.get(desc)
+        if c.market_id == "10":
+            if "home" in desc and "draw" in desc:
+                return home + draw
+            if "home" in desc and "away" in desc:
+                return home + away
+            if "draw" in desc and "away" in desc:
+                return draw + away
+            return None
+        z = home + away
+        return {"home": home / z, "away": away / z}.get(desc) if z > 0 else None
+
+    if c.market_id == "18":
+        m = _OU_RE.match(desc)
+        spec = _TOTAL_RE.search(c.specifier or "")
+        line = float(spec.group(1)) if spec else (float(m.group(2)) if m else None)
+        if not m or line is None:
+            return None
+        over, under = model.over_under(line)
+        side = m.group(1).lower()
+        text = f"{line:g}".rstrip("0").rstrip(".") if line % 1 else f"{line:g}"
+        over, under = _temper((over, under), _family_a(cfg, (f"Over {text}", f"Under {text}")))
+        return over if side == "over" else under
+
+    if c.market_id == "29":
+        yes, no = _temper((o["btts"], 1 - o["btts"]), _family_a(cfg, ("BTTS Yes", "BTTS No")))
+        return {"yes": yes, "no": no}.get(desc)
+    return None
+
+
 def football_outcome_prob(c: Candidate, model: GoalModel) -> float | None:
     desc = c.outcome_desc.strip().lower()
     o = model.outcomes()
@@ -429,10 +495,18 @@ def two_way_outcome_prob(c: Candidate, p_home: float) -> float | None:
 
 
 # ------------------------------------------------------------------------ rating
+# A de-vigged probability times its own offered odds lands just under 1: the shortfall is the margin.
+# That margin genuinely widens with price (around 4.6% at 1.50, around 13% past 4.00), so the floor has
+# to clear real long-shot pricing. Below it sits a different problem: every row in the record under 0.70
+# is Double Chance between 3.10 and 4.90, reporting a 30-57% margin no book charges. The field is
+# describing something other than the combination there, and trusting it invents an enormous edge.
+MIN_OVERROUND, MAX_OVERROUND = 0.70, 1.05
+
+
 def market_probability(c: Candidate) -> float:
-    """SportyBet ships a de-vigged `probability` per outcome; fall back to 1/odds if missing."""
+    """SportyBet ships a de-vigged `probability` per outcome; fall back to 1/odds if it looks wrong."""
     p = c.probability
-    if 0 < p < 1 and p * c.odds <= 1.05:
+    if 0 < p < 1 and MIN_OVERROUND <= p * c.odds <= MAX_OVERROUND:
         return p
     return 1.0 / c.odds
 
@@ -504,7 +578,8 @@ def rate_candidates(
             p_mkt = market_probability(c)
             p_model: float | None = None
             if model is not None:
-                p_model = football_outcome_prob(c, model)
+                # Calibrated as a whole market, so the probabilities still obey their own axioms.
+                p_model = calibrated_outcome_prob(c, model, cfg)
             elif p_home is not None:
                 p_model = two_way_outcome_prob(c, p_home)
 
@@ -516,7 +591,8 @@ def rate_candidates(
                                    form_away=away_stats.form_string if away_stats else ""))
                 continue
 
-            p_model = cfg.calibrate(p_model, football_market_key(c) if model is not None else None)
+            if model is None:
+                p_model = cfg.calibrate(p_model)
             blended = w * p_model + (1 - w) * p_mkt
             out.append(replace(
                 c,

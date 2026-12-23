@@ -475,6 +475,41 @@ def walk_forward(rows: list[dict[str, Any]], folds: int = 5, min_train: int = 12
     }
 
 
+# A residual net that has stopped reading its inputs still scores well against a weak baseline, because
+# a constant shift on the bookmaker's price is just an odds filter wearing a model's clothes. These are
+# the bounds that separate "quiet" from "not listening".
+MIN_SHIFT_SD = 1e-3          # how much the logit shift must vary across different inputs
+MAX_SATURATED = 0.9          # share of hidden activations allowed to sit flat against tanh's ends
+
+
+def collapse_report(net: "Net", samples: int = 256, seed: int = 5) -> dict[str, Any]:
+    """Whether the net's answer actually moves when its inputs do.
+
+    The failure this catches is real and was shipped once: every input weight decayed to ~1e-5 while the
+    hidden biases saturated, leaving sigmoid(book_logit + 0.9) for every market and every price."""
+    import statistics
+
+    rng = random.Random(seed)
+    shifts, flat, total = [], 0, 0
+    for _ in range(samples):
+        x = [rng.uniform(-3.0, 3.0) for _ in range(len(net.w1[0]))]
+        anchor = rng.uniform(-3.0, 3.0)
+        z = net._norm(x) if net.mean else list(x)
+        for row, b in zip(net.w1, net.b1):
+            total += 1
+            if abs(math.tanh(sum(wi * zi for wi, zi in zip(row, z)) + b)) > 0.99:
+                flat += 1
+        shifts.append(_logit_p(net.predict(x, anchor)) - anchor)
+    sd = statistics.pstdev(shifts) if len(shifts) > 1 else 0.0
+    saturated = flat / total if total else 1.0
+    return {
+        "shiftSd": sd,
+        "shiftSpread": max(shifts) - min(shifts) if shifts else 0.0,
+        "saturated": saturated,
+        "collapsed": sd < MIN_SHIFT_SD or saturated >= MAX_SATURATED,
+    }
+
+
 def vector_of(shot: F.Shot) -> Vector:
     return F.vector(shot)
 

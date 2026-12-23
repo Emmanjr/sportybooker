@@ -68,15 +68,20 @@ class GoalsNet:
         z = self._norm(x)
         h = [math.tanh(sum(wi * zi for wi, zi in zip(row, z)) + b) for row, b in zip(self.w1, self.b1)]
         base = form_rates(x)
-        rates = []
+        rates, slopes = [], []
         for side, (row, b) in enumerate(zip(self.w2, self.b2)):
             raw = sum(wi * hi_ for wi, hi_ in zip(row, h)) + b
-            rate = base[side] * math.exp(MAX_ADJUST * math.tanh(raw))
-            rates.append(min(MAX_RATE, max(MIN_RATE, rate)))
-        return rates[0], rates[1], h, z
+            squash = math.tanh(raw)
+            rate = base[side] * math.exp(MAX_ADJUST * squash)
+            held = min(MAX_RATE, max(MIN_RATE, rate))
+            rates.append(held)
+            # d(rate)/d(raw), straight from the forward pass rather than inverted back out of the rate.
+            # A rate sitting on a clamp cannot move, so its gradient is zero.
+            slopes.append(0.0 if held != rate else rate * MAX_ADJUST * (1 - squash * squash))
+        return rates[0], rates[1], h, z, slopes
 
     def rates(self, x: Sequence[float]) -> tuple[float, float]:
-        lh, la, _, _ = self.forward(x)
+        lh, la, _, _, _ = self.forward(x)
         return lh, la
 
     def to_dict(self) -> dict[str, Any]:
@@ -182,9 +187,9 @@ def train(rows: list[Row], hidden: int = 12, epochs: int = 300, lr: float = 0.00
 
     xs = [r.x for r in tr]
     mean, std = _standardise(xs)
-    base = (sum(r.home_goals for r in tr) / len(tr), sum(r.away_goals for r in tr) / len(tr))
+    league_base = (sum(r.home_goals for r in tr) / len(tr), sum(r.away_goals for r in tr) / len(tr))
     rng = random.Random(seed)
-    net = GoalsNet.new(len(xs[0]), hidden, rng, base)
+    net = GoalsNet.new(len(xs[0]), hidden, rng, league_base)
     net.mean, net.std = mean, std
 
     # The untrained net predicts the league average. Scoring it first means the fit can only be kept if
@@ -196,17 +201,13 @@ def train(rows: list[Row], hidden: int = 12, epochs: int = 300, lr: float = 0.00
         rng.shuffle(order)
         for i in order:
             r = tr[i]
-            lh, la, h, z = net.forward(r.x)
-            # d(deviance)/d(log rate) for a Poisson is 2(rate - k). The squashing above is close to the
-            # identity in the middle of the range, where almost every match sits, so it is not carried
-            # through here; the clip below covers the ends.
-            # d(deviance)/d(raw): 2(rate - k) through the rate, then the multiplier's own slope.
-            base = form_rates(r.x)
+            lh, la, h, z, slopes = net.forward(r.x)
+            # Poisson deviance has d(D)/d(rate) = 2(1 - k/rate), and forward() already handed back
+            # d(rate)/d(raw), so the chain rule is just the two multiplied. Counting the rate a second
+            # time here is what stopped this fit converging.
             d = []
-            for rate, k, b0 in ((lh, r.home_goals, base[0]), (la, r.away_goals, base[1])):
-                t = math.log(max(rate, 1e-9) / max(b0, 1e-9)) / MAX_ADJUST
-                slope = MAX_ADJUST * (1 - min(1.0, t * t)) * rate
-                d.append(_clip(2.0 * (rate - k) * slope))
+            for rate, k, slope in ((lh, r.home_goals, slopes[0]), (la, r.away_goals, slopes[1])):
+                d.append(_clip(2.0 * (1.0 - k / max(rate, 1e-9)) * slope))
             for o in (0, 1):
                 for k in range(net.hidden):
                     net.w2[o][k] -= lr * (d[o] * h[k] + l2 * net.w2[o][k])
@@ -230,7 +231,7 @@ def train(rows: list[Row], hidden: int = 12, epochs: int = 300, lr: float = 0.00
     net = best[1]
 
     dev = _deviance(net, va)
-    dev_base = sum(poisson_deviance(base[0], r.home_goals) + poisson_deviance(base[1], r.away_goals)
+    dev_base = sum(poisson_deviance(league_base[0], r.home_goals) + poisson_deviance(league_base[1], r.away_goals)
                    for r in va) / (2 * len(va))
     dev_form = sum(poisson_deviance(form_rates(r.x)[0], r.home_goals)
                    + poisson_deviance(form_rates(r.x)[1], r.away_goals) for r in va) / (2 * len(va))

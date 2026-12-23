@@ -15,6 +15,7 @@ from pathlib import Path
 from ..edge import FOOTBALL_SPORTS, GoalModel, _clamp, fit_goal_model, market_probability  # noqa: F401
 from ..edge import EdgeConfig as _BaseConfig
 from ..selector import Candidate
+from .. import store
 from ..stats import StatsClient, sr_numeric_id
 from .markets import parse_asian_handicap, parse_euro_handicap
 from .motivation import (
@@ -39,11 +40,9 @@ class EdgeConfig(_BaseConfig):
 def load_calibration(cache_dir: Path | None, group: str = "football") -> tuple[float, float] | None:
     if cache_dir is None:
         return None
-    path = cache_dir / CALIBRATION_FILE
-    if not path.exists():
-        return None
+    # Through the store, not the filesystem: hosted, this lives in Postgres and `exists()` is always false.
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(store.read_text(cache_dir / CALIBRATION_FILE))
         entry = data.get(group)
         return (float(entry["a"]), float(entry["b"])) if entry else None
     except (ValueError, KeyError, TypeError, OSError):

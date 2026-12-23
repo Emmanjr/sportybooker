@@ -1476,7 +1476,12 @@ def ops_pause(req: PauseRequest) -> dict:
 # few minutes with the CRON_SECRET, and that one request scans, settles and tidies the caches. People sign in
 # with Supabase Auth (booker/users.py); the rules for who may call what are just below. Locally both stay off.
 
+# Everything a model or a published figure is read back from. The prune below clears short-lived scan
+# and odds caches; a fit that took minutes to earn is not rubbish just because it is a day old.
 KEEP_FILES = (".booker_cache/calibration.json", ".booker_cache/ai/quota.json", ".booker_cache/oddsapi/budget.json",
+              ".booker_cache/motivated_calibration.json", ".booker_cache/backtest_published.json",
+              ".booker_cache/nn.json", ".booker_cache/policy.json", ".booker_cache/rl.json",
+              ".booker_cache/goals.json", ".booker_cache/matches.jsonl",
               _SETTLER_PATH)
 
 

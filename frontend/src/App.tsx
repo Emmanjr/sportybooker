@@ -2,14 +2,13 @@
 // Pages that hold work in progress (accumulators, a checked code, rollover, backtest) stay mounted while
 // hidden, so switching sections never loses it.
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Navigate, useLocation } from 'react-router-dom'
-import { Icon, ICONS } from './components/bk'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { BookingSlip } from './components/BookingSlip'
 import { SlipDrawer } from './ui/slip/SlipDrawer'
 import { BottomBar, Header } from './ui/Shell'
 import { SearchOverlay } from './ui/Search'
 import { BreakNote, NotFound, RealityCheck } from './ui/States'
-import { SlipBar } from './ui/parts'
+import { Card, SlipBar, btn } from './ui/parts'
 import { BookerMotionProvider } from './components/motion'
 import { naira, useAccount } from './lib/account'
 import { useBasket } from './lib/basket'
@@ -36,23 +35,14 @@ import Rollover from './pages/Rollover'
 import Settings from './pages/Settings'
 import Teams from './pages/Teams'
 
-interface Section { id: string; label: string; mobileLabel?: string; icon: string; title: string; lower?: boolean; risky?: boolean }
-export const SECTIONS: Section[] = [
-  { id: 'predictions', label: 'Predictions', icon: ICONS.predictions, title: 'Value predictions' },
-  { id: 'accumulators', label: 'Accumulators', mobileLabel: 'Accas', icon: ICONS.accumulators, title: 'Accumulators' },
-  { id: 'live', label: 'Live', icon: ICONS.live, title: 'Live' },
-  { id: 'mybets', label: 'My bets', mobileLabel: 'My bets', icon: ICONS.mybets, title: 'My bets' },
-  { id: 'record', label: 'Results & record', mobileLabel: 'Results', icon: ICONS.record, title: 'Results & record' },
-  { id: 'check', label: 'Check a code', icon: ICONS.check, title: 'Check a code' },
-  { id: 'rollover', label: 'Rollover', icon: ICONS.rollover, title: 'Rollover', risky: true },
-  { id: 'fixtures', label: 'Fixtures', icon: ICONS.calendar, title: 'Fixtures' },
-  { id: 'leagues', label: 'Teams & leagues', icon: ICONS.teams, title: 'Teams & leagues' },
-  { id: 'lab', label: 'Model lab', icon: ICONS.lab, title: 'Model lab' },
-  { id: 'alerts', label: 'Alerts', icon: ICONS.bell, title: 'Alerts', lower: true },
-  { id: 'safe', label: 'Play safe', icon: ICONS.shield, title: 'Play safe', lower: true },
-  { id: 'settings', label: 'Settings', icon: ICONS.settings, title: 'Settings', lower: true },
-]
-const MOBILE_TABS = ['predictions', 'accumulators', 'live', 'mybets', 'record']
+// Every address booker answers to, and what to call it in the tab title and the sign-in wall.
+const TITLES: Record<string, string> = {
+  predictions: 'Predictions', accumulators: 'Accumulators', live: 'Live', mybets: 'My bets',
+  record: 'Results', check: 'Check a code', rollover: 'Rollover', fixtures: 'Fixtures',
+  leagues: 'Teams', lab: 'Model lab', alerts: 'Alerts', safe: 'Play safe', settings: 'Settings',
+  match: 'Match', price: 'Price', team: 'Team', how: 'How booker works', ops: 'Ops',
+}
+
 // Old addresses from the previous layouts still work.
 const REDIRECTS: Record<string, string> = {
   build: 'accumulators/custom', tickets: 'accumulators/custom', history: 'mybets/slips', performance: 'record/yours',
@@ -89,7 +79,7 @@ function AccountMenu({ admin, scanning, onScan }: { admin: boolean; scanning: bo
   return (
     <div className="relative" data-bk>
       {admin && <button type="button" disabled={scanning} onClick={onScan}
-        className="mr-2 h-[46px] rounded-pill bg-deep-light px-4 font-bold text-white disabled:opacity-60">
+        className="mr-2 hidden h-[46px] rounded-pill bg-deep-light px-4 font-bold text-white disabled:opacity-60 md:inline-block">
         {scanning ? 'Scanning…' : 'Scan'}
       </button>}
       <button type="button" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((o) => !o)}
@@ -133,17 +123,28 @@ function SlipGate() {
   )
 }
 
+/** 07-01: a page that needs an account, asked for plainly rather than behind a locked door. */
 function SignInWall({ section }: { section: string }) {
-  const sec = SECTIONS.find((s) => s.id === section)
   return (
-    <div className="card signin-wall">
-      <span className="eyebrow">{sec?.label}</span>
-      <h2>Create a free account to use this</h2>
-      <p className="t2" style={{ margin: 0 }}>{PERSONAL[section]}</p>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn pri" type="button" onClick={() => askToSignIn('signup')}>Create account</button>
-        <button className="btn" type="button" onClick={() => askToSignIn('signin')}>Sign in</button>
-      </div>
+    <div data-bk>
+      <Card>
+        <p className="font-bold text-ink-soft">{TITLES[section]}</p>
+        <h1 className="mt-1 text-[38px] font-black leading-[42px] tracking-[-0.04em]">
+          Create a free account to use this
+        </h1>
+        <p className="mt-2 text-lg font-medium text-ink-soft">{PERSONAL[section]}</p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button type="button" onClick={() => askToSignIn('signup')} className={btn('primary', 'lg')}>
+            Create account
+          </button>
+          <button type="button" onClick={() => askToSignIn('signin')} className={btn('secondary', 'lg')}>
+            Sign in
+          </button>
+        </div>
+        <p className="pt-5 text-[15px] font-medium text-ink-soft">
+          Predictions, results and the record stay open to everyone.
+        </p>
+      </Card>
     </div>
   )
 }
@@ -166,7 +167,7 @@ function StakeCard() {
 export default function App() {
   const { pathname } = useLocation()
   const { error } = useOptions()
-  const { startScan, status, liveCount } = useStatus()
+  const { startScan, status } = useStatus()
   const { settings, onBreak } = useAccount()
   const auth = useAuth()
   const { unread } = useAccount()
@@ -175,13 +176,12 @@ export default function App() {
   const [search, setSearch] = useState(false)
   const parts = pathname.slice(1).split('/')
   const [section, sub] = parts
-  const current = SECTIONS.find((s) => s.id === section)
+  const title = TITLES[section]
 
   useEffect(() => {
-    const extra: Record<string, string> = { match: 'Match', price: 'Price', team: 'Team' }
-    document.title = extra[section] ? `${extra[section]} · booker` : current ? `${current.label} · booker` : 'booker'
+    document.title = title ? `${title} · booker` : 'booker'
     requestAnimationFrame(() => window.scrollTo({ top: 0 }))
-  }, [current, section, sub])
+  }, [title, section, sub])
 
   // A visitor tried to change something that needs an account (book a code, save a slip...).
   useEffect(() => {
@@ -219,7 +219,7 @@ export default function App() {
   if (section === 'how') return <BookerMotionProvider forceReduced={settings?.reduceMotion}><HowItWorks /></BookerMotionProvider>
   if (section === 'ops') return admin ? <BookerMotionProvider forceReduced={settings?.reduceMotion}><Ops /></BookerMotionProvider> : <Navigate to="/predictions" replace />
   if (settings && !settings.onboarded && !STANDALONE.has(section)) return <BookerMotionProvider forceReduced={settings?.reduceMotion}><Onboarding /></BookerMotionProvider>
-  const known = current || ['match', 'price', 'team'].includes(section)
+  const known = !!title
   // An old address still works; anything else gets the Offside page rather than a silent bounce.
   if (section in REDIRECTS) return <Navigate to={`/${REDIRECTS[section]}`} replace />
   const show = (id: string) => ({ hidden: section !== id, className: 'page' })
@@ -257,15 +257,6 @@ export default function App() {
         {slipCol && <div className="slip-col"><BookingSlip /></div>}
         <SlipGate />
         <BottomBar />
-        <nav className="tabbar" aria-label="Mobile sections">
-          {SECTIONS.filter((s) => MOBILE_TABS.includes(s.id)).map((s) => (
-            <NavLink key={s.id} to={`/${s.id}`}>
-              <Icon d={s.icon} size={20} />
-              {s.id === 'live' && liveCount > 0 && <span className="dotc live-dot" aria-hidden="true" />}
-              {s.mobileLabel ?? s.label}
-            </NavLink>
-          ))}
-        </nav>
         <SearchOverlay open={search} onClose={() => setSearch(false)} />
         <RealityCheck />
       </div>

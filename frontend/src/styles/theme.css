@@ -165,3 +165,61 @@
   .bk-rise, .bk-pop, .bk-spin, .bk-pulse, .bk-growx { animation: none; }
 }
 :root[data-reduce-motion="true"] :is(.bk-rise, .bk-pop, .bk-spin, .bk-pulse, .bk-growx) { animation: none; }
+
+/* Dark mode changes what a surface is, never what a colour means: lime stays the one accent, green still
+ * means a win, coral still means a loss. The lift that light mode gets from a shadow comes from a lighter
+ * panel here, because a shadow does nothing on a dark ground. */
+@layer bk {
+  :root[data-theme="dark"] {
+    --color-page: #071A11;
+    --color-panel: #0E2619;
+    --color-panel-quiet: #12301F;
+    --color-panel-quieter: #1B3E29;
+    --color-ink: #E8F3EB;
+    --color-ink-soft: #9FB6A8;
+    --color-deep: #0A3B24;
+    --color-deep-light: #17563A;
+    --color-green: #2EA568;
+    --color-lime: #D6F74C;
+    --color-mint: #1F5B38;
+    --color-amber: #4A3407;
+    --color-amber-ink: #F6D79A;
+    --color-coral: #4A1A15;
+    --color-coral-ink: #FFB4A8;
+    --color-delete: #E5736A;
+    --color-line: #1E402C;
+    --color-line-strong: #2A5138;
+    --color-scrim: rgba(2, 12, 7, 0.72);
+    --shadow-panel: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .28);
+    --shadow-lift: 0 2px 6px rgba(0, 0, 0, .4), 0 18px 48px rgba(0, 0, 0, .45);
+    color-scheme: dark;
+  }
+
+  /* Following the device, unless a choice has been made here. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --color-page: #071A11;
+      --color-panel: #0E2619;
+      --color-panel-quiet: #12301F;
+      --color-panel-quieter: #1B3E29;
+      --color-ink: #E8F3EB;
+      --color-ink-soft: #9FB6A8;
+      --color-green: #2EA568;
+      --color-mint: #1F5B38;
+      --color-amber: #4A3407;
+      --color-amber-ink: #F6D79A;
+      --color-coral: #4A1A15;
+      --color-coral-ink: #FFB4A8;
+      --color-delete: #E5736A;
+      --color-line: #1E402C;
+      --color-line-strong: #2A5138;
+      --color-scrim: rgba(2, 12, 7, 0.72);
+      --shadow-panel: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .28);
+      --shadow-lift: 0 2px 6px rgba(0, 0, 0, .4), 0 18px 48px rgba(0, 0, 0, .45);
+      color-scheme: dark;
+    }
+  }
+
+  /* The page itself, so the rebuilt screens sit on booker's own ground and not the browser's. */
+  [data-bk] { color: var(--color-ink); }
+}

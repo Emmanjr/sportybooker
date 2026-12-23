@@ -74,11 +74,11 @@ export function Header({ onSearch, unread = 0, children }: {
   const here = sectionFor(pathname)
   return (
     <header data-bk className="bg-deep text-white">
-      <div className="mx-auto box-border flex max-w-shell flex-wrap items-center gap-x-7 gap-y-2.5 px-8 py-3.5">
-        <Link to="/predictions" className="text-[30px] font-black leading-[34px] tracking-[-0.05em] text-white no-underline">
+      <div className="mx-auto box-border flex max-w-shell flex-wrap items-center gap-x-2.5 gap-y-2.5 px-4 py-3 md:gap-x-7 md:px-8 md:py-3.5">
+        <Link to="/predictions" className="mr-auto text-[30px] font-black leading-[34px] tracking-[-0.05em] text-white no-underline">
           booker
         </Link>
-        <nav aria-label="Main" className="flex flex-1 flex-wrap gap-0.5">
+        <nav aria-label="Main" className="hidden flex-1 flex-wrap gap-0.5 md:flex">
           {SECTIONS.map((s) => (
             <NavLink
               key={s.id}
@@ -93,11 +93,11 @@ export function Header({ onSearch, unread = 0, children }: {
         <button
           type="button"
           onClick={onSearch}
-          className="flex h-[46px] items-center gap-2.5 rounded-pill bg-deep-light pl-4 pr-2 font-semibold text-white"
+          className="flex h-[46px] items-center gap-2.5 rounded-pill bg-deep-light px-3 font-semibold text-white sm:pl-4 sm:pr-2"
         >
           <Icon d={ICONS.search} size={20} />
           <span className="hidden sm:inline">Search</span>
-          <kbd className="grid h-7 place-items-center rounded-[9px] bg-deep px-2 text-xs font-bold">⌘K</kbd>
+          <kbd className="hidden h-7 place-items-center rounded-[9px] bg-deep px-2 text-xs font-bold sm:grid">⌘K</kbd>
         </button>
         <Link to="/alerts" className="relative grid h-[46px] w-[46px] place-items-center rounded-pill bg-deep-light text-white" aria-label={unread ? `Alerts, ${unread} unread` : 'Alerts'}>
           <Icon d={ICONS.bell} size={20} />
@@ -120,7 +120,7 @@ function SubNav() {
   if (!here) return null
   return (
     <div className="border-t border-white/10">
-      <nav aria-label={here.label} className="mx-auto flex max-w-shell flex-wrap gap-0.5 px-8 pb-2.5">
+      <nav aria-label={here.label} className="mx-auto flex max-w-shell gap-0.5 overflow-x-auto px-4 pb-2.5 md:flex-wrap md:px-8">
         {here.sub.map((item, i) => {
           // A match or a team page has no tab of its own, so it names the tab it belongs under and that
           // tab stays lit rather than leaving the row with nothing selected.
@@ -131,7 +131,7 @@ function SubNav() {
             <NavLink
               key={item.to}
               to={item.to}
-              className={`h-10 rounded-pill px-4 text-[15px] font-bold no-underline grid place-items-center ${
+              className={`h-10 flex-none rounded-pill px-4 text-[15px] font-bold no-underline grid place-items-center ${
                 on ? 'bg-white/15 text-white' : 'text-white/75 hover:text-white'
               }`}
             >
@@ -162,7 +162,7 @@ export function BottomBar() {
           }`}
         >
           <Icon d={icons[s.id]} size={20} />
-          {s.label}
+          {s.id === 'accumulators' ? 'Tickets' : s.label}
         </NavLink>
       ))}
     </nav>

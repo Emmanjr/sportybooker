@@ -8,7 +8,9 @@ import { fmtOdds, fmtTotal } from '../../lib/format'
 import { kickTime, matchHref, splitTeams } from '../../lib/feed'
 import type { Pick, Ticket } from '../../lib/types'
 import { Card, Chip, ProbBar, btn } from '../parts'
-import { clipPath, SHAPE_ORDER } from '../shapes'
+import { clipPath, type ShapeName } from '../shapes'
+
+const ROUND: ShapeName[] = ['cookie', 'sunny', 'burst', 'penta']
 import { CrestPair } from './Picks'
 import { TeamNews } from './TeamNews'
 
@@ -31,13 +33,16 @@ const TONES = [
 export function OddsBadge({ odds, size = 112, background, color }: {
   odds: number; size?: number; background: string; color: string
 }) {
-  const shape = SHAPE_ORDER[Math.round(odds * 100) % SHAPE_ORDER.length]
+  // Only the rounder shapes, because the total has to sit inside one and still be read at a glance.
+  const shape = ROUND[Math.round(odds * 100) % ROUND.length]
+  const text = fmtTotal(odds)
+  const fontSize = Math.round(Math.min(size * 0.26, (size * 0.58) / Math.max(3, text.length) * 1.6))
   return (
     <div className="relative flex-none bk-pop" style={{ width: size, height: size }}>
       <div aria-hidden="true" className="absolute inset-0 bk-spin" style={{ clipPath: clipPath(shape), background }} />
       <div className="absolute inset-0 flex items-center justify-center font-black leading-none tracking-[-0.03em] tabular-nums"
-        style={{ color, fontSize: Math.round(size * 0.27) }}>
-        {fmtTotal(odds)}
+        style={{ color, fontSize }}>
+        {text}
       </div>
     </div>
   )
@@ -50,8 +55,8 @@ export function AccaCard({ t, i = 0, onOpen, onCode, busy, children }: {
   return (
     <section className={`flex flex-col rounded-feature p-6 bk-rise ${tone.bg} ${tone.fg}`}
       style={{ animationDelay: `${Math.min(i, 6) * 0.06}s` }}>
-      <div className="mb-3.5 flex items-center gap-4.5" style={{ gap: 18 }}>
-        <OddsBadge odds={t.totalOdds} background={tone.ring} color={tone.ringFg} />
+      <div className="mb-3.5 flex items-center" style={{ gap: 18 }}>
+        <OddsBadge odds={t.totalOdds} size={96} background={tone.ring} color={tone.ringFg} />
         <div className="min-w-0">
           <h2 className="text-[30px] font-black leading-[34px] tracking-[-0.04em]">
             {onOpen

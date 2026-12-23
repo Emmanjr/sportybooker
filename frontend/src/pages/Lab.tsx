@@ -41,6 +41,148 @@ const RULES: [string, string][] = [
 ]
 
 const pct = (x: number | null | undefined, d = 1) => (x == null ? '–' : `${(x * 100).toFixed(d)}%`)
+const units = (x: number | null | undefined) => (x == null ? '–' : `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(3)}`)
+
+interface Walk {
+  folds?: number; picks?: number; published?: number
+  unitsNet?: number; unitsRules?: number; unitsAfter?: number; unitsBefore?: number
+  worstNet?: number; worstRules?: number; gain?: number; helps?: boolean; note?: string
+}
+interface Learned {
+  fittedMs?: number; rows?: number
+  net?: { report?: { threshold?: number; taken?: number; validated?: number } | null; walk?: Walk; helps?: boolean }
+  policy?: { walk?: Walk; helps?: boolean; cells?: { key: string; n: number; trust: number; perPick?: number; claim?: number }[] }
+  live?: boolean; liveAllowed?: boolean
+}
+
+/** What booker has learned from its own graded picks, and whether it is allowed to act on it.
+ *
+ *  Both halves are judged the same way: refit along the history and score only on windows they could not
+ *  have seen. Whichever fails that walk stays in shadow, and the panel says so rather than hiding it. */
+function LearnedPanel({ d, admin, onRefit, busy }: {
+  d: Learned | null; admin: boolean; onRefit: () => void; busy: boolean
+}) {
+  if (!d?.rows) {
+    return (
+      <Card>
+        <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">What booker has learned</h2>
+        <p className="mt-2 font-medium text-ink-soft">
+          Nothing fitted yet. It needs a few hundred settled picks before it can say anything honest.
+        </p>
+        {admin && (
+          <button type="button" onClick={onRefit} disabled={busy} className={`${btn('primary', 'md')} mt-4`}>
+            {busy ? 'Fitting…' : 'Fit it now'}
+          </button>
+        )}
+      </Card>
+    )
+  }
+  const nw = d.net?.walk ?? {}
+  const pw = d.policy?.walk ?? {}
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">What booker has learned</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip tone={d.live ? 'green' : 'quiet'}>{d.live ? 'Changing picks' : 'Watching only'}</Chip>
+          {admin && (
+            <button type="button" onClick={onRefit} disabled={busy} className={btn('secondary', 'md')}>
+              {busy ? 'Fitting…' : 'Fit again'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <p className="font-medium text-ink-soft">
+        Fitted on {d.rows.toLocaleString()} settled picks, published and held back alike. Each half below is
+        scored only on weeks it was never fitted on; whichever fails that test does not touch a pick.
+      </p>
+
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' }}>
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <b className="text-lg">The network</b>
+            <Chip tone={d.net?.helps ? 'lime' : 'coral'}>{d.net?.helps ? 'Helps' : 'Does not help'}</Chip>
+          </div>
+          <p className="mt-2 font-medium text-ink-soft">
+            It reads what the stats model and the bookmaker each said, and is penalised far harder for a
+            confident wrong pick than it is rewarded for a right one.
+          </p>
+          {nw.picks ? (
+            <dl className="mt-3 flex flex-col">
+              {([['Its best picks', units(nw.unitsNet)],
+                 ["booker's rules, same games", units(nw.unitsRules)],
+                 ['Its worst window', units(nw.worstNet)],
+                 ["The rules' worst window", units(nw.worstRules)],
+                 ['Picks judged', `${nw.picks} over ${nw.folds} windows`]] as [string, string][]).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 border-b border-line py-2 font-semibold last:border-0">
+                  <dt className="text-ink-soft">{k}</dt>
+                  <dd className="text-right font-extrabold tabular-nums">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : <p className="mt-3 font-medium text-ink-soft">{nw.note ?? 'Not enough settled picks yet.'}</p>}
+        </Card>
+
+        <Card delay={0.05}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <b className="text-lg">The policy</b>
+            <Chip tone={d.policy?.helps ? 'lime' : 'coral'}>{d.policy?.helps ? 'Helps' : 'Does not help'}</Chip>
+          </div>
+          <p className="mt-2 font-medium text-ink-soft">
+            It learns which kinds of pick booker's claimed edge comes true on, and discounts the claim
+            where it does not. It can only ever hold a pick back, never publish one.
+          </p>
+          {pw.published ? (
+            <dl className="mt-3 flex flex-col">
+              {([['After it', units(pw.unitsAfter)],
+                 ['Before it', units(pw.unitsBefore)],
+                 ['Picks judged', `${pw.published} over ${pw.folds} windows`]] as [string, string][]).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4 border-b border-line py-2 font-semibold last:border-0">
+                  <dt className="text-ink-soft">{k}</dt>
+                  <dd className="text-right font-extrabold tabular-nums">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : <p className="mt-3 font-medium text-ink-soft">{pw.note ?? 'Not enough published picks yet.'}</p>}
+        </Card>
+      </div>
+
+      {!!d.policy?.cells?.length && (
+        <div className="overflow-x-auto rounded-panel bg-panel shadow-panel bk-rise">
+          <h3 className="px-5 pt-5 text-lg font-extrabold">Where booker's edge came true</h3>
+          <table className="mt-3 w-full text-left" style={{ minWidth: 560 }}>
+            <thead>
+              <tr className="border-b border-line text-sm font-bold uppercase tracking-wide text-ink-soft">
+                <th className="px-4 py-3">Kind of pick</th>
+                <th className="px-4 py-3 text-right">Picks</th>
+                <th className="px-4 py-3 text-right">It claimed</th>
+                <th className="px-4 py-3 text-right">It got</th>
+                <th className="px-4 py-3 text-right">Trust</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.policy.cells.filter((c) => (c.claim ?? 0) > 0 && c.n >= 12).slice(0, 12).map((c) => (
+                <tr key={c.key} className="border-b border-line font-semibold last:border-0">
+                  <th scope="row" className="px-4 py-3 text-left font-bold">{c.key.replace('|', ', ')}</th>
+                  <td className="px-4 py-3 text-right tabular-nums">{c.n}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">{units(c.claim)}</td>
+                  <td className={`px-4 py-3 text-right tabular-nums ${(c.perPick ?? 0) >= 0 ? 'text-green' : 'text-delete'}`}>
+                    {units(c.perPick)}
+                  </td>
+                  <td className="px-4 py-3 text-right tabular-nums">{pct(c.trust, 0)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="px-5 pb-5 pt-3 text-[15px] font-medium text-ink-soft">
+            Trust is how much of booker's claim came true. It is measured whether or not it is acted on.
+          </p>
+        </div>
+      )}
+    </section>
+  )
+}
 const field = 'h-[46px] w-full rounded-pill border border-line-strong bg-panel px-4 font-semibold'
 
 export default function Lab({ active }: { active: boolean }) {
@@ -52,6 +194,8 @@ export default function Lab({ active }: { active: boolean }) {
   const [job, setJob] = useState<{ status: 'idle' | 'running' | 'error' | 'done'; data?: Result; error?: string }>({ status: 'idle' })
   const [live, setLive] = useState<{ ranMs: number; matches: number } | null | undefined>(undefined)
   const [confirm, setConfirm] = useState(false)
+  const [learned, setLearned] = useState<Learned | null>(null)
+  const [fitting, setFitting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [published, setPublished] = useState(false)
   const cal = status?.calibration
@@ -61,7 +205,17 @@ export default function Lab({ active }: { active: boolean }) {
     api<{ backtest: { ranMs: number; matches: number } | null }>('/api/backtest')
       .then((d) => setLive(d.backtest))
       .catch(() => setLive(null))
+    api<Learned>('/api/learned').then(setLearned).catch(() => setLearned(null))
   }, [active, published])
+
+  async function refit() {
+    setFitting(true)
+    try {
+      await runJob('/api/jobs/learned', {}, 'Learning from the record', () => {})
+      setLearned(await api<Learned>('/api/learned'))
+      toast('Fitted. The lab shows what it is worth.', 'ok')
+    } catch (e) { toast(errorText(e), 'err') } finally { setFitting(false) }
+  }
 
   async function run() {
     form.save()
@@ -211,6 +365,8 @@ export default function Lab({ active }: { active: boolean }) {
               ))}
             </div>
           </section>
+
+          <LearnedPanel d={learned} admin={admin} onRefit={refit} busy={fitting} />
 
           <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))' }}>
             <StatTile tone="lime" value={cal?.fitted ? new Date(cal.fitted).toLocaleDateString([], { day: 'numeric', month: 'short' }) : 'never'}

@@ -230,6 +230,24 @@ def _h2h_line(c: Candidate, home: Any) -> str | None:
     return f"{_short(c.home)} {w}W {d}D {n - w - d}L in last {n} meetings"
 
 
+# Whether the learned layer is allowed to change a published pick. Off unless booker is told otherwise,
+# and even then each half has to have passed its own walk-forward before it counts (see booker.rl).
+LEARNED_LIVE = os.environ.get("BOOKER_LEARNED", "").strip().lower() in {"1", "true", "on", "net"}
+
+
+def _advisor(cache_dir: Path | None):
+    """The learned layer, or None when nothing has been fitted yet.
+
+    Never fatal: a scan that cannot read a saved fit runs exactly as booker always has."""
+    try:
+        from .rl import Advisor
+
+        a = Advisor(cache_dir, live_net=LEARNED_LIVE, live_policy=False)
+        return a if (a.net is not None or a.policy is not None) else None
+    except Exception:  # noqa: BLE001 - the scan must survive anything the learned layer does
+        return None
+
+
 def _calibration_meta(cache_dir: Path | None) -> dict | None:
     if cache_dir is None:
         return None
@@ -515,6 +533,22 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
 
     # 4. caution rules
     STATE.stage = 3
+    # The learned layer gets a look before the rules do. In shadow it only writes down what it would have
+    # done; live, the one half that passed its walk-forward can lower an edge and nothing else. Either
+    # way the rules below are the ones that decide, and they are unchanged.
+    advisor = _advisor(cache_dir)
+    shadow: list[dict] = []
+    if advisor is not None:
+        for c in rated:
+            if c.edge is None or c.edge < MIN_EDGE or c.model_prob is None:
+                continue
+            a = advisor.advise(c)
+            if a.known:
+                shadow.append({"eventId": c.event_id, "marketId": c.market_id, "outcomeId": c.outcome_id,
+                               "specifier": c.specifier, "edge": c.edge, "score": a.score,
+                               "trust": a.trust, "wouldHold": a.would_hold})
+        rated = [replace(c, edge=advisor.adjusted_edge(c)) if c.edge is not None else c for c in rated]
+
     value = [c for c in rated if c.edge is not None and c.edge >= MIN_EDGE and c.model_prob is not None]
     distrusted = distrusted_matches(rated)
     held_by_event: dict[str, list[tuple[Candidate, str]]] = {}
@@ -578,6 +612,10 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
         "pool": [{"c": candidate_to_dict(c), "confidence": confidence(c, info.get(c.event_id))}
                  for c in rated if acca_ok(c)],
         "calibration": calib_meta,
+        # What the learned layer made of this scan. Kept whether or not it is live, so its calls settle
+        # alongside everything else and the next walk-forward has them.
+        "learned": {"live": bool(advisor and advisor.live_net), "picks": shadow,
+                    "wouldHold": sum(1 for s in shadow if s["wouldHold"])},
         "priceMap": price_map,
         "fixtureList": _fixture_list(cands, rated),
     }

@@ -122,7 +122,7 @@ export default function MyBets({ tab }: { tab?: string }) {
 
           {!all && (
             <div className="flex flex-wrap items-start gap-4">
-              <Card className="min-w-0" delay={0.05}>
+              <Card className="min-w-0 flex-1 basis-[420px]" delay={0.05}>
                 <h2 className="mb-3 text-[22px] font-extrabold leading-7 tracking-[-0.02em]">You and booker</h2>
                 <LineChart zero height={230}
                   series={[
@@ -134,7 +134,7 @@ export default function MyBets({ tab }: { tab?: string }) {
                   empty="The comparison appears once a couple of your bets have settled." />
               </Card>
 
-              <Card className="min-w-0" delay={0.1}>
+              <Card className="min-w-0 flex-1 basis-[320px]" delay={0.1}>
                 <h2 className="mb-3 text-[22px] font-extrabold leading-7 tracking-[-0.02em]">What stands out</h2>
                 <ul className="flex flex-col gap-2.5 font-semibold">
                   {booker && <li>booker's picks: {booker.n} bet{booker.n === 1 ? '' : 's'}, net <b>{signedNaira(booker.net)}</b>.</li>}

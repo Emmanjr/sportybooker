@@ -354,7 +354,7 @@ function RolloverResult({ slip, onChange, days }: { slip: Slip; onChange: (s: Sl
         )}
         {err && <p className="mt-3 rounded-panel bg-coral px-5 py-4 font-semibold text-coral-ink">{err}</p>}
         {tracked && (
-          <p className="mt-3 font-semibold">Saved to <Link to="/record/tickets" className="underline">Your tickets</Link>.</p>
+          <p className="mt-3 font-semibold">Saved to <Link to="/mybets/slips" className="underline">your betslips</Link>.</p>
         )}
       </section>
 

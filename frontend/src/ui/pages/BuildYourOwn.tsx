@@ -399,7 +399,7 @@ export default function BuildYourOwn({ active = true }: { active?: boolean }) {
       </section>
 
       <div className="flex flex-wrap items-start gap-4">
-        <Card className="min-w-0" delay={0.05}>
+        <Card className="min-w-0 flex-1 basis-[320px]" delay={0.05}>
           <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">What fits</h2>
           {rowsBusy ? (
             <p className="mt-2 font-medium text-ink-soft">Checking what has games…</p>
@@ -420,7 +420,7 @@ export default function BuildYourOwn({ active = true }: { active?: boolean }) {
           )}
         </Card>
 
-        <Card className="min-w-0" delay={0.1}>
+        <Card className="min-w-0 flex-1 basis-[320px]" delay={0.1}>
           <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">One ticket or several?</h2>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {([['one', 'One ticket'], ['many', multiSport ? 'One per sport' : 'Several tickets']] as const).map(([m, l]) => (

@@ -642,6 +642,28 @@ def rollover_job(params: RolloverParams) -> dict:
     return _start_job("rollover", lambda log: _rollover_payload(args, log))
 
 
+@app.get("/api/learned")
+def learned_view() -> dict:
+    """What booker's learned layer has been measured at, and whether any of it is allowed to act."""
+    from . import rl, scanner
+
+    state = rl.load_state(service.CACHE_DIR) or {}
+    return {**state, "liveAllowed": scanner.LEARNED_LIVE,
+            "live": bool(scanner.LEARNED_LIVE and (state.get("net") or {}).get("helps"))}
+
+
+@app.post("/api/jobs/learned")
+def learned_job() -> dict:
+    """Refit the learned layer. Long enough to want a job, like the backtest."""
+    from . import rl
+
+    def run(log):
+        fit = rl.fit_all(cache_dir=service.CACHE_DIR, log=log)
+        return fit.to_dict()
+
+    return _start_job("learned", run)
+
+
 @app.get("/api/backtest")
 def backtest_published() -> dict:
     """The latest published football backtest (public): calibration proof until real results build up."""
@@ -1494,7 +1516,8 @@ def cron_tick(request: Request) -> dict:
 # anything needs a signed-in user, apart from the two read-only calculators below. The admin
 # (BOOKER_ADMIN_EMAILS) alone runs scans and backtests and sees the ops console.
 PUBLIC_WRITES = ("/api/accumulators", "/api/slip/check")
-ADMIN_ONLY = ("/api/ops", "/api/jobs/backtest", "/api/backtest/publish", "/api/history/settle")
+ADMIN_ONLY = ("/api/ops", "/api/jobs/backtest", "/api/jobs/learned", "/api/backtest/publish",
+              "/api/history/settle")
 ADMIN_ONLY_WRITES = ("/api/scan",)
 OPEN_PATHS = ("/api/cron/", "/api/session")
 

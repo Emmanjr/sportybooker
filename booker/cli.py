@@ -185,6 +185,10 @@ def main(argv: list[str] | None = None) -> int:
         from .tickets import main as tickets_main
 
         return tickets_main(argv[1:])
+    if argv and argv[0] in ("learn", "rl"):
+        from .rl import main as learn_main
+
+        return learn_main(argv[1:])
     if argv and argv[0] == "backtest":
         from .backtest import main as backtest_main
 

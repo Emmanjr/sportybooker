@@ -3,14 +3,14 @@
 // hidden, so switching sections never loses it.
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, useLocation } from 'react-router-dom'
-import { AnimatePresence, motion } from 'motion/react'
 import { Icon, ICONS } from './components/bk'
 import { BookingSlip } from './components/BookingSlip'
 import { SlipDrawer } from './ui/slip/SlipDrawer'
 import { BottomBar, Header } from './ui/Shell'
 import { SearchOverlay } from './ui/Search'
+import { BreakNote, NotFound, RealityCheck } from './ui/States'
 import { SlipBar } from './ui/parts'
-import { BookerMotionProvider, SPRING_SNAPPY } from './components/motion'
+import { BookerMotionProvider } from './components/motion'
 import { naira, useAccount } from './lib/account'
 import { useBasket } from './lib/basket'
 import { askToSignIn, useAuth } from './lib/auth'
@@ -163,44 +163,6 @@ function StakeCard() {
   )
 }
 
-function BreakNote() {
-  return <div className="note-box"><b>You’re on a break.</b> Accumulators, rollover and booking codes are off until it ends. <Link to="/safe">Play safe</Link></div>
-}
-
-function RealityCheck() {
-  const { usage, settings } = useAccount()
-  const [shown, setShown] = useState(() => +(sessionStorage.getItem('booker.reality') ?? 0))
-  const every = settings?.realityMinutes ?? 0
-  const due = every > 0 && usage ? Math.floor(usage.minutesToday / every) : 0
-  const open = !!usage && !!every && due > shown && due > 0
-  const close = () => { sessionStorage.setItem('booker.reality', String(due)); setShown(due) }
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
-  return (
-    <AnimatePresence>
-      {open && usage && (
-        <div className="modal-wrap" role="dialog" aria-modal="true" aria-label="Reality check">
-          <motion.div className="scrim" aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} />
-          <motion.div className="card modal" style={{ maxWidth: 420 }}
-            initial={{ opacity: 0, y: 18, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.97 }} transition={SPRING_SNAPPY}>
-            <span className="eyebrow">Reality check</span>
-            <h2 style={{ margin: 0 }}>You’ve been on booker for {usage.minutesToday} min today</h2>
-            <p className="t2" style={{ margin: 0 }}>Staked today {naira(usage.stakedToday)} · {usage.codesToday} booking code{usage.codesToday === 1 ? '' : 's'} · net this week {usage.netWeek >= 0 ? '+' : '−'}{naira(Math.abs(usage.netWeek))}</p>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn" type="button" onClick={close}>Keep going</button>
-              <Link className="btn inv" to="/safe" onClick={close}>Take a break</Link>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
-  )
-}
-
 export default function App() {
   const { pathname } = useLocation()
   const { error } = useOptions()
@@ -258,7 +220,8 @@ export default function App() {
   if (section === 'ops') return admin ? <BookerMotionProvider forceReduced={settings?.reduceMotion}><Ops /></BookerMotionProvider> : <Navigate to="/predictions" replace />
   if (settings && !settings.onboarded && !STANDALONE.has(section)) return <BookerMotionProvider forceReduced={settings?.reduceMotion}><Onboarding /></BookerMotionProvider>
   const known = current || ['match', 'price', 'team'].includes(section)
-  if (section in REDIRECTS || !known) return <Navigate to={`/${REDIRECTS[section] ?? 'predictions'}`} replace />
+  // An old address still works; anything else gets the Offside page rather than a silent bounce.
+  if (section in REDIRECTS) return <Navigate to={`/${REDIRECTS[section]}`} replace />
   const show = (id: string) => ({ hidden: section !== id, className: 'page' })
   const slipCol = SLIP_PAGES.has(section)
   return (
@@ -270,6 +233,7 @@ export default function App() {
         <div style={{ minWidth: 0 }}>
           <main className="main bk-main">
             {error && <div className="note-box neg">Couldn't reach the booker server: {error}</div>}
+            {!known && <NotFound />}
             {section === 'predictions' && <Predictions tab={sub} />}
             {section === 'match' && <Match eventId={decodeURIComponent(sub ?? '')} />}
             {section === 'price' && <Price eventId={decodeURIComponent(parts[1] ?? '')} marketId={parts[2] ?? ''} outcomeId={parts[3] ?? ''}

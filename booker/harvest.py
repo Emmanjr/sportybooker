@@ -39,6 +39,14 @@ FEATURE_NAMES = [
     "h_form", "a_form",                      # points per game, recency weighted
     "h2h_goals", "h2h_n",                    # how their meetings have gone
     "rest_gap",                              # days since each side last played, home minus away
+    # Opponent-adjusted ratings, fitted across a whole league season. Everything above takes a result at
+    # face value, so three goals against the bottom club counts the same as three against the champions.
+    # These are the only features here that know the difference, which is why the first harvest without
+    # them had nothing left for a model to learn.
+    "rat_known",                             # 0 for a cup tie between leagues, or a season too young
+    "rat_h_xg", "rat_a_xg",                  # expected goals from the ratings alone
+    "rat_h_attack", "rat_h_defence",
+    "rat_a_attack", "rat_a_defence",
 ]
 
 
@@ -73,7 +81,8 @@ def _venue_split(ms: Iterable[MatchResult], uid: int, at_home: bool) -> tuple[fl
     return (gf / n, ga / n) if n else (0.0, 0.0)
 
 
-def features(home: TeamStats, away: TeamStats, kick_uts: int) -> list[float] | None:
+def features(home: TeamStats, away: TeamStats, kick_uts: int,
+             ratings: tuple[float, float, float, float, float, float] | None = None) -> list[float] | None:
     """The row for one match, or None when either side is too thin to describe honestly."""
     if len(home.recent) < MIN_RECENT or len(away.recent) < MIN_RECENT:
         return None
@@ -92,8 +101,11 @@ def features(home: TeamStats, away: TeamStats, kick_uts: int) -> list[float] | N
         return t.recent[0].uts if t.recent else kick_uts
     rest = ((kick_uts - last_uts(home)) - (kick_uts - last_uts(away))) / 86400.0
 
+    # No ratings for a cup tie across leagues, so the row says so rather than carrying a made-up number.
+    rat = list(ratings) if ratings else [0.0] * 6
     return [hs, hc, float(hn), as_, ac, float(an), hhs, hhc, aas, aac,
-            hf, af, h2h_goals, float(h2h_n), max(-14.0, min(14.0, rest))]
+            hf, af, h2h_goals, float(h2h_n), max(-14.0, min(14.0, rest)),
+            1.0 if ratings else 0.0, *rat]
 
 
 @dataclass
@@ -116,9 +128,13 @@ class Row:
 
 def harvest(matches: list[MatchResult], histories: dict[int, list[MatchResult]],
             h2h_lookup: Callable[[int, int], list[MatchResult]] | None = None,
-            form_games: int = 10, log: Log | None = None) -> list[Row]:
-    """Walk finished matches and build a row for each, using only matches that came before it."""
+            form_games: int = 10, book: Any = None, log: Log | None = None) -> list[Row]:
+    """Walk finished matches and build a row for each, using only matches that came before it.
+
+    `book` is a ratings book. It fits each league season on results from before the match's own day, so
+    the ratings on a row never contain the match the row is about."""
     out: list[Row] = []
+    rated = 0
     for m in matches:
         h_hist, a_hist = histories.get(m.home_uid), histories.get(m.away_uid)
         if h_hist is None or a_hist is None:
@@ -127,14 +143,31 @@ def harvest(matches: list[MatchResult], histories: dict[int, list[MatchResult]],
         h_recent = tuple(x for x in h_hist if x.uts < m.uts)[:form_games]
         a_recent = tuple(x for x in a_hist if x.uts < m.uts)[:form_games]
         h2h = tuple(x for x in h2h_lookup(m.home_uid, m.away_uid) if x.uts < m.uts)[:10] if h2h_lookup else ()
-        x = features(TeamStats(m.home_uid, h_recent, h2h), TeamStats(m.away_uid, a_recent, h2h), m.uts)
+        hs_, as_ = TeamStats(m.home_uid, h_recent, h2h), TeamStats(m.away_uid, a_recent, h2h)
+        ratings = _ratings_for(book, hs_, as_, m) if book is not None else None
+        rated += 1 if ratings else 0
+        x = features(hs_, as_, m.uts, ratings)
         if x is None:
             continue
         out.append(Row(m.match_id, m.uts, x, m.home_goals, m.away_goals))
     out.sort(key=lambda r: r.uts)
     if log:
-        log(f"harvested {len(out)} matches from {len(matches)} finished ones")
+        log(f"harvested {len(out)} matches from {len(matches)} finished ones"
+            + (f", {rated} with opponent-adjusted ratings" if book is not None else ""))
     return out
+
+
+def _ratings_for(book: Any, home: TeamStats, away: TeamStats, m: MatchResult):
+    """Expected goals and both sides' attack/defence from the ratings, or None when they do not apply."""
+    try:
+        xg = book.expected_goals(home, away, m.uts)
+        pair = book.team_ratings(home, away, m.uts)
+    except Exception:  # noqa: BLE001 - a harvest must not die on one unrateable league
+        return None
+    if not xg or not pair:
+        return None
+    h, a = pair
+    return (xg[0], xg[1], h.attack, h.defence, a.attack, a.defence)
 
 
 def save(cache_dir: Path, rows: list[Row], now_ms: int | None = None) -> None:

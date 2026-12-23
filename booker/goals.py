@@ -140,15 +140,28 @@ class GoalsReport:
         return self.__dict__.copy()
 
 
-def form_rates(x: Sequence[float]) -> tuple[float, float]:
-    """booker's existing estimate, for comparison: a side's attack against the other's defence.
+# What booker's own model does with the ratings: 0.7 of the way from the form estimate to the ratings
+# estimate, in log space. EdgeConfig.ratings_weight, kept in step with it.
+RATINGS_WEIGHT = 0.7
 
-    The same shape the Poisson model uses today, read straight off the harvested features, so the learned
-    net is measured against what it would replace and not against a straw man."""
+
+def form_rates(x: Sequence[float]) -> tuple[float, float]:
+    """booker's existing estimate, which the learned net has to beat to be worth anything.
+
+    Form first - a side's attack against the other's defence, with home advantage - and then blended
+    towards the opponent-adjusted ratings when the fixture has them, exactly as booker's own model does.
+    Comparing against the form half alone would be comparing against a straw man."""
     h_scored, h_conceded, a_scored, a_conceded = x[0], x[1], x[3], x[4]
     home = max(MIN_RATE, min(MAX_RATE, (h_scored + a_conceded) / 2 * 1.10))
     away = max(MIN_RATE, min(MAX_RATE, (a_scored + h_conceded) / 2 / 1.10))
-    return home, away
+    # Ratings only exist for a league fixture with enough season behind it; rat_known says whether.
+    if len(x) > 17 and x[15] >= 0.5:
+        rh, ra = x[16], x[17]
+        if rh > 0 and ra > 0:
+            w = RATINGS_WEIGHT
+            home = math.exp((1 - w) * math.log(home) + w * math.log(rh))
+            away = math.exp((1 - w) * math.log(away) + w * math.log(ra))
+    return max(MIN_RATE, min(MAX_RATE, home)), max(MIN_RATE, min(MAX_RATE, away))
 
 
 # A single match can pull a weight a long way when the rate is at one end and the score at the other.

@@ -157,6 +157,9 @@ def harvest_matches(days: int = 120, teams: int = 600, log: Log = _noop) -> int:
     from .sports import resolve_sport
     from .stats import StatsClient
 
+    from .ratings import RatingsBook, season_for
+    from .stats import TeamStats
+
     sport_id = resolve_sport("football")
     stats = StatsClient(cache_dir=CACHE_DIR)
     uids = discover_teams(SportyBetClient(region="ng"), sport_id,
@@ -166,7 +169,20 @@ def harvest_matches(days: int = 120, teams: int = 600, log: Log = _noop) -> int:
     now = int(_time.time())
     matches = finished_matches(histories, now - days * 86400, now)
     log(f"{len(matches)} finished matches in the last {days} days")
-    fresh = harvest.harvest(matches, histories, log=log)
+
+    # Opponent-adjusted ratings, fitted per league season on results before each match's own day. These
+    # are the features that tell three goals against the bottom club from three against the champions.
+    book = RatingsBook(stats)
+    seasons = set()
+    for m in matches:
+        h = tuple(x for x in histories.get(m.home_uid, []) if x.uts < m.uts)[:10]
+        a = tuple(x for x in histories.get(m.away_uid, []) if x.uts < m.uts)[:10]
+        seasons.add(season_for(TeamStats(m.home_uid, h, ()), TeamStats(m.away_uid, a, ())))
+    seasons.discard(None)
+    log(f"fitting {len(seasons)} league seasons")
+    book.prefetch(seasons)
+
+    fresh = harvest.harvest(matches, histories, book=book, log=log)
     merged = harvest.merge(harvest.load(CACHE_DIR), fresh)
     harvest.save(CACHE_DIR, merged)
     return len(merged)

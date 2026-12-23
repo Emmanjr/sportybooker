@@ -173,6 +173,16 @@ class Harvest(unittest.TestCase):
                 2: [self._match(50 + i, 2, 3, 1, 1, 100 + i) for i in range(12)]}
         self.assertEqual(harvest.harvest([self._match(9, 1, 2, 1, 0, 9000)], hist), [])
 
+    def test_a_cup_tie_without_ratings_says_so_rather_than_inventing_them(self):
+        """rat_known is 0 and the rating slots are empty, so no model reads a made-up strength."""
+        from booker import harvest
+        hist = {1: [self._match(i, 1, 3, 2, 1, 100 + i) for i in range(12)],
+                2: [self._match(50 + i, 2, 3, 1, 1, 100 + i) for i in range(12)]}
+        rows = harvest.harvest([self._match(9, 1, 2, 1, 0, 9000)], hist)
+        x = rows[0].x
+        self.assertEqual(x[harvest.FEATURE_NAMES.index("rat_known")], 0.0)
+        self.assertEqual(x[harvest.FEATURE_NAMES.index("rat_h_xg")], 0.0)
+
     def test_one_match_makes_one_row(self):
         from booker import harvest
         hist = {1: [self._match(i, 1, 3, 2, 1, 100 + i) for i in range(12)],
@@ -192,6 +202,17 @@ class Harvest(unittest.TestCase):
 
 
 class Goals(unittest.TestCase):
+    def test_the_baseline_uses_the_ratings_when_a_fixture_has_them(self):
+        """Comparing a learned model against the form half alone would be a straw man."""
+        from booker import goals
+        form_only = [1.6, 1.1, 10, 1.2, 1.4, 10, 1.7, 1.0, 1.1, 1.5, 1.6, 1.3, 2.5, 4, 0.0,
+                     0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        with_ratings = list(form_only)
+        with_ratings[15], with_ratings[16], with_ratings[17] = 1.0, 2.6, 0.6
+        self.assertNotEqual(goals.form_rates(form_only), goals.form_rates(with_ratings))
+        # 0.7 of the way to the ratings, so the blend lands nearer them than the form estimate.
+        self.assertGreater(goals.form_rates(with_ratings)[0], goals.form_rates(form_only)[0])
+
     def test_an_untrained_model_is_bookers_own_estimate(self):
         """It is a correction, so with no weights it must reproduce what booker already does."""
         import random
@@ -199,7 +220,8 @@ class Goals(unittest.TestCase):
         from booker import goals
         from booker.harvest import FEATURE_NAMES
         net = goals.GoalsNet.new(len(FEATURE_NAMES), 6, random.Random(3), (1.4, 1.1))
-        x = [1.6, 1.1, 10, 1.2, 1.4, 10, 1.7, 1.0, 1.1, 1.5, 1.6, 1.3, 2.5, 4, 0.0]
+        x = [1.6, 1.1, 10, 1.2, 1.4, 10, 1.7, 1.0, 1.1, 1.5, 1.6, 1.3, 2.5, 4, 0.0,
+             1.0, 1.5, 1.0, 0.2, -0.1, 0.0, 0.1]
         self.assertAlmostEqual(net.rates(x)[0], goals.form_rates(x)[0], places=6)
         self.assertAlmostEqual(net.rates(x)[1], goals.form_rates(x)[1], places=6)
 
@@ -210,7 +232,8 @@ class Goals(unittest.TestCase):
         from booker.harvest import FEATURE_NAMES
         net = goals.GoalsNet.new(len(FEATURE_NAMES), 4, random.Random(4), (1.4, 1.1))
         net.w2 = [[1e6] * net.hidden, [-1e6] * net.hidden]
-        x = [1.6, 1.1, 10, 1.2, 1.4, 10, 1.7, 1.0, 1.1, 1.5, 1.6, 1.3, 2.5, 4, 0.0]
+        x = [1.6, 1.1, 10, 1.2, 1.4, 10, 1.7, 1.0, 1.1, 1.5, 1.6, 1.3, 2.5, 4, 0.0,
+             1.0, 1.5, 1.0, 0.2, -0.1, 0.0, 0.1]
         for r in net.rates(x):
             self.assertGreaterEqual(r, goals.MIN_RATE)
             self.assertLessEqual(r, goals.MAX_RATE)
@@ -223,5 +246,5 @@ class Goals(unittest.TestCase):
     def test_it_refuses_to_train_on_too_few_matches(self):
         from booker.goals import train
         from booker.harvest import Row
-        net, rep = train([Row(i, i, [0.0] * 15, 1, 1) for i in range(50)])
+        net, rep = train([Row(i, i, [0.0] * 22, 1, 1) for i in range(50)])
         self.assertIsNone(net)

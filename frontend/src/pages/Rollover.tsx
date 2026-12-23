@@ -3,7 +3,8 @@
 // shape of this bet is the thing people misjudge.
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { SlipCard, type Booked } from '../components/BookingSlip'
+import type { Booked } from '../components/BookingSlip'
+import { CodeCard } from '../ui/CodeCard'
 import { PostToX } from '../components/PostToX'
 import { StakeField } from '../components/StakeField'
 import { naira, useAccount } from '../lib/account'
@@ -339,7 +340,8 @@ function RolloverResult({ slip, onChange, days }: { slip: Slip; onChange: (s: Sl
         </div>
 
         {booked ? (
-          <div className="mt-4 max-w-[460px]"><SlipCard s={booked} /></div>
+          <div className="mt-4"><CodeCard booking={booked.booking} legs={booked.legs} stake={booked.stake}
+            totalOdds={booked.totalOdds} mode={booked.mode} /></div>
         ) : (
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <StakeField value={stake} onChange={setStake} />

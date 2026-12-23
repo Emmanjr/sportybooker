@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromPct, toPct } from './ui'
+import { fromPct, toPct } from '../lib/percent'
 
 describe('percent fields', () => {
   it('shows stored fractions as whole percentages', () => {

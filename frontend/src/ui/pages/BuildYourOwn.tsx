@@ -11,15 +11,14 @@ import { useOptions } from '../../lib/options'
 import type { Slip, TicketsResult } from '../../lib/types'
 import { useJob } from '../../lib/useJob'
 import {
-  BUILD_DEFAULTS, COMMON_SPORTS, FOOTBALL_CHIPS, TARGETS, isoDay, join, num, pickBand, shape, tokens,
+  BUILD_DEFAULTS, COMMON_SPORTS, FOOTBALL_CHIPS, TARGETS, isoDay, join, num, pickBand, shape, title, tokens,
   whenKey, whenText, whenValues, type WhenKey,
-} from '../../pages/Build'
+} from '../../lib/build'
 import { Card, LoadingShape, btn } from '../parts'
 import { BuiltSlip, BuiltTickets } from './BuiltTickets'
 
 interface League { country: string; tournament: string; events: number }
 const LEAGUE_CACHE = new Map<string, League[]>()
-const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase())
 const rowName = (r: League) => `${r.country} ${r.tournament}`.trim()
 
 const WHENS: [WhenKey, string][] = [

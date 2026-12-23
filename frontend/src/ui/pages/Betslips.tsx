@@ -4,13 +4,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { OutcomeWhy } from '../../components/Research'
-import { CopyButton } from '../../components/ui'
 import { naira, useAccount } from '../../lib/account'
 import { api, errorText } from '../../lib/api'
 import { kickTime, matchHref, splitTeams } from '../../lib/feed'
 import { fmtOdds, fmtTotal } from '../../lib/format'
 import { useToast } from '../../lib/toast'
-import { Blocks, Card, Chip, StatTile, btn } from '../parts'
+import { Blocks, Card, Chip, CopyButton, StatTile, btn } from '../parts'
 import { CrestPair } from './Picks'
 
 interface Leg {
@@ -168,7 +167,7 @@ function SlipCardRow({ s, i, onOpen, onPlaced }: {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {s.share_code && <CopyButton className="chip" text={s.share_code} />}
+        {s.share_code && <CopyButton className="h-10 rounded-pill bg-panel-quieter px-4 font-bold tracking-[0.1em]" text={s.share_code} />}
         {playing && !s.placed && <PlacedButtons s={s} onDone={onPlaced} />}
         {s.placed && <Chip tone="green">You placed this</Chip>}
         <span className="flex-1" />
@@ -253,7 +252,7 @@ function SlipPage({ s, onBack, onChanged }: { s: Slip; onBack: () => void; onCha
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {s.share_code && <CopyButton className="chip" text={s.share_code} />}
+            {s.share_code && <CopyButton className="h-10 rounded-pill bg-panel-quieter px-4 font-bold tracking-[0.1em]" text={s.share_code} />}
             <button type="button" onClick={onBack} className={btn('secondary', 'md', won ? 'bg-panel' : '')}>
               Your betslips
             </button>

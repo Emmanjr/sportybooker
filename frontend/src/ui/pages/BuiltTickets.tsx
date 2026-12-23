@@ -1,7 +1,7 @@
 // 09-tickets-built and 11-ticket-missed-its-target: what the builder came back with. A ticket is booked
 // from here the same way a ready-made one is, through /api/book, and nothing is ever staked for you.
 import { useState } from 'react'
-import { BookingCode } from '../../components/BookingCode'
+import { CodeCard } from '../CodeCard'
 import { LongShot } from '../../components/LongShot'
 import { PlacedPrompt } from '../../components/PlacedPrompt'
 import { PostToX } from '../../components/PostToX'
@@ -84,7 +84,9 @@ function TicketActions({ t, region, onChange, autoBooked }: {
         </div>
       )}
 
-      {t.booking && <BookingCode b={t.booking} />}
+      {t.booking && (
+        <CodeCard booking={t.booking} legs={t.selections} stake={Number(stake) || 0} totalOdds={t.totalOdds} />
+      )}
       {t.bookingError && (
         <p className="rounded-panel bg-coral px-5 py-4 font-semibold text-coral-ink">{t.bookingError}</p>
       )}

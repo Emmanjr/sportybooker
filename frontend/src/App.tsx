@@ -3,7 +3,6 @@
 // hidden, so switching sections never loses it.
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { BookingSlip } from './components/BookingSlip'
 import { SlipDrawer } from './ui/slip/SlipDrawer'
 import { BottomBar, Header } from './ui/Shell'
 import { SearchOverlay } from './ui/Search'
@@ -48,8 +47,6 @@ const REDIRECTS: Record<string, string> = {
   build: 'accumulators/custom', tickets: 'accumulators/custom', history: 'mybets/slips', performance: 'record/yours',
   tables: 'leagues/tables', backtest: 'lab', '': 'predictions',
 }
-// Pages with the booking slip as a right-hand column on wide screens.
-const SLIP_PAGES = new Set(['predictions', 'match', 'price', 'team', 'leagues'])
 const STANDALONE = new Set(['how', 'ops', 'auth'])
 // Sections that only make sense with an account: a visitor sees a "sign in to use this" card instead.
 const PERSONAL: Record<string, string> = {
@@ -223,7 +220,6 @@ export default function App() {
   // An old address still works; anything else gets the Offside page rather than a silent bounce.
   if (section in REDIRECTS) return <Navigate to={`/${REDIRECTS[section]}`} replace />
   const show = (id: string) => ({ hidden: section !== id, className: 'page' })
-  const slipCol = SLIP_PAGES.has(section)
   return (
     <BookerMotionProvider forceReduced={settings?.reduceMotion}>
       <div className="bk-shell">
@@ -254,7 +250,6 @@ export default function App() {
             <p className="legal">18+ · Predictions are not guarantees · Gamble responsibly. booker reads SportyBet's public odds; a booking code only reserves a betslip, it never places a bet. <Link to="/how">How booker works</Link></p>
           </main>
         </div>
-        {slipCol && <div className="slip-col"><BookingSlip /></div>}
         <SlipGate />
         <BottomBar />
         <SearchOverlay open={search} onClose={() => setSearch(false)} />

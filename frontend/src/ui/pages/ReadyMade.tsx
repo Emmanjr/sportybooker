@@ -3,7 +3,7 @@
 // from /api/book. Play safe checks any stake you type before a code is made.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookingCode } from '../../components/BookingCode'
+import { CodeCard } from '../CodeCard'
 import { LongShot } from '../../components/LongShot'
 import { PlacedPrompt } from '../../components/PlacedPrompt'
 import { PostToX } from '../../components/PostToX'
@@ -109,7 +109,12 @@ export function ReadyMade() {
               </button>
             </div>
           )}
-          {ticket.booking && <div className="mt-3"><BookingCode b={ticket.booking} /></div>}
+          {ticket.booking && (
+            <div className="mt-3">
+              <CodeCard booking={ticket.booking} legs={ticket.selections}
+                stake={Number(stake) || 0} totalOdds={ticket.totalOdds} />
+            </div>
+          )}
           {ticket.bookingError && (
             <p className="mt-3 rounded-panel bg-coral px-5 py-4 font-semibold text-coral-ink">{ticket.bookingError}</p>
           )}

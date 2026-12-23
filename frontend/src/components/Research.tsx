@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { api, errorText } from '../lib/api'
 import type { Pick } from '../lib/types'
-import { Spinner } from './ui'
+import { LoadingShape } from '../ui/parts'
 
 interface Research {
   foundRecentNews: boolean
@@ -42,7 +42,7 @@ export function ResearchPanel({ p, sport = 'football' }: { p: Pick; sport?: stri
     return () => { live = false }
   }, [p, sport])
   if (err) return <div className="research"><span className="neg">{err}</span></div>
-  if (!r) return <div className="research sub"><Spinner />Searching team news and summarising… (5–10s)</div>
+  if (!r) return <div className="research sub"><LoadingShape size={18} label="Searching" />Searching team news and summarising… (5–10s)</div>
   if (!r.configured)
     return (
       <div className="research">
@@ -96,7 +96,7 @@ export function OutcomeWhy({ leg }: { leg: { fixture: string; start_ms?: number;
         }))
       } catch (e) { setState(errorText(e)) }
     }}>Why?</button>
-  if (state === 'loading') return <span className="sub"><Spinner />Reading match reports…</span>
+  if (state === 'loading') return <span className="sub"><LoadingShape size={16} label="Reading" />Reading match reports…</span>
   if (typeof state === 'string') return <span className="neg sub">{state}</span>
   if (!state.reason) return <span className="sub">{state.note ?? 'No clear explanation found.'}</span>
   return (

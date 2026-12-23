@@ -3,7 +3,8 @@
 // keep the price they were taken at and get no model view, because there is nothing left to predict.
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { SlipCard, type Booked } from '../components/BookingSlip'
+import type { Booked } from '../components/BookingSlip'
+import { CodeCard } from '../ui/CodeCard'
 import { StakeField } from '../components/StakeField'
 import { useAccount } from '../lib/account'
 import { api, errorText } from '../lib/api'
@@ -286,7 +287,8 @@ function CheckView({ d }: { d: CheckResult }) {
       </div>
 
       {booked ? (
-        <div className="max-w-[460px]"><SlipCard s={booked} /></div>
+        <CodeCard booking={booked.booking} legs={booked.legs} stake={booked.stake}
+          totalOdds={booked.totalOdds} mode={booked.mode} />
       ) : (
         <Card>
           <p className="font-semibold text-ink-soft">

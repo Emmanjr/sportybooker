@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addLeague } from '../components/ui'
+import { addLeague } from './leagues'
 import { toParams } from './forms'
 import { pct, sgn } from './format'
 import { recalc } from './slip'

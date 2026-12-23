@@ -4,13 +4,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { celebrate } from '../components/fx'
-import { CopyButton } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { kickTime, matchHref, splitTeams } from '../lib/feed'
 import { KIND, fmtOdds, fmtTotal } from '../lib/format'
 import { useStatus } from '../lib/status'
 import { ClubBadge } from '../ui/ClubBadge'
-import { Blocks, Card, Chip, btn } from '../ui/parts'
+import { CopyButton, Blocks, Card, Chip, btn } from '../ui/parts'
 
 const REFRESH_MS = 30_000
 
@@ -181,7 +180,7 @@ export default function Live() {
               <div className="flex flex-wrap items-center gap-3">
                 <b className="text-lg">{s.legs.length} match{s.legs.length === 1 ? '' : 'es'} at {s.total_odds ? fmtTotal(s.total_odds) : '–'}</b>
                 <span className="font-semibold text-ink-soft">{KIND[s.kind] ?? s.kind}</span>
-                {s.share_code && <CopyButton className="chip" text={s.share_code} />}
+                {s.share_code && <CopyButton className="h-10 rounded-pill bg-panel-quieter px-4 font-bold tracking-[0.1em]" text={s.share_code} />}
                 {s.placed ? <Chip tone="green">Placed</Chip>
                   : <Link to="/mybets/slips" className="font-semibold underline">Not marked placed</Link>}
                 <span className="flex-1" />

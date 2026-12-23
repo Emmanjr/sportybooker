@@ -1,7 +1,7 @@
 // The builder shows "about N picks at X each" instead of asking for legs, so its arithmetic has to agree
 // with booker/service.py (auto_legs + apply_odds_shortcuts). These are that file's own numbers.
 import { describe, expect, it } from 'vitest'
-import { autoLegs, isoDay, join, shape, tokens, whenKey, whenText, whenValues } from './Build'
+import { autoLegs, isoDay, join, shape, tokens, whenKey, whenText, whenValues } from '../lib/build'
 
 describe('autoLegs', () => {
   it('matches service.auto_legs for the default 1.20-2.00 band', () => {

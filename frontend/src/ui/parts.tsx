@@ -288,3 +288,21 @@ export function FormDots({ form, size = 24 }: { form?: string | null; size?: num
     </span>
   )
 }
+
+/** A code, and one press to copy it. */
+export function CopyButton({ text, label, className = '' }: { text: string; label?: string; className?: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button type="button" title="Copy to clipboard"
+      className={className || 'h-10 rounded-pill bg-panel-quieter px-4 font-bold tracking-[0.1em]'}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text)
+          setDone(true)
+          window.setTimeout(() => setDone(false), 1600)
+        } catch { /* the browser blocked the clipboard; the code is on screen anyway */ }
+      }}>
+      {done ? 'Copied' : (label ?? text)}
+    </button>
+  )
+}

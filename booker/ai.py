@@ -49,6 +49,9 @@ JEV_URL = "https://api.typesafe.ai/v1/systemone"
 # above real injury news; ranking on content type separated them cleanly.
 RELEVANCE_QUERY = "injury report team news player ruled out doubtful suspension fitness update lineup"
 RELEVANCE_FLOOR = 0.12
+# How long to wait on the free relevance model. Short enough not to hold a request up, long enough to
+# survive a cold start, which routinely takes more than a second and a half.
+RELEVANCE_TIMEOUT = 4.0
 KEEP_RESULTS = 4
 
 CACHE_TTL_S = 3 * 3600          # news doesn't move fast enough to need shorter
@@ -130,7 +133,10 @@ def rank_by_relevance(items: list[dict], keep: int = KEEP_RESULTS, floor: float 
         return items[:keep] if not k else items
     texts = [RELEVANCE_QUERY] + [f"{i['title']}. {i['content']}"[:500] for i in items]
     try:
-        r = session.post(HF_URL, headers={"Authorization": f"Bearer {k}"}, json={"inputs": texts}, timeout=1.5)
+        # The free router cold-starts well past a second and a half, and a timeout here silently skips
+        # relevance ranking altogether, which is the opposite of cheap.
+        r = session.post(HF_URL, headers={"Authorization": f"Bearer {k}"}, json={"inputs": texts},
+                         timeout=RELEVANCE_TIMEOUT)
         vecs = r.json() if r.ok else None
         if not (isinstance(vecs, list) and len(vecs) == len(texts) and isinstance(vecs[0], list)
                 and vecs[0] and isinstance(vecs[0][0], (int, float))):
@@ -313,8 +319,11 @@ def explain_pick(fixture: str, kickoff: str | None, sport: str = "football", mar
     results: list[dict] = []
     hours = _hours_to(kickoff)
     if hours is None or hours < NEWS_WINDOW_H:
-        results, failed = _search_pair(f"{home} vs {away} team news injuries {sport}",
-                                       f"{away} injury news lineup latest", session)
+        # One search per side. It used to be the fixture plus the away team only, so the home team never
+        # got a search of its own and a home injury was found only if a fixture preview happened to
+        # mention it. Both queries keep the opponent for context, so neither loses the match preview.
+        results, failed = _search_pair(f"{home} team news injuries lineup vs {away} {sport}",
+                                       f"{away} team news injuries lineup vs {home} {sport}", session)
         if failed:
             note = "Search was unavailable for this request."
     else:

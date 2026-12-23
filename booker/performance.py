@@ -15,7 +15,7 @@ import math
 import re
 import sys
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from . import history, users
 from .history import HALF_LOST, HALF_WON, LOST, VOID, WON
@@ -87,6 +87,45 @@ def _binom_two_sided(k: int, n: int, p: float) -> float:
     return min(1.0, 2 * min(lower, upper))
 
 
+# How many distinct matches a table row needs before its p-value means anything. The cluster-robust
+# variance below is an asymptotic estimate, and with a handful of matches it is noise.
+MIN_CLUSTERS = 20
+
+
+def _clustered(legs: list[dict]) -> dict | None:
+    """Hit rate against expectation, with the standard error clustered on the match.
+
+    One match carries a dozen or more markets that rise and fall together: a shock result loses the
+    Home, the Over, the BTTS and the Double Chance at once. Counting them as that many independent
+    trials shrinks the standard error by roughly the square root of the markets per match and turns
+    ordinary variance into a "significant" finding. Here each match contributes one residual, however
+    many picks it held, which is the usual sandwich estimator.
+
+    It also drops the assumption that every pick shared one win probability: residuals are taken
+    against each pick's own expectation."""
+    decided = [l for l in legs if l["result"] != VOID and l["expected"] is not None]
+    if not decided:
+        return None
+    by_match: dict[Any, float] = {}
+    for l in decided:
+        won = 1.0 if l["result"] in (WON, HALF_WON) else 0.0
+        by_match[l.get("event_id")] = by_match.get(l.get("event_id"), 0.0) + (won - l["expected"])
+    total = sum(by_match.values())
+    variance = sum(v * v for v in by_match.values())
+    clusters = len(by_match)
+    if variance <= 0:
+        return {"clusters": clusters, "n": len(decided), "se": None, "z": None, "p": 1.0}
+    z = total / math.sqrt(variance)
+    return {
+        "clusters": clusters,
+        "n": len(decided),
+        # Standard error of the hit rate itself, so it is comparable with `diff`.
+        "se": math.sqrt(variance) / len(decided),
+        "z": z,
+        "p": math.erfc(abs(z) / math.sqrt(2.0)),
+    }
+
+
 def _row(key: str, legs: list[dict], order: int = 0) -> dict:
     """One table row: hit rate vs expected, flat-stake ROI. Voids count toward profit but not hit rate."""
     decided = [l for l in legs if l["result"] != VOID]
@@ -95,8 +134,11 @@ def _row(key: str, legs: list[dict], order: int = 0) -> dict:
     hit = won / len(decided) if decided else None
     exp = sum(l["expected"] for l in with_exp) / len(with_exp) if with_exp else None
     units = sum(l["units"] for l in legs)
-    se = math.sqrt(exp * (1 - exp) / len(decided)) if decided and exp is not None and 0 < exp < 1 else None
+    clustered = _clustered(legs)
+    # The clustered standard error, not the one that pretends every market is its own experiment.
+    se = clustered["se"] if clustered else None
     diff = (hit - exp) if hit is not None and exp is not None else None
+    enough = bool(clustered and clustered["clusters"] >= MIN_CLUSTERS)
     return {
         "key": key,
         "order": order,
@@ -105,10 +147,11 @@ def _row(key: str, legs: list[dict], order: int = 0) -> dict:
         "hitRate": hit,
         "expected": exp,
         "diff": diff,
-        "significant": bool(diff is not None and se and _binom_two_sided(won, len(decided), exp) < 0.05),
+        "clusters": clustered["clusters"] if clustered else 0,
+        "significant": bool(enough and se and clustered["p"] is not None and clustered["p"] < 0.05),
         # Not proven yet, but more than a standard deviation and a half off: say so instead of "normal luck".
         "watch": bool(diff is not None and se and abs(diff) >= 1.5 * se
-                      and _binom_two_sided(won, len(decided), exp) >= 0.05),
+                      and not (enough and clustered["p"] is not None and clustered["p"] < 0.05)),
         "avgOdds": sum(l["odds"] or 0 for l in legs) / len(legs) if legs else None,
         "units": units,
         "roi": units / len(legs) if legs else None,

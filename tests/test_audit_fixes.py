@@ -343,3 +343,233 @@ class MarketProbabilityIsSane(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ------------------------------------------------- P1: the yardstick, before trusting any measurement
+
+class PooledBaselineIsNotACoinFlip(unittest.TestCase):
+
+    def _samples(self):
+        from booker.backtest import Sample
+        out = []
+        # Three markets whose base rates are nothing like each other, which is the real situation.
+        for i in range(100):
+            out.append(Sample(i, 1000 + i, "Draw", 0.26, i < 26))
+            out.append(Sample(i, 1000 + i, "Over 1.5", 0.78, i < 78))
+            out.append(Sample(i, 1000 + i, "Under 4.5", 0.85, i < 85))
+        return out
+
+    def test_pooling_markets_first_invents_a_fifty_fifty_market(self):
+        from booker.backtest import baseline_brier, pooled_baseline_brier
+        s = self._samples()
+        flat, pooled = baseline_brier(s), pooled_baseline_brier(s)
+        # Pooling gives a fictional market near a coin flip, whose baseline is close to 0.25
+        self.assertGreater(flat, 0.22)
+        # Each market against its own base rate is a far harder bar
+        self.assertLess(pooled, 0.20)
+        self.assertLess(pooled, flat)
+
+    def test_skill_score_is_signed_against_the_pooled_baseline(self):
+        from booker.backtest import Sample, skill_score
+        perfect = [Sample(i, i, "Draw", 1.0 if i < 26 else 0.0, i < 26) for i in range(100)]
+        self.assertAlmostEqual(skill_score(perfect), 1.0, places=6)
+        useless = [Sample(i, i, "Draw", 0.26, i < 26) for i in range(100)]
+        self.assertAlmostEqual(skill_score(useless), 0.0, places=6)
+
+
+class SplitsNeverCutAMatchInHalf(unittest.TestCase):
+
+    def test_no_match_appears_on_both_sides(self):
+        from booker.backtest import Sample, split_by_match
+        samples = [Sample(mid, 1000 + mid, f"m{k}", 0.5, k % 2 == 0)
+                   for mid in range(40) for k in range(12)]
+        train, test = split_by_match(samples)
+        self.assertTrue(train and test)
+        overlap = {s.match_id for s in train} & {s.match_id for s in test}
+        # red before the fix: slicing the row list straddled every boundary match
+        self.assertEqual(overlap, set(), f"{len(overlap)} matches span the split")
+
+    def test_the_split_is_in_time_order(self):
+        from booker.backtest import Sample, split_by_match
+        samples = [Sample(mid, 1000 + mid, "m", 0.5, True) for mid in range(40) for _ in range(5)]
+        train, test = split_by_match(samples)
+        self.assertLessEqual(max(s.uts for s in train), min(s.uts for s in test))
+
+
+class SignificanceIsClusteredByMatch(unittest.TestCase):
+
+    def _legs(self, matches, per_match, win_frac, expected):
+        from booker.history import LOST, WON
+        out = []
+        for m in range(matches):
+            won = m < int(matches * win_frac)      # every market in a match shares the result
+            for _ in range(per_match):
+                out.append({"event_id": f"e{m}", "result": WON if won else LOST,
+                            "expected": expected, "odds": 2.0, "units": 0.0})
+        return out
+
+    def test_correlated_markets_do_not_count_as_separate_trials(self):
+        from booker import performance
+        c = performance._clustered(self._legs(158, 19, 0.20, 0.35))
+        self.assertEqual(c["clusters"], 158)
+        self.assertEqual(c["n"], 158 * 19)
+        naive = math.sqrt(0.35 * 0.65 / c["n"])
+        # red before the fix: the error bar was this many times too small
+        self.assertGreater(c["se"] / naive, 3.0)
+
+    def test_a_handful_of_matches_cannot_prove_anything(self):
+        from booker import performance
+        row = performance._row("x", self._legs(8, 19, 0.20, 0.35))
+        self.assertEqual(row["clusters"], 8)
+        # 152 rows looks like plenty until you notice it is eight games
+        self.assertFalse(row["significant"])
+
+    def test_enough_matches_can_still_prove_something(self):
+        from booker import performance
+        row = performance._row("x", self._legs(200, 3, 0.20, 0.60))
+        self.assertEqual(row["clusters"], 200)
+        self.assertTrue(row["significant"])
+
+
+class ClosingLineValueTakesTheMarginOut(unittest.TestCase):
+    """Beating a vigged close by two points on a book taking seven is still a losing bet."""
+
+    def _db(self):
+        import tempfile
+        import time
+
+        from booker import prices
+        path = Path(tempfile.mkdtemp()) / "t.db"
+        return prices, path, int(time.time() * 1000)
+
+    def test_a_margin_free_probability_is_stored_with_the_price(self):
+        prices, path, now = self._db()
+        with prices._db(path) as con:
+            con.execute("INSERT INTO feed (event_id, market_id, outcome_id, specifier, at_ms, status, start_ms)"
+                        " VALUES ('e1','1','1','',?, 'published', ?)", (now, now + 3_600_000))
+        k = prices.key("e1", "1", "", "1")
+        prices.record_prices({k: 2.0}, {"e1": now + 3_600_000}, path=path, now_ms=now, novig_map={k: 0.4543})
+        with prices._db(path) as con:
+            row = con.execute("SELECT odds, novig FROM prices").fetchone()
+        self.assertAlmostEqual(row["novig"], 0.4543, places=6)
+
+    def test_not_measured_is_null_rather_than_zero_edge(self):
+        """1/odds times the odds is exactly 1, so a fallback would report a flat zero edge forever."""
+        prices, path, now = self._db()
+        with prices._db(path) as con:
+            con.execute("INSERT INTO feed (event_id, market_id, outcome_id, specifier, at_ms, status, start_ms)"
+                        " VALUES ('e1','1','1','',?, 'published', ?)", (now, now + 3_600_000))
+        k = prices.key("e1", "1", "", "1")
+        prices.record_prices({k: 2.0}, {"e1": now + 3_600_000}, path=path, now_ms=now)
+        with prices._db(path) as con:
+            row = con.execute("SELECT novig FROM prices").fetchone()
+        self.assertIsNone(row["novig"])
+
+    def test_the_fallback_never_reaches_the_margin_free_field(self):
+        from booker.edge import devigged_probability, market_probability
+
+        class C:
+            def __init__(self, probability, odds):
+                self.probability, self.odds = probability, odds
+
+        bad = C(0.0938, 4.60)                       # the worst Double Chance row on record
+        self.assertIsNone(devigged_probability(bad))
+        self.assertAlmostEqual(market_probability(bad), 1 / 4.60, places=6)
+        good = C(0.4543, 2.00)
+        self.assertAlmostEqual(devigged_probability(good), 0.4543, places=6)
+
+
+class StakingLimitsLiveInOnePlace(unittest.TestCase):
+    """The browser applies these too; they must agree, or the API tells one story and the UI another."""
+
+    def test_a_relaxed_slip_is_staked_at_nothing(self):
+        from booker import risk
+        limits = risk.stake_limits(risk.resolve("gluttony"), legs=1, relaxed=True)
+        self.assertEqual(limits["kellyFraction"], 0.0)
+        self.assertEqual(limits["maxStakePct"], 0.0)
+
+    def test_a_parlay_is_halved_and_capped_at_two_percent(self):
+        from booker import risk
+        level = risk.resolve("gluttony")                 # the most aggressive level there is
+        single = risk.stake_limits(level, legs=1)
+        parlay = risk.stake_limits(level, legs=4)
+        self.assertEqual(parlay["kellyFraction"], single["kellyFraction"] * 0.5)
+        self.assertLessEqual(parlay["maxStakePct"], 0.02)
+        self.assertLess(parlay["maxStakePct"], single["maxStakePct"])
+
+    def test_every_level_is_only_ever_reduced(self):
+        from booker import risk
+        for key in risk.LEVELS:
+            level = risk.resolve(key)
+            for legs in (1, 2, 5):
+                limits = risk.stake_limits(level, legs=legs)
+                self.assertLessEqual(limits["kellyFraction"], level.kelly_fraction, key)
+                self.assertLessEqual(limits["maxStakePct"], level.max_stake_pct, key)
+
+    def test_concurrent_singles_are_held_to_ten_percent(self):
+        from booker import risk
+        level = risk.resolve("gluttony")
+        self.assertLessEqual(risk.concurrent_cap(level, 6), 0.10)
+        self.assertEqual(risk.concurrent_cap(level, 1), level.max_stake_pct)
+
+
+class TheHarvestDescribesWhatTheScannerSees(unittest.TestCase):
+
+    def test_recency_decay_matches_the_live_model(self):
+        """Training on a different decay describes the same team two ways: train/serve skew by another name."""
+        from booker.edge import EdgeConfig
+        from booker.harvest import DECAY
+        self.assertAlmostEqual(DECAY, EdgeConfig().decay, places=9)
+
+    def test_head_to_head_columns_are_not_dead(self):
+        """h2h_goals and h2h_n were zero for all 4,308 rows, so two of twenty-two features carried nothing."""
+        from booker.harvest import FEATURE_NAMES, harvest
+        from booker.stats import MatchResult
+
+        def m(mid, h, a, hg, ag, uts):
+            return MatchResult(match_id=mid, home_uid=h, away_uid=a, home_goals=hg, away_goals=ag, uts=uts)
+
+        past = [m(i, 1, 2, 2, 1, 1000 + i * 100) for i in range(6)]
+        target = m(99, 1, 2, 0, 0, 9000)
+        histories = {1: past + [target], 2: past + [target]}
+        rows = harvest([target], histories, h2h_lookup=lambda h, a: past)
+        self.assertTrue(rows)
+        n_idx = FEATURE_NAMES.index("h2h_n")
+        goals_idx = FEATURE_NAMES.index("h2h_goals")
+        self.assertGreater(rows[0].x[n_idx], 0.0, "h2h_n is still zero")
+        self.assertGreater(rows[0].x[goals_idx], 0.0, "h2h_goals is still zero")
+
+
+class TeamNewsLooksAtBothTeams(unittest.TestCase):
+
+    def test_both_sides_get_their_own_search(self):
+        """It used to search the fixture plus the away team, so a home injury was found only by luck."""
+        import inspect
+
+        from booker import ai
+        src = inspect.getsource(ai)
+        self.assertIn("{home} team news injuries lineup vs {away}", src)
+        self.assertIn("{away} team news injuries lineup vs {home}", src)
+
+    def test_the_relevance_model_gets_time_to_wake_up(self):
+        from booker.ai import RELEVANCE_TIMEOUT
+        self.assertGreaterEqual(RELEVANCE_TIMEOUT, 3.0)
+
+
+class NeutralGroundHasNoHomeTeam(unittest.TestCase):
+
+    def test_the_ratings_book_passes_neutral_through(self):
+        """A cup final on neutral ground was handing a tenth of a goal to whoever was listed first."""
+        import inspect
+
+        from booker.ratings import RatingsBook
+        sig = inspect.signature(RatingsBook.expected_goals)
+        self.assertIn("neutral", sig.parameters)
+        src = inspect.getsource(RatingsBook.expected_goals)
+        self.assertIn("neutral=neutral", src)
+
+    def test_an_unvalidated_motivation_boost_is_off_by_default(self):
+        from booker.edge import EdgeConfig as LiveConfig
+        from booker.motivated.model import EdgeConfig as MotivatedConfig
+        self.assertEqual(LiveConfig().motivation_boost, 0.0)
+        self.assertEqual(MotivatedConfig().motivation_boost, 0.0)

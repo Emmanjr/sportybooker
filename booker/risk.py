@@ -118,6 +118,43 @@ def apply(args: argparse.Namespace, rated_sport: bool) -> Level:
     return level
 
 
+# Limits that apply on top of whichever level the user chose. They lived only in the browser, where
+# anything reading the levels straight from the API would miss them, so they belong here.
+#
+# A parlay compounds both the bookmaker's margin and booker's own estimation error across its legs: four
+# legs on a book taking 7.5% is about a 27% house edge before any model error, and Kelly is famously
+# unforgiving of an overstated edge. Anything the builder had to relax its own gates to produce has not
+# cleared those gates, so it gets nothing.
+PARLAY_KELLY_SCALE = 0.5
+MAX_PARLAY_STAKE_PCT = 0.02
+CONCURRENT_SINGLES_SCALE = 2.0
+MAX_CONCURRENT_STAKE_PCT = 0.10
+
+
+def stake_limits(level: Level, legs: int = 1, relaxed: bool = False) -> dict:
+    """The Kelly fraction and bankroll cap that actually apply to this ticket.
+
+    Every path here is downward: nothing below can raise what a level already allowed."""
+    if relaxed:
+        return {"kellyFraction": 0.0, "maxStakePct": 0.0, "reason": "relaxed"}
+    if legs > 1:
+        return {"kellyFraction": level.kelly_fraction * PARLAY_KELLY_SCALE,
+                "maxStakePct": min(level.max_stake_pct * PARLAY_KELLY_SCALE, MAX_PARLAY_STAKE_PCT),
+                "reason": "parlay"}
+    return {"kellyFraction": level.kelly_fraction, "maxStakePct": level.max_stake_pct, "reason": "single"}
+
+
+def concurrent_cap(level: Level, legs: int) -> float:
+    """Share of the bankroll that may sit on several singles kicking off the same afternoon."""
+    if legs <= 1:
+        return level.max_stake_pct
+    return min(level.max_stake_pct * CONCURRENT_SINGLES_SCALE, MAX_CONCURRENT_STAKE_PCT)
+
+
 def public() -> list[dict]:
-    """The table as the browser needs it, in order."""
-    return [LEVELS[k].as_dict() for k in ORDER]
+    """The table as the browser needs it, in order, with the limits that sit on top of every level."""
+    return [{**LEVELS[k].as_dict(),
+             "parlayKellyScale": PARLAY_KELLY_SCALE,
+             "maxParlayStakePct": MAX_PARLAY_STAKE_PCT,
+             "maxConcurrentStakePct": MAX_CONCURRENT_STAKE_PCT}
+            for k in ORDER]

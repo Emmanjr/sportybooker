@@ -13,7 +13,7 @@ import json
 import math
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace, dataclass
 from datetime import datetime, timezone
@@ -189,7 +189,8 @@ def evaluate(
         home = TeamStats(m.home_uid, h_recent, h2h)
         away = TeamStats(m.away_uid, a_recent, h2h)
         # Ratings fitted only on results before this kick-off, so the replay never sees the future.
-        xg = book.expected_goals(home, away, m.uts) if (book and is_football) else None
+        xg = (book.expected_goals(home, away, m.uts, neutral=bool(getattr(m, "neutral", False)))
+              if (book and is_football) else None)
         out.extend(football_samples(m, home, away, cfg, xg) if is_football else two_way_samples(m, home, away, cfg))
     return out
 
@@ -210,6 +211,52 @@ def baseline_brier(samples: list[Sample]) -> float:
         return float("nan")
     rate = sum(s.won for s in samples) / len(samples)
     return sum((rate - s.won) ** 2 for s in samples) / len(samples)
+
+
+def pooled_baseline_brier(samples: list[Sample]) -> float:
+    """The baseline for a mixed bag of markets: each market's own base rate, weighted by its size.
+
+    Pooling first instead is flattering nonsense. Draw lands near 26%, Over 1.5 near 78%, Under 4.5 near
+    85%; averaging the outcomes gives a fictional market that is a coin flip, whose base-rate Brier is
+    close to 0.25, and beating that says nothing about beating any real market."""
+    if not samples:
+        return float("nan")
+    by: dict[str, list[Sample]] = defaultdict(list)
+    for s in samples:
+        by[s.market].append(s)
+    return sum(len(v) * baseline_brier(v) for v in by.values()) / len(samples)
+
+
+def skill_score(samples: list[Sample]) -> float:
+    """1 - brier / baseline. Above zero beats predicting each market's base rate, below zero loses to it."""
+    base = pooled_baseline_brier(samples)
+    if not samples or base != base or base <= 0:
+        return float("nan")
+    return 1.0 - brier(samples) / base
+
+
+def split_by_match(samples: list[Sample], frac: float = 0.5) -> tuple[list[Sample], list[Sample]]:
+    """Split in time without cutting a match in half.
+
+    One match produces a dozen correlated rows that share a kick-off, so slicing the row list puts
+    Over 2.5 in train and Under 2.5 in test for the same game. Whole matches go to one side or the other."""
+    if not samples:
+        return [], []
+    first_seen: dict[int, int] = {}
+    for s in samples:
+        if s.match_id not in first_seen or s.uts < first_seen[s.match_id]:
+            first_seen[s.match_id] = s.uts
+    order = sorted(first_seen, key=lambda mid: (first_seen[mid], mid))
+    counts = Counter(s.match_id for s in samples)
+    target, running, train_ids = len(samples) * frac, 0, set()
+    for mid in order:
+        if running >= target:
+            break
+        train_ids.add(mid)
+        running += counts[mid]
+    train = [s for s in samples if s.match_id in train_ids]
+    test = [s for s in samples if s.match_id not in train_ids]
+    return train, test
 
 
 def calibration_table(samples: list[Sample], edges=(0.0, 0.5, 0.6, 0.7, 0.8, 0.9, 1.01)) -> list[dict]:
@@ -265,8 +312,12 @@ def fit_per_market(samples: list[Sample], global_ab: tuple[float, float]) -> dic
     """A Platt fit per market, kept only where it earns its place.
 
     One correction for every market is a compromise: it fixes the confident end and can make the middle
-    worse. Each market is fitted on its older half and scored on its newer half, against both the raw model
-    and the group-wide fit. Only the markets that beat both are kept.
+    worse. Each market is fitted on its older matches and scored on its newer ones, against both the raw
+    model and the group-wide fit. Only the markets that beat both are kept.
+
+    `global_ab` must itself be fitted on training matches only. Scoring an all-data global fit against an
+    out-of-sample per-market fit hands the global one an advantage it has not earned, and quietly stops
+    per-market corrections from ever being kept.
     """
     ga, gb = global_ab
     by: dict[str, list[Sample]] = defaultdict(list)
@@ -276,9 +327,7 @@ def fit_per_market(samples: list[Sample], global_ab: tuple[float, float]) -> dic
     for name, subset in sorted(by.items()):
         if len(subset) < MARKET_MIN_SAMPLES:
             continue
-        ordered = sorted(subset, key=lambda s: s.uts)
-        cut = len(ordered) // 2
-        train, test = ordered[:cut], ordered[cut:]
+        train, test = split_by_match(subset)
         if not train or not test:
             continue
         ta, tb = fit_platt(train)
@@ -346,15 +395,14 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
     a, b = fit_platt(samples)
     # Judge the calibration out of sample: fit on the older half, score on the newer half. Scoring on the
     # same picks it was fitted to would always look better than it really is.
-    ordered = sorted(samples, key=lambda s: s.uts)
-    cut = len(ordered) // 2
-    train, test = ordered[:cut], ordered[cut:]
+    train, test = split_by_match(samples)
     ta, tb = fit_platt(train) if train else (1.0, 0.0)
     calibrated = apply_platt(test, ta, tb)
     by_market: dict[str, list[Sample]] = defaultdict(list)
     for s in samples:
         by_market[s.market].append(s)
-    per_market = fit_per_market(samples, (a, b))
+    # The per-market fits are judged against the training-half global fit, not the all-data one.
+    per_market = fit_per_market(samples, (ta, tb))
 
     rated_matches = len({s.match_id for s in samples})
     first = datetime.fromtimestamp(min(s.uts for s in samples), tz=timezone.utc).date()
@@ -368,7 +416,12 @@ def run(args: argparse.Namespace, log=lambda _m: None) -> dict:
         "from": first.isoformat(),
         "to": last.isoformat(),
         "marketOrder": [k for k in order if k in by_market],
-        "overall": {"brier": brier(samples), "logLoss": log_loss(samples), "baselineBrier": baseline_brier(samples)},
+        "overall": {"brier": brier(samples), "logLoss": log_loss(samples),
+                    # Each market against its own base rate, weighted by size. `pooledBaselineBrier` is
+                    # the old figure, kept so the change in the number is visible rather than silent.
+                    "baselineBrier": pooled_baseline_brier(samples),
+                    "flatBaselineBrier": baseline_brier(samples),
+                    "brierSkillScore": skill_score(samples)},
         "markets": {k: {"n": len(v), "brier": brier(v), "baselineBrier": baseline_brier(v),
                         "hitRate": sum(s.won for s in v) / len(v), "avgPredicted": sum(s.p for s in v) / len(v),
                         "verdict": verdict(brier(v), baseline_brier(v))}

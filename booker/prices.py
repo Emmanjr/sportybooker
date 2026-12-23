@@ -16,7 +16,7 @@ from . import history
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS prices (
     event_id TEXT NOT NULL, market_id TEXT NOT NULL, outcome_id TEXT NOT NULL, specifier TEXT NOT NULL DEFAULT '',
-    at_ms INTEGER NOT NULL, odds REAL NOT NULL, book TEXT NOT NULL DEFAULT 'sportybet',
+    at_ms INTEGER NOT NULL, odds REAL NOT NULL, book TEXT NOT NULL DEFAULT 'sportybet', novig REAL,
     PRIMARY KEY (event_id, market_id, outcome_id, specifier, book, at_ms)
 );
 CREATE TABLE IF NOT EXISTS scans (
@@ -35,6 +35,8 @@ def _db(path: Path | None = None):
             from . import db
 
             db.ensure_schema(con, _SCHEMA)
+            if "novig" not in db.columns(con, "prices"):
+                con.execute("ALTER TABLE prices ADD COLUMN novig REAL")
             yield con
 
     return cm()
@@ -50,11 +52,15 @@ def split_key(k: str) -> tuple[str, str, str, str]:
 
 
 def record_prices(price_map: dict[str, float], start_ms: dict[str, int], path: Path | None = None,
-                  now_ms: int | None = None) -> int:
+                  now_ms: int | None = None, novig_map: dict[str, float] | None = None) -> int:
     """Store today's price for every upcoming feed pick that appears in this scan's prices.
 
     `price_map` maps key() → odds for every price the scan read; `start_ms` maps event id → kick-off. A price is
     only written when it differs from the last one stored, so a steady price costs one row.
+
+    `novig_map` carries the margin-free probability for the same keys. Without it, closing line value can
+    only be measured against the bookmaker's own vigged close, and beating a vigged close by two points on
+    a book taking seven is still a losing bet.
     """
     now_ms = now_ms or int(time.time() * 1000)
     with _db(path) as con:
@@ -71,8 +77,10 @@ def record_prices(price_map: dict[str, float], start_ms: dict[str, int], path: P
                                (f["event_id"], f["market_id"], f["outcome_id"], f["specifier"])).fetchone()
             if last and abs(last["odds"] - odds) < 1e-9:
                 continue
-            con.execute("INSERT INTO prices VALUES (?,?,?,?,?,?, 'sportybet') ON CONFLICT DO NOTHING",
-                        (f["event_id"], f["market_id"], f["outcome_id"], f["specifier"], now_ms, odds))
+            con.execute("INSERT INTO prices (event_id, market_id, outcome_id, specifier, at_ms, odds, book, novig)"
+                        " VALUES (?,?,?,?,?,?, 'sportybet', ?) ON CONFLICT DO NOTHING",
+                        (f["event_id"], f["market_id"], f["outcome_id"], f["specifier"], now_ms, odds,
+                         (novig_map or {}).get(k)))
             n += 1
         return n
 
@@ -108,15 +116,22 @@ def closing_rows(since_ms: int = 0, path: Path | None = None, now_ms: int | None
             " WHERE f.status='published' AND f.start_ms <= ? AND f.at_ms >= ? ORDER BY f.start_ms", (now_ms, since_ms)).fetchall()
         out = []
         for r in rows:
-            c = con.execute("SELECT odds, at_ms FROM prices WHERE event_id=? AND market_id=? AND outcome_id=? AND specifier=?"
-                            " AND book='sportybet' AND at_ms < ? ORDER BY at_ms DESC LIMIT 1",
+            c = con.execute("SELECT odds, at_ms, novig FROM prices WHERE event_id=? AND market_id=? AND outcome_id=?"
+                            " AND specifier=? AND book='sportybet' AND at_ms < ? ORDER BY at_ms DESC LIMIT 1",
                             (r["event_id"], r["market_id"], r["outcome_id"], r["specifier"], r["start_ms"])).fetchone()
             if not c or not r["odds"]:
                 continue
             d = dict(r)
             d["closing"] = c["odds"]
             d["closing_ms"] = c["at_ms"]
+            # How far the published price beat the close. Measured against the bookmaker's own closing
+            # odds, which still carry its margin, so a positive number here is not yet a positive bet.
             d["gain"] = r["odds"] / c["odds"] - 1
+            novig = c["novig"] if "novig" in c.keys() else None
+            # The same comparison with the margin taken out: what one unit on this pick was really worth
+            # if the closing market was right about its chances.
+            d["closing_novig"] = novig
+            d["clv_ev"] = (novig * r["odds"] - 1) if novig and 0 < novig < 1 else None
             out.append(d)
     return out
 
@@ -163,21 +178,38 @@ def closing_report(since_ms: int = 0, path: Path | None = None, now_ms: int | No
     by: dict[str, list] = {}
     for r in rows:
         by.setdefault(MARKET_GROUPS.get(r["market_id"], r["market"] or "Other"), []).append(r)
-    markets = [{"k": k, "n": len(v), "beat": sum(x["gain"] > 0.0005 for x in v) / len(v),
-                "gain": sum(x["gain"] for x in v) / len(v)} for k, v in sorted(by.items(), key=lambda kv: -len(kv[1]))]
+    markets = []
+    for k, v in sorted(by.items(), key=lambda kv: -len(kv[1])):
+        priced = [x for x in v if x.get("clv_ev") is not None]
+        markets.append({"k": k, "n": len(v), "beat": sum(x["gain"] > 0.0005 for x in v) / len(v),
+                        "gain": sum(x["gain"] for x in v) / len(v),
+                        "clvEv": (sum(x["clv_ev"] for x in priced) / len(priced)) if priced else None,
+                        "nPriced": len(priced)})
     for m in markets:
-        m["read"] = "Real edge" if m["n"] >= 30 and m["gain"] > 0.015 else "Thin" if m["n"] >= 30 else "Too few picks"
+        # "Real edge" is a claim about money, so it is made on the margin-free number or not at all.
+        # Beating a vigged close by two points on a book taking seven is still a losing bet.
+        if m["nPriced"] >= 30 and m["clvEv"] is not None:
+            m["read"] = "Real edge" if m["clvEv"] > 0.01 else "No edge once margin is out"
+        elif m["n"] >= 30:
+            m["read"] = "Beat the close, margin not measured yet"
+        else:
+            m["read"] = "Too few picks"
     hist = [0] * 8  # gain buckets: <-6, -6..-4, -4..-2, -2..0, 0..2, 2..4, 4..6, >6 (%)
     for r in rows:
         g = r["gain"] * 100
         hist[min(7, max(0, int((g + 8) // 2)))] += 1
     return {
         "n": n, "avgGain": sum(r["gain"] for r in rows) / n if n else None,
+        "avgClvEv": (sum(r["clv_ev"] for r in rows if r.get("clv_ev") is not None)
+                     / max(1, sum(1 for r in rows if r.get("clv_ev") is not None))) if any(
+            r.get("clv_ev") is not None for r in rows) else None,
+        "nPriced": sum(1 for r in rows if r.get("clv_ev") is not None),
         "beat": len(beat) / n if n else None, "worse": len(worse) / n if n else None,
         "same": (n - len(beat) - len(worse)) / n if n else None,
         "profit": sum(units(r) for r in settled) if settled else 0.0, "series": series, "byMarket": markets,
         "histogram": hist,
         "recent": [{"fixture": r["fixture"], "pick": r["pick"], "published": r["odds"], "closed": r["closing"],
-                    "gain": r["gain"], "result": r.get("result"), "read": read(r), "startMs": r["start_ms"]}
+                    "gain": r["gain"], "clvEv": r.get("clv_ev"), "result": r.get("result"), "read": read(r),
+                    "startMs": r["start_ms"]}
                    for r in reversed(rows[-40:])],
     }

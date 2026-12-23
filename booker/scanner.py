@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .client import SportyBetClient
-from .edge import (CALIBRATION_FILE, EdgeConfig, GoalModel, anomaly, calibration_for, football_outcome_prob,
-                   min_edge_for_odds, rate_candidates)
+from .edge import (CALIBRATION_FILE, EdgeConfig, GoalModel, anomaly, calibration_for, devigged_probability,
+                   football_outcome_prob, min_edge_for_odds, rate_candidates)
 from .selector import Candidate, OddsSpec, extract_candidates, one_per_event
 from .service import CACHE_DIR, OUTER_TOTALS_EXTRA_EDGE, is_outer_total, log_rated, pick_to_dict
 from .sports import resolve_excludes, resolve_leagues
@@ -585,6 +585,11 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
     from . import prices as prices_mod
 
     price_map = {prices_mod.key(c.event_id, c.market_id, c.specifier, c.outcome_id): c.odds for c in cands}
+    # Stored next to the price so closing line value can be measured with the margin taken out later.
+    # Only where the book actually gave a margin-free number: the 1/odds fallback would record a
+    # perfectly flat zero edge, which looks like a measurement and is not one.
+    novig_map = {prices_mod.key(c.event_id, c.market_id, c.specifier, c.outcome_id): devig
+                 for c in cands if (devig := devigged_probability(c)) is not None}
     starts = {c.event_id: c.start_ms for c in cands}
     paused = _publishing_paused()
     if record:
@@ -593,7 +598,7 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
         try:
             history.record_feed(([] if paused else [{**r, "status": "published"} for r in published])
                                 + [{**r, "status": "held"} for r in held])
-            prices_mod.record_prices(price_map, starts)
+            prices_mod.record_prices(price_map, starts, novig_map=novig_map)
         except Exception as exc:  # noqa: BLE001 - never lose a scan to a logging problem
             _say(f"couldn't record the feed ({exc!r})")
 

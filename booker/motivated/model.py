@@ -34,7 +34,11 @@ class EdgeConfig(_BaseConfig):
     """booker's model config with this mode's defaults: a bit more model weight, motivation on."""
 
     model_weight: float = 0.45
-    motivation_boost: float = 0.12
+    # Off until it is backtested. motivated/backtest.py never passes mot_home, mot_away or ratings_xg
+    # into fit_goal_model, so it measures the unmotivated form model and says nothing about this number,
+    # which moved expected goals by up to 12% in both directions on the strength of a hand-tuned
+    # heuristic. `--motivation-boost` still turns it on deliberately.
+    motivation_boost: float = 0.0
 
 
 def load_calibration(cache_dir: Path | None, group: str = "football") -> tuple[float, float] | None:

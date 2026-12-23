@@ -124,7 +124,10 @@ class BlendTests(unittest.TestCase):
         half = fit_goal_model(h, a, EdgeConfig(ratings_weight=0.5), ratings_xg=(3.0, 0.5))
         self.assertEqual((off.lam_home, off.lam_away), (base.lam_home, base.lam_away))
         self.assertAlmostEqual(full.lam_home, 3.0)
-        self.assertAlmostEqual(half.lam_home, math.sqrt(base.lam_home * 3.0))  # geometric mean in log space
+        # Arithmetic, not geometric: these are expected counts, and a geometric mean of two rates that
+        # disagree always sits below their average, which shaded every match total downward.
+        self.assertAlmostEqual(half.lam_home, (base.lam_home + 3.0) / 2)
+        self.assertGreater(half.lam_home, math.sqrt(base.lam_home * 3.0))
 
 
 if __name__ == "__main__":

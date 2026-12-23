@@ -7,6 +7,7 @@ import { CalibChart, type CalibRow } from '../components/charts'
 import { api, errorText, runJob } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useStoredForm } from '../lib/forms'
+import { networkVerdict, networkWarnings, type LearnedGoals, type LearnedNet } from '../lib/learnedDiagnostics'
 import { useOptions } from '../lib/options'
 import { useStatus } from '../lib/status'
 import { useToast } from '../lib/toast'
@@ -17,7 +18,7 @@ interface MarketRow {
 }
 interface Result {
   matches: number; predictions: number; from: string; to: string; saved: boolean
-  overall: { brier: number; baselineBrier: number }
+  overall: { brier: number; baselineBrier: number; brierSkillScore?: number }
   platt: { a: number; b: number; brierAfter: number; brierBefore?: number; outOfSample?: number }
   markets: Record<string, MarketRow>; marketOrder: string[]
   calibration: CalibRow[]; calibrationAfter: CalibRow[]
@@ -43,15 +44,15 @@ const RULES: [string, string][] = [
 const pct = (x: number | null | undefined, d = 1) => (x == null ? '–' : `${(x * 100).toFixed(d)}%`)
 const units = (x: number | null | undefined) => (x == null ? '–' : `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(3)}`)
 
-interface Walk {
-  folds?: number; picks?: number; published?: number
-  unitsNet?: number; unitsRules?: number; unitsAfter?: number; unitsBefore?: number
-  worstNet?: number; worstRules?: number; gain?: number; helps?: boolean; note?: string
+interface PolicyWalk {
+  folds?: number; published?: number
+  unitsAfter?: number; unitsBefore?: number; gain?: number; helps?: boolean; note?: string
 }
 interface Learned {
   fittedMs?: number; rows?: number
-  net?: { report?: { threshold?: number; taken?: number; validated?: number } | null; walk?: Walk; helps?: boolean }
-  policy?: { walk?: Walk; helps?: boolean; cells?: { key: string; n: number; trust: number; perPick?: number; claim?: number }[] }
+  net?: LearnedNet
+  policy?: { walk?: PolicyWalk; helps?: boolean; cells?: { key: string; n: number; trust: number; perPick?: number; claim?: number }[] }
+  goals?: LearnedGoals
   live?: boolean; liveAllowed?: boolean
 }
 
@@ -78,7 +79,11 @@ function LearnedPanel({ d, admin, onRefit, busy }: {
     )
   }
   const nw = d.net?.walk ?? {}
+  const nr = d.net?.report ?? null
   const pw = d.policy?.walk ?? {}
+  const gw = d.goals?.walk ?? {}
+  const verdict = networkVerdict(d.net)
+  const warnings = networkWarnings(d.net)
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -94,27 +99,38 @@ function LearnedPanel({ d, admin, onRefit, busy }: {
       </div>
 
       <p className="font-medium text-ink-soft">
-        Fitted on {d.rows.toLocaleString()} settled picks, published and held back alike. Each half below is
-        scored only on weeks it was never fitted on; whichever fails that test does not touch a pick.
+        Fitted on {d.rows.toLocaleString()} settled picks, published and held back alike. Each part below is
+        scored only on games it was never fitted on; anything that fails stays in shadow.
       </p>
 
-      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' }}>
+      <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))' }}>
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <b className="text-lg">The network</b>
-            <Chip tone={d.net?.helps ? 'lime' : 'coral'}>{d.net?.helps ? 'Helps' : 'Does not help'}</Chip>
+            <Chip tone={verdict.tone}>{verdict.label}</Chip>
           </div>
           <p className="mt-2 font-medium text-ink-soft">
-            It reads what the stats model and the bookmaker each said, and is penalised far harder for a
+            It reads what the stats model and the bookmaker each said, and is penalised harder for a
             confident wrong pick than it is rewarded for a right one.
           </p>
           {nw.picks ? (
             <dl className="mt-3 flex flex-col">
-              {([['Its best picks', units(nw.unitsNet)],
-                 ["booker's rules, same games", units(nw.unitsRules)],
-                 ['Its worst window', units(nw.worstNet)],
-                 ["The rules' worst window", units(nw.worstRules)],
-                 ['Picks judged', `${nw.picks} over ${nw.folds} windows`]] as [string, string][]).map(([k, v]) => (
+              {([
+                ['Its best picks', units(nw.unitsNet)],
+                ["booker's rules, same games", units(nw.unitsRules)],
+                ['Its worst window', units(nw.worstNet)],
+                ["The rules' worst window", units(nw.worstRules)],
+                ...(nr?.brier != null && nr?.baseline_brier != null
+                  ? [['Brier (net / bookmaker)', `${nr.brier.toFixed(3)} / ${nr.baseline_brier.toFixed(3)}`] as [string, string]]
+                  : []),
+                ...(nr?.model_brier != null
+                  ? [["booker's model Brier", nr.model_brier.toFixed(3)] as [string, string]]
+                  : []),
+                ...(nr?.threshold != null
+                  ? [['Publish cutoff', pct(nr.threshold, 0)] as [string, string]]
+                  : []),
+                ['Picks judged', `${nw.picks} over ${nw.folds} windows`],
+              ] as [string, string][]).map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4 border-b border-line py-2 font-semibold last:border-0">
                   <dt className="text-ink-soft">{k}</dt>
                   <dd className="text-right font-extrabold tabular-nums">{v}</dd>
@@ -122,6 +138,11 @@ function LearnedPanel({ d, admin, onRefit, busy }: {
               ))}
             </dl>
           ) : <p className="mt-3 font-medium text-ink-soft">{nw.note ?? 'Not enough settled picks yet.'}</p>}
+          {warnings.length > 0 && (
+            <ul className="mt-3 flex flex-col gap-1.5 rounded-panel bg-amber px-4 py-3 text-sm font-semibold text-amber-ink">
+              {warnings.map((w) => <li key={w}>{w}</li>)}
+            </ul>
+          )}
         </Card>
 
         <Card delay={0.05}>
@@ -146,6 +167,34 @@ function LearnedPanel({ d, admin, onRefit, busy }: {
             </dl>
           ) : <p className="mt-3 font-medium text-ink-soft">{pw.note ?? 'Not enough published picks yet.'}</p>}
         </Card>
+
+        {d.goals && (
+          <Card delay={0.1}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <b className="text-lg">The goals model</b>
+              <Chip tone={d.goals.helps ? 'lime' : 'coral'}>{d.goals.helps ? 'Helps' : 'Does not help'}</Chip>
+            </div>
+            <p className="mt-2 font-medium text-ink-soft">
+              A learned correction to expected goals trained on finished matches (one row per match),
+              judged by Poisson deviance against booker's own model. Lower is better.
+            </p>
+            {gw.matches ? (
+              <dl className="mt-3 flex flex-col">
+                {([
+                  ['Learned deviance', gw.deviance != null ? gw.deviance.toFixed(4) : '–'],
+                  ["booker's model deviance", gw.devianceForm != null ? gw.devianceForm.toFixed(4) : '–'],
+                  ['Windows beaten', `${gw.windowsWon ?? 0} of ${gw.folds ?? 0}`],
+                  ['Matches judged', `${gw.matches.toLocaleString()}${d.goals.matches ? ` of ${d.goals.matches.toLocaleString()}` : ''}`],
+                ] as [string, string][]).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 border-b border-line py-2 font-semibold last:border-0">
+                    <dt className="text-ink-soft">{k}</dt>
+                    <dd className="text-right font-extrabold tabular-nums">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : <p className="mt-3 font-medium text-ink-soft">{gw.note ?? 'No harvested matches yet.'}</p>}
+          </Card>
+        )}
       </div>
 
       {!!d.policy?.cells?.length && (
@@ -292,7 +341,7 @@ export default function Lab({ active }: { active: boolean }) {
           <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))' }}>
             <StatTile tone="mint" value={r.matches.toLocaleString()} label="Matches tested" sub={`${r.from} to ${r.to}`} />
             <StatTile delay={0.05} value={r.overall.brier.toFixed(3)} label="Score"
-              sub={`Guessing gets ${r.overall.baselineBrier.toFixed(3)}. Lower is better`} />
+              sub={`Base rate ${r.overall.baselineBrier.toFixed(3)}${r.overall.brierSkillScore != null ? ` · skill ${pct(r.overall.brierSkillScore, 1)}` : ''}. Lower is better`} />
             <StatTile delay={0.1} value={r.predictions.toLocaleString()} label="Predictions checked"
               sub={`After correction ${r.platt.brierAfter.toFixed(3)}`} />
           </div>

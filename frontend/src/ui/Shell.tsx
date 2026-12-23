@@ -115,8 +115,11 @@ function SubNav() {
   return (
     <div className="border-t border-white/10">
       <nav aria-label={here.label} className="mx-auto flex max-w-shell flex-wrap gap-0.5 px-8 pb-2.5">
-        {here.sub.map((item) => {
-          const on = pathname === item.to || pathname.startsWith(`${item.to}/`)
+        {here.sub.map((item, i) => {
+          // A match or a price page has no tab of its own, so the section's first tab stays lit rather
+          // than leaving the row with nothing selected.
+          const exact = here.sub.some((s) => pathname === s.to || pathname.startsWith(`${s.to}/`))
+          const on = exact ? pathname === item.to || pathname.startsWith(`${item.to}/`) : i === 0
           return (
             <NavLink
               key={item.to}

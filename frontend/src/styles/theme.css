@@ -132,6 +132,12 @@
   [data-bk] :is(table) { border-collapse: collapse; border-spacing: 0; }
   [data-bk] :is(th, td) { padding: 0; text-align: inherit; font-weight: inherit; }
   [data-bk] * { box-sizing: border-box; }
+
+  /* A rebuilt page that needs the full width (the match band, a hero) cancels .main's padding. The two
+   * values track design.css lines 209 and 262; when .main goes, so does this. */
+  .bk-main { --bk-pad-x: 32px; --bk-pad-y: 28px; }
+  @media (max-width: 900px) { .bk-main { --bk-pad-x: 16px; --bk-pad-y: 18px; } }
+  .bk-bleed { margin-inline: calc(var(--bk-pad-x, 0px) * -1); margin-top: calc(var(--bk-pad-y, 0px) * -1); }
 }
 
 /* Movement is part of this design, so it is defined once here and named, not re-invented per component.

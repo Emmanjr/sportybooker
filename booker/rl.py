@@ -11,6 +11,11 @@ As of the first fit, December 2026, on 3,039 settled picks:
                 published rules returned -0.955 and -0.855, it returned -0.000 and -0.030.
   the policy    makes things worse. -0.239 before, -0.31 to -0.36 after, at every fold count tried.
                 The cells that lost last month are not the cells that lose next month.
+  the goals net nothing. 0 of 5 windows beaten, 1.26899 against booker's own 1.26703. A single
+                75/25 split said it won; walking the history said it did not, and the walk is right.
+                On these features there is no correction left to learn: the hand-written form
+                estimate already has what they contain. The next gain is in better features, not a
+                bigger model.
 
 So the network is wired in and the policy is not. The policy's code stays because the measurement is
 worth repeating as the log grows, and because a thing that was tested and failed is worth more on the
@@ -21,12 +26,12 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 from . import features as F
-from . import history, learn, nn, store
+from . import goals, harvest, history, learn, nn, store
 
 STATE_FILE = "rl.json"
 Log = Callable[[str], None]
@@ -38,7 +43,7 @@ def _noop(_msg: str) -> None:
 
 @dataclass
 class Fit:
-    """Everything one refit produced, and the verdict on each half of it."""
+    """Everything one refit produced, and the verdict on each part of it."""
     rows: int
     net: nn.Net | None
     net_report: nn.TrainReport | None
@@ -46,6 +51,13 @@ class Fit:
     policy: learn.Policy | None
     policy_walk: dict[str, Any]
     fitted_ms: int
+    matches: int = 0
+    goals_report: "goals.GoalsReport | None" = None
+    goals_walk: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def goals_helps(self) -> bool:
+        return bool(self.goals_walk.get("helps"))
 
     @property
     def net_helps(self) -> bool:
@@ -62,6 +74,8 @@ class Fit:
                     "walk": self.net_walk, "helps": self.net_helps},
             "policy": {"walk": self.policy_walk, "helps": self.policy_helps,
                        "cells": self.policy.to_dict()["cells"] if self.policy else []},
+            "goals": {"matches": self.matches, "walk": self.goals_walk, "helps": self.goals_helps,
+                      "report": self.goals_report.to_dict() if self.goals_report else None},
         }
 
 
@@ -86,17 +100,37 @@ def fit_all(rows: list[dict[str, Any]] | None = None, cache_dir: Path | None = N
     log("walking the network forward")
     net_walk = nn.walk_forward(rows, log=log) if net is not None else {"folds": 0, "picks": 0}
 
+    # The harvested matches are read whether or not this fit is being saved: they are data, not output,
+    # and a dry run should be judged on the same pile as a real one.
+    from .service import CACHE_DIR as _CACHE
+    match_rows = harvest.load(cache_dir or _CACHE)
+    goals_report = None
+    goals_walk: dict[str, Any] = {"folds": 0, "matches": 0,
+                                  "note": "no harvested matches yet; run booker learn --harvest"}
+    if match_rows:
+        log(f"{len(match_rows)} harvested matches")
+        log("fitting the goals model")
+        gnet, goals_report = goals.train(match_rows, log=log)
+        log("walking the goals model forward")
+        goals_walk = goals.walk_forward(match_rows, log=log)
+        if cache_dir is not None and gnet is not None and goals_report is not None:
+            goals.save(cache_dir, gnet, goals_report, now_ms=now)
+
     log("fitting the policy")
     policy = learn.fit(rows, now_ms=now)
     log("walking the policy forward")
     policy_walk = learn.walk_forward(rows)
 
     fit = Fit(rows=len(rows), net=net, net_report=report, net_walk=net_walk,
-              policy=policy, policy_walk=policy_walk, fitted_ms=now)
+              policy=policy, policy_walk=policy_walk, fitted_ms=now,
+              matches=len(match_rows), goals_report=goals_report, goals_walk=goals_walk)
 
     log(f"network: {'helps' if fit.net_helps else 'does not help'} "
         f"({net_walk.get('unitsNet', 0):+.3f} against {net_walk.get('unitsRules', 0):+.3f} "
         f"over {net_walk.get('picks', 0)} picks)")
+    log(f"goals: {'helps' if fit.goals_helps else 'does not help'} "
+        f"({goals_walk.get('deviance', 0):.5f} against booker's {goals_walk.get('devianceForm', 0):.5f} "
+        f"over {goals_walk.get('matches', 0)} matches)")
     log(f"policy: {'helps' if fit.policy_helps else 'does not help'} "
         f"({policy_walk.get('unitsAfter', 0):+.3f} against {policy_walk.get('unitsBefore', 0):+.3f} "
         f"over {policy_walk.get('published', 0)} picks)")
@@ -107,6 +141,35 @@ def fit_all(rows: list[dict[str, Any]] | None = None, cache_dir: Path | None = N
         learn.save(cache_dir, policy)
         store.write_text(cache_dir / STATE_FILE, json.dumps(fit.to_dict(), indent=1))
     return fit
+
+
+def harvest_matches(days: int = 120, teams: int = 600, log: Log = _noop) -> int:
+    """Pull finished matches and add them to the harvested pile. Returns how many are in it afterwards.
+
+    This is where the data actually is. booker has logged a pick on 158 matches; the stats API has
+    thousands of finished ones, and every model below learns from a match rather than from a pick."""
+    import time as _time
+
+    from .backtest import collect_histories, discover_teams, finished_matches
+    from .client import SportyBetClient
+    from .selector import OddsSpec
+    from .service import CACHE_DIR
+    from .sports import resolve_sport
+    from .stats import StatsClient
+
+    sport_id = resolve_sport("football")
+    stats = StatsClient(cache_dir=CACHE_DIR)
+    uids = discover_teams(SportyBetClient(region="ng"), sport_id,
+                          OddsSpec(hours_ahead=None, leagues=None, excludes=None), teams)
+    log(f"{len(uids)} teams")
+    histories = collect_histories(stats, uids, depth=30)
+    now = int(_time.time())
+    matches = finished_matches(histories, now - days * 86400, now)
+    log(f"{len(matches)} finished matches in the last {days} days")
+    fresh = harvest.harvest(matches, histories, log=log)
+    merged = harvest.merge(harvest.load(CACHE_DIR), fresh)
+    harvest.save(CACHE_DIR, merged)
+    return len(merged)
 
 
 def load_state(cache_dir: Path | None) -> dict[str, Any] | None:
@@ -192,10 +255,20 @@ def main(argv: list[str] | None = None) -> int:
                                  description="Fit booker's learned layer and judge it on weeks it has "
                                              "not seen. Saves nothing unless --save is given.")
     ap.add_argument("--save", action="store_true", help="write the fit so scans can use it")
+    ap.add_argument("--harvest", action="store_true",
+                    help="pull finished matches from the stats API first, and add them to the pile")
+    ap.add_argument("--days", type=int, default=120, help="how far back to harvest")
+    ap.add_argument("--teams", type=int, default=600, help="how many teams to pull histories for")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
 
     log = (lambda _m: None) if args.quiet else (lambda m: print(m))
+
+    if args.harvest:
+        log("harvesting finished matches")
+        added = harvest_matches(days=args.days, teams=args.teams, log=log)
+        log(f"{added} matches in the pile")
+
     rows = settled_rows()
     if len(rows) < 200:
         print(f"only {len(rows)} settled picks so far; the learned layer needs a few hundred to say "
@@ -209,6 +282,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"           {w.get('unitsNet', 0):+.3f} units each, against the rules' {w.get('unitsRules', 0):+.3f}")
     print(f"           worst window: {w.get('worstNet', 0):+.3f}, against the rules' {w.get('worstRules', 0):+.3f}")
     print(f"           verdict: {'helps' if fit.net_helps else 'does not help, so it stays in shadow'}")
+    print()
+    gw = fit.goals_walk
+    print(f"  goals    {gw.get('matches', 0)} matches over {gw.get('folds', 0)} windows, "
+          f"{gw.get('windowsWon', 0)} of them better than booker's own estimate")
+    print(f"           deviance {gw.get('deviance', 0):.5f}, against booker's {gw.get('devianceForm', 0):.5f}")
+    print(f"           verdict: {'helps' if fit.goals_helps else 'does not help, so it stays in shadow'}")
     print()
     print(f"  policy   {pw.get('published', 0)} published picks over {pw.get('folds', 0)} windows")
     print(f"           {pw.get('unitsAfter', 0):+.3f} units each after it, against {pw.get('unitsBefore', 0):+.3f} before")

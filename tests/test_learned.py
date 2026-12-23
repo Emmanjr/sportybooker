@@ -148,3 +148,80 @@ class Policy(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Harvest(unittest.TestCase):
+    """Match-level rows: one match, one example, built only from what came before it."""
+
+    def _match(self, mid, h, a, hg, ag, uts):
+        from booker.stats import MatchResult
+        return MatchResult(match_id=mid, home_uid=h, away_uid=a, home_goals=hg, away_goals=ag, uts=uts)
+
+    def test_a_row_only_ever_sees_earlier_matches(self):
+        """The whole guarantee. If this slips, every score the models report is a lie."""
+        from booker import harvest
+        hist = {1: [self._match(i, 1, 2, 9, 0, 5000 + i) for i in range(12)],
+                2: [self._match(100 + i, 2, 1, 0, 0, 1000 + i) for i in range(12)]}
+        target = self._match(999, 1, 2, 1, 1, 1500)
+        rows = harvest.harvest([target], hist)
+        self.assertEqual(len(rows), 0,
+                         "home side's only history is after the kick-off, so there is nothing to build on")
+
+    def test_a_side_without_enough_history_is_dropped_not_padded(self):
+        from booker import harvest
+        hist = {1: [self._match(i, 1, 3, 2, 1, 100 + i) for i in range(2)],
+                2: [self._match(50 + i, 2, 3, 1, 1, 100 + i) for i in range(12)]}
+        self.assertEqual(harvest.harvest([self._match(9, 1, 2, 1, 0, 9000)], hist), [])
+
+    def test_one_match_makes_one_row(self):
+        from booker import harvest
+        hist = {1: [self._match(i, 1, 3, 2, 1, 100 + i) for i in range(12)],
+                2: [self._match(50 + i, 2, 3, 1, 1, 100 + i) for i in range(12)]}
+        rows = harvest.harvest([self._match(9, 1, 2, 1, 0, 9000)], hist)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(rows[0].x), len(harvest.FEATURE_NAMES))
+        self.assertEqual((rows[0].home_goals, rows[0].away_goals), (1, 0))
+
+    def test_merging_keeps_one_row_per_match(self):
+        from booker.harvest import Row, merge
+        a = [Row(1, 100, [0.0], 1, 0), Row(2, 200, [0.0], 2, 2)]
+        b = [Row(2, 200, [1.0], 3, 3), Row(3, 300, [0.0], 0, 0)]
+        out = merge(a, b)
+        self.assertEqual([r.match_id for r in out], [1, 2, 3])
+        self.assertEqual((out[1].home_goals, out[1].away_goals), (3, 3), "the newer harvest wins")
+
+
+class Goals(unittest.TestCase):
+    def test_an_untrained_model_is_bookers_own_estimate(self):
+        """It is a correction, so with no weights it must reproduce what booker already does."""
+        import random
+
+        from booker import goals
+        from booker.harvest import FEATURE_NAMES
+        net = goals.GoalsNet.new(len(FEATURE_NAMES), 6, random.Random(3), (1.4, 1.1))
+        x = [1.6, 1.1, 10, 1.2, 1.4, 10, 1.7, 1.0, 1.1, 1.5, 1.6, 1.3, 2.5, 4, 0.0]
+        self.assertAlmostEqual(net.rates(x)[0], goals.form_rates(x)[0], places=6)
+        self.assertAlmostEqual(net.rates(x)[1], goals.form_rates(x)[1], places=6)
+
+    def test_a_rate_can_never_leave_the_range_football_lives_in(self):
+        import random
+
+        from booker import goals
+        from booker.harvest import FEATURE_NAMES
+        net = goals.GoalsNet.new(len(FEATURE_NAMES), 4, random.Random(4), (1.4, 1.1))
+        net.w2 = [[1e6] * net.hidden, [-1e6] * net.hidden]
+        x = [1.6, 1.1, 10, 1.2, 1.4, 10, 1.7, 1.0, 1.1, 1.5, 1.6, 1.3, 2.5, 4, 0.0]
+        for r in net.rates(x):
+            self.assertGreaterEqual(r, goals.MIN_RATE)
+            self.assertLessEqual(r, goals.MAX_RATE)
+
+    def test_the_deviance_is_zero_when_the_rate_is_the_score(self):
+        from booker.goals import poisson_deviance
+        self.assertAlmostEqual(poisson_deviance(2.0, 2), 0.0, places=6)
+        self.assertGreater(poisson_deviance(0.5, 3), poisson_deviance(2.5, 3))
+
+    def test_it_refuses_to_train_on_too_few_matches(self):
+        from booker.goals import train
+        from booker.harvest import Row
+        net, rep = train([Row(i, i, [0.0] * 15, 1, 1) for i in range(50)])
+        self.assertIsNone(net)

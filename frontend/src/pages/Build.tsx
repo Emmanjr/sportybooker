@@ -17,7 +17,7 @@ import { TicketsView } from './Tickets'
 
 // One stored form behind the steps and Advanced. `mode` and `sports` are the only browser-side keys; the
 // rest are the API's own names, so nothing is translated twice.
-const DEFAULTS = {
+export const BUILD_DEFAULTS = {
   mode: 'one', sports: 'football', parlay: '3', count: '3', max_uses: '1', book: false,
   day: 'any', hours: '48', date: '', date_to: '', time: '',
   league: '', tier: '', exclude: '',
@@ -29,7 +29,7 @@ const DEFAULTS = {
 
 interface League { country: string; tournament: string; events: number }
 
-const num = (v: unknown): number | null => {
+export const num = (v: unknown): number | null => {
   const t = String(v ?? '').trim()
   if (!t) return null
   const n = Number(t)
@@ -154,7 +154,7 @@ export function whenText(v: FormValues): string {
 }
 
 // ---------------------------------------------------------------- leagues
-const FOOTBALL_CHIPS: [string, string][] = [
+export const FOOTBALL_CHIPS: [string, string][] = [
   ['epl', 'Premier League'], ['laliga', 'La Liga'], ['seriea', 'Serie A'], ['bundesliga', 'Bundesliga'],
   ['ligue1', 'Ligue 1'], ['ucl', 'Champions League'], ['uel', 'Europa League'], ['efl', 'Championship & EFL'],
 ]
@@ -166,8 +166,8 @@ const gamesFor = (targets: string[], rows: League[]) =>
 const LEAGUE_CACHE = new Map<string, League[]>()
 
 // ---------------------------------------------------------------- sports
-const TARGETS = ['2', '3', '5', '10']
-const COMMON_SPORTS = ['football', 'basketball', 'tennis', 'ice hockey', 'american football', 'baseball']
+export const TARGETS = ['2', '3', '5', '10']
+export const COMMON_SPORTS = ['football', 'basketball', 'tennis', 'ice hockey', 'american football', 'baseball']
 const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase())
 
 // ---------------------------------------------------------------- fields (new design system)
@@ -266,7 +266,7 @@ function Out<T>({ state, idle, done }: { state: JobState<T>; idle: React.ReactNo
 
 // ---------------------------------------------------------------- the page
 export default function Build({ active = true }: { active?: boolean }) {
-  const form = useStoredForm('f-build', DEFAULTS)
+  const form = useStoredForm('f-build', BUILD_DEFAULTS)
   const { options } = useOptions()
   const { level, key: riskName } = useRisk()
   const slipJob = useJob<Slip>()

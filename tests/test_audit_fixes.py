@@ -343,3 +343,137 @@ class MarketProbabilityIsSane(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ------------------------------------------------- P1: the yardstick, before trusting any measurement
+
+class PooledBaselineIsNotACoinFlip(unittest.TestCase):
+
+    def _samples(self):
+        from booker.backtest import Sample
+        out = []
+        # Three markets whose base rates are nothing like each other, which is the real situation.
+        for i in range(100):
+            out.append(Sample(i, 1000 + i, "Draw", 0.26, i < 26))
+            out.append(Sample(i, 1000 + i, "Over 1.5", 0.78, i < 78))
+            out.append(Sample(i, 1000 + i, "Under 4.5", 0.85, i < 85))
+        return out
+
+    def test_pooling_markets_first_invents_a_fifty_fifty_market(self):
+        from booker.backtest import baseline_brier, pooled_baseline_brier
+        s = self._samples()
+        flat, pooled = baseline_brier(s), pooled_baseline_brier(s)
+        # Pooling gives a fictional market near a coin flip, whose baseline is close to 0.25
+        self.assertGreater(flat, 0.22)
+        # Each market against its own base rate is a far harder bar
+        self.assertLess(pooled, 0.20)
+        self.assertLess(pooled, flat)
+
+    def test_skill_score_is_signed_against_the_pooled_baseline(self):
+        from booker.backtest import Sample, skill_score
+        perfect = [Sample(i, i, "Draw", 1.0 if i < 26 else 0.0, i < 26) for i in range(100)]
+        self.assertAlmostEqual(skill_score(perfect), 1.0, places=6)
+        useless = [Sample(i, i, "Draw", 0.26, i < 26) for i in range(100)]
+        self.assertAlmostEqual(skill_score(useless), 0.0, places=6)
+
+
+class SplitsNeverCutAMatchInHalf(unittest.TestCase):
+
+    def test_no_match_appears_on_both_sides(self):
+        from booker.backtest import Sample, split_by_match
+        samples = [Sample(mid, 1000 + mid, f"m{k}", 0.5, k % 2 == 0)
+                   for mid in range(40) for k in range(12)]
+        train, test = split_by_match(samples)
+        self.assertTrue(train and test)
+        overlap = {s.match_id for s in train} & {s.match_id for s in test}
+        # red before the fix: slicing the row list straddled every boundary match
+        self.assertEqual(overlap, set(), f"{len(overlap)} matches span the split")
+
+    def test_the_split_is_in_time_order(self):
+        from booker.backtest import Sample, split_by_match
+        samples = [Sample(mid, 1000 + mid, "m", 0.5, True) for mid in range(40) for _ in range(5)]
+        train, test = split_by_match(samples)
+        self.assertLessEqual(max(s.uts for s in train), min(s.uts for s in test))
+
+
+class SignificanceIsClusteredByMatch(unittest.TestCase):
+
+    def _legs(self, matches, per_match, win_frac, expected):
+        from booker.history import LOST, WON
+        out = []
+        for m in range(matches):
+            won = m < int(matches * win_frac)      # every market in a match shares the result
+            for _ in range(per_match):
+                out.append({"event_id": f"e{m}", "result": WON if won else LOST,
+                            "expected": expected, "odds": 2.0, "units": 0.0})
+        return out
+
+    def test_correlated_markets_do_not_count_as_separate_trials(self):
+        from booker import performance
+        c = performance._clustered(self._legs(158, 19, 0.20, 0.35))
+        self.assertEqual(c["clusters"], 158)
+        self.assertEqual(c["n"], 158 * 19)
+        naive = math.sqrt(0.35 * 0.65 / c["n"])
+        # red before the fix: the error bar was this many times too small
+        self.assertGreater(c["se"] / naive, 3.0)
+
+    def test_a_handful_of_matches_cannot_prove_anything(self):
+        from booker import performance
+        row = performance._row("x", self._legs(8, 19, 0.20, 0.35))
+        self.assertEqual(row["clusters"], 8)
+        # 152 rows looks like plenty until you notice it is eight games
+        self.assertFalse(row["significant"])
+
+    def test_enough_matches_can_still_prove_something(self):
+        from booker import performance
+        row = performance._row("x", self._legs(200, 3, 0.20, 0.60))
+        self.assertEqual(row["clusters"], 200)
+        self.assertTrue(row["significant"])
+
+
+class ClosingLineValueTakesTheMarginOut(unittest.TestCase):
+    """Beating a vigged close by two points on a book taking seven is still a losing bet."""
+
+    def _db(self):
+        import tempfile
+        import time
+
+        from booker import prices
+        path = Path(tempfile.mkdtemp()) / "t.db"
+        return prices, path, int(time.time() * 1000)
+
+    def test_a_margin_free_probability_is_stored_with_the_price(self):
+        prices, path, now = self._db()
+        with prices._db(path) as con:
+            con.execute("INSERT INTO feed (event_id, market_id, outcome_id, specifier, at_ms, status, start_ms)"
+                        " VALUES ('e1','1','1','',?, 'published', ?)", (now, now + 3_600_000))
+        k = prices.key("e1", "1", "", "1")
+        prices.record_prices({k: 2.0}, {"e1": now + 3_600_000}, path=path, now_ms=now, novig_map={k: 0.4543})
+        with prices._db(path) as con:
+            row = con.execute("SELECT odds, novig FROM prices").fetchone()
+        self.assertAlmostEqual(row["novig"], 0.4543, places=6)
+
+    def test_not_measured_is_null_rather_than_zero_edge(self):
+        """1/odds times the odds is exactly 1, so a fallback would report a flat zero edge forever."""
+        prices, path, now = self._db()
+        with prices._db(path) as con:
+            con.execute("INSERT INTO feed (event_id, market_id, outcome_id, specifier, at_ms, status, start_ms)"
+                        " VALUES ('e1','1','1','',?, 'published', ?)", (now, now + 3_600_000))
+        k = prices.key("e1", "1", "", "1")
+        prices.record_prices({k: 2.0}, {"e1": now + 3_600_000}, path=path, now_ms=now)
+        with prices._db(path) as con:
+            row = con.execute("SELECT novig FROM prices").fetchone()
+        self.assertIsNone(row["novig"])
+
+    def test_the_fallback_never_reaches_the_margin_free_field(self):
+        from booker.edge import devigged_probability, market_probability
+
+        class C:
+            def __init__(self, probability, odds):
+                self.probability, self.odds = probability, odds
+
+        bad = C(0.0938, 4.60)                       # the worst Double Chance row on record
+        self.assertIsNone(devigged_probability(bad))
+        self.assertAlmostEqual(market_probability(bad), 1 / 4.60, places=6)
+        good = C(0.4543, 2.00)
+        self.assertAlmostEqual(devigged_probability(good), 0.4543, places=6)

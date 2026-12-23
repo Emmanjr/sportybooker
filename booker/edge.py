@@ -503,12 +503,22 @@ def two_way_outcome_prob(c: Candidate, p_home: float) -> float | None:
 MIN_OVERROUND, MAX_OVERROUND = 0.70, 1.05
 
 
-def market_probability(c: Candidate) -> float:
-    """SportyBet ships a de-vigged `probability` per outcome; fall back to 1/odds if it looks wrong."""
+def devigged_probability(c: Candidate) -> float | None:
+    """SportyBet's margin-free probability for this outcome, or None when the field cannot be trusted."""
     p = c.probability
     if 0 < p < 1 and MIN_OVERROUND <= p * c.odds <= MAX_OVERROUND:
         return p
-    return 1.0 / c.odds
+    return None
+
+
+def market_probability(c: Candidate) -> float:
+    """SportyBet ships a de-vigged `probability` per outcome; fall back to 1/odds if it looks wrong.
+
+    The fallback is the vigged implied probability, not a margin-free one. Anything measuring a margin
+    should ask `devigged_probability` instead and treat None as not measured: 1/odds times the odds is
+    exactly 1, so a fallback would otherwise report precisely zero edge rather than no answer."""
+    p = devigged_probability(c)
+    return p if p is not None else 1.0 / c.odds
 
 
 def rate_candidates(

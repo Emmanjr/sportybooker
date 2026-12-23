@@ -2,7 +2,7 @@
 // account menu on the right, and a bar across the bottom on phones.
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Icon, ICONS } from '../components/bk'
+import { Icon, ICONS } from './icons'
 
 /** The four sections, and what lives under each. The twelve features the design never drew are placed
  *  here rather than left homeless: fixtures and league tables under Matches, rollover and check a code

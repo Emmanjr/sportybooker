@@ -49,38 +49,23 @@ const odds = (x: number) => x.toFixed(2)
 
 /** What the level actually does, in the site's own words. */
 export function RiskSummary({ level, rated = true }: { level: RiskLevel; rated?: boolean }) {
+  const rows: [string, string][] = [
+    ['Odds on each pick', `${odds(level.min_odds)} to ${odds(level.max_odds)}`],
+    ['Target to aim for', `${level.parlay % 1 === 0 ? level.parlay : level.parlay.toFixed(1)}×`],
+    ...(rated
+      ? ([['Model must beat the price by', pct(level.min_edge)],
+          ['Win chance at least', pct(level.min_prob)]] as [string, string][])
+      : ([['No stats model for this sport', 'prices only']] as [string, string][])),
+    ['Biggest stake', `${pct(level.max_stake_pct)} of your bankroll`],
+  ]
   return (
-    <ul className="risk-what">
-      <li><span>Picks priced</span><b>{odds(level.min_odds)}–{odds(level.max_odds)}</b></li>
-      <li><span>Starting target</span><b>{level.parlay % 1 === 0 ? level.parlay : level.parlay.toFixed(1)}×</b></li>
-      {rated ? (
-        <>
-          <li><span>Model must beat the price by</span><b>{pct(level.min_edge)}</b></li>
-          <li><span>Win chance at least</span><b>{pct(level.min_prob)}</b></li>
-        </>
-      ) : (
-        <li><span>No stats model for this sport</span><b>prices only</b></li>
-      )}
-      <li><span>Suggested stake</span><b>{Math.round(level.kelly_fraction * 100)}% Kelly, max {pct(level.max_stake_pct)} of bankroll</b></li>
-    </ul>
-  )
-}
-
-export function RiskPicker({ showWhat = true, rated = true, onPick }: {
-  showWhat?: boolean; rated?: boolean; onPick?: (level: RiskLevel) => void
-}) {
-  const { key, level, choices, set } = useRisk()
-  return (
-    <div className="risk-pick">
-      <div className="chips-row" role="group" aria-label="Risk appetite">
-        {choices.map((l) => (
-          <button key={l.key} type="button" className={`chip${key === l.key ? ' on' : ''}`} onClick={() => { set(l.key); onPick?.(l) }}>
-            {l.label}
-          </button>
-        ))}
-      </div>
-      {!!level.blurb && <span className="t3" style={{ fontSize: 12.5 }}>{level.blurb}</span>}
-      {showWhat && <RiskSummary level={level} rated={rated} />}
-    </div>
+    <dl data-bk className="flex flex-col">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex justify-between gap-4 border-b border-line py-2 font-semibold last:border-0">
+          <dt className="text-ink-soft">{k}</dt>
+          <dd className="text-right font-extrabold tabular-nums">{v}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }

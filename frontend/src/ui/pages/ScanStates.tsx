@@ -2,7 +2,7 @@
 // time comes from /api/status, so the panel is a window on the real scan, not a mock of one.
 import { Link } from 'react-router-dom'
 import { useStatus } from '../../lib/status'
-import { Icon, ICONS } from '../../components/bk'
+import { Icon, ICONS } from '../icons'
 import { LoadingShape, btn } from '../parts'
 import { clipPath } from '../shapes'
 

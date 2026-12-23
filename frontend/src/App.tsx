@@ -8,7 +8,7 @@ import { BottomBar, Header } from './ui/Shell'
 import { SearchOverlay } from './ui/Search'
 import { BreakNote, NotFound, RealityCheck } from './ui/States'
 import { Card, SlipBar, btn } from './ui/parts'
-import { BookerMotionProvider } from './components/motion'
+import { BookerMotionProvider } from './ui/motion'
 import { naira, useAccount } from './lib/account'
 import { useBasket } from './lib/basket'
 import { askToSignIn, useAuth } from './lib/auth'
@@ -152,11 +152,22 @@ function StakeCard() {
   if (!usage) return null
   const pct = lim ? Math.min(100, (usage.stakedToday / lim) * 100) : 0
   return (
-    <Link to="/safe" className="card stake-card">
-      <b>{lim ? 'Today’s stake limit' : 'Staked today'}</b>
-      <span className="tnum">{naira(usage.stakedToday)}{lim ? <> of {naira(lim)}</> : ''}</span>
-      {lim ? <span className="trk"><span style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--neg)' : 'var(--br)' }} /></span> : <span className="t3" style={{ fontSize: 12 }}>No daily limit · set one in Play safe</span>}
-      <span className="t3" style={{ fontSize: 12 }}>Resets at midnight · {usage.minutesToday} min on booker today</span>
+    <Link to="/safe" className="block rounded-panel bg-panel-quiet px-4 py-3 text-ink no-underline">
+      <b className="block">{lim ? "Today's limit" : 'Staked today'}</b>
+      <span className="block text-xl font-black tabular-nums">
+        {naira(usage.stakedToday)}{lim ? <> of {naira(lim)}</> : ''}
+      </span>
+      {lim ? (
+        <span className="mt-2 block h-1.5 rounded-pill bg-panel-quieter">
+          <span className="block h-1.5 rounded-pill"
+            style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--color-delete)' : 'var(--color-green)' }} />
+        </span>
+      ) : (
+        <span className="block font-medium text-ink-soft">No daily limit set</span>
+      )}
+      <span className="mt-1 block text-[15px] font-medium text-ink-soft">
+        {usage.minutesToday} min here today
+      </span>
     </Link>
   )
 }
@@ -207,7 +218,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [startScan, status?.scan.running, section, admin])
 
-  if (!auth.ready) return <div className="onb" aria-busy="true" />
+  if (!auth.ready) return <div data-bk className="min-h-screen bg-page" aria-busy="true" />
   if (auth.recovering) return <BookerMotionProvider forceReduced={settings?.reduceMotion}><Auth mode="reset" /></BookerMotionProvider>
   if (section === 'auth') {
     const mode = (['signin', 'signup', 'forgot', 'reset'] as const).includes(sub as AuthMode) ? (sub as AuthMode) : 'signin'
@@ -227,8 +238,12 @@ export default function App() {
           <AccountMenu admin={admin} scanning={!!status?.scan.running} onScan={() => { startScan(); location.hash = '#/predictions' }} />
         </Header>
         <div style={{ minWidth: 0 }}>
-          <main className="main bk-main">
-            {error && <div className="note-box neg">Couldn't reach the booker server: {error}</div>}
+          <main data-bk className="bk-main mx-auto box-border flex w-full max-w-shell flex-col gap-5 px-4 pb-28 pt-6 md:px-8 md:pb-10 md:pt-7">
+            {error && (
+              <p className="rounded-panel bg-coral px-5 py-4 font-semibold text-coral-ink">
+                Couldn't reach the booker server: {error}
+              </p>
+            )}
             {!known && <NotFound />}
             {section === 'predictions' && <Predictions tab={sub} />}
             {section === 'match' && <Match eventId={decodeURIComponent(sub ?? '')} />}
@@ -247,7 +262,11 @@ export default function App() {
             {!visitor && section === 'alerts' && <Alerts />}
             {!visitor && section === 'safe' && <PlaySafe />}
             {!visitor && section === 'settings' && <Settings section={sub} />}
-            <p className="legal">18+ · Predictions are not guarantees · Gamble responsibly. booker reads SportyBet's public odds; a booking code only reserves a betslip, it never places a bet. <Link to="/how">How booker works</Link></p>
+            <p className="pt-4 text-[15px] font-medium text-ink-soft">
+              18+ · Predictions are not guarantees · Gamble responsibly. booker reads SportyBet's public
+              odds; a booking code only reserves a betslip, it never places a bet.{' '}
+              <Link to="/how" className="underline">How booker works</Link>
+            </p>
           </main>
         </div>
         <SlipGate />

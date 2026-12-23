@@ -3,7 +3,7 @@
 // own from the official final score.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { celebrate } from '../components/fx'
+import { celebrate } from '../ui/celebrate'
 import { api, errorText } from '../lib/api'
 import { kickTime, matchHref, splitTeams } from '../lib/feed'
 import { KIND, fmtOdds, fmtTotal } from '../lib/format'

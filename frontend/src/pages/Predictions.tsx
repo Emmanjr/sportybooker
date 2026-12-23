@@ -4,13 +4,10 @@
 // number: a missing value shows as a dash and an empty day says it is empty.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Icon, ICONS } from '../components/bk'
+import { Icon, ICONS } from '../ui/icons'
 import { api, errorText } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { basket, useBasket } from '../lib/basket'
-import {
-  dayKey, type Feed, type FeedPick, type Fixture, type FixtureFeed, priceHref,
-} from '../lib/feed'
+import { dayKey, type Feed, type Fixture, type FixtureFeed } from '../lib/feed'
 import { fmtOdds } from '../lib/format'
 import { useStatus } from '../lib/status'
 import { useToast } from '../lib/toast'
@@ -30,41 +27,6 @@ export const singleTicket = (p: Pick): Ticket => ({
   number: 1, label: 'Pick', legs: 1, totalOdds: p.odds, modelWinProb: p.winProb ?? null, bookWinProb: p.bookProb ?? null,
   avgEdge: p.edge, expectedReturn: p.winProb != null ? p.winProb * p.odds - 1 : null, selections: [p], booking: null,
 })
-
-/** Kept for the pages still on the old styling; they get the new look when their own step lands. */
-export function AddButton({ p, size = 'sm', variant }: { p: Pick; size?: string; variant?: 'hero' }) {
-  const inSlip = useBasket().some((x) => x.eventId === p.eventId && x.outcomeId === p.outcomeId && x.marketId === p.marketId)
-  const toast = useToast()
-  const cls = variant === 'hero'
-    ? `btn ${size} ${inSlip ? 'hero-btn-ghost' : 'hero-btn-pri'}`
-    : `btn ${size} ${inSlip ? 'inv' : ''}`
-  return (
-    <button type="button" className={cls} aria-pressed={inSlip}
-      onClick={(e) => {
-        e.stopPropagation()
-        if (inSlip) { basket.remove(p.eventId); return }
-        const replaced = basket.get().some((x) => x.eventId === p.eventId)
-        basket.add(p)
-        toast(replaced ? 'Replaced the other pick from this match' : 'Added to your booking slip', 'ok')
-      }}>
-      {inSlip ? <><Icon d={ICONS.check2} size={14} />In slip</> : <><Icon d={ICONS.plus} size={14} />Add to slip</>}
-    </button>
-  )
-}
-
-/** "@ 1.95" with how the price moved since booker published it. Used by the pages not yet rebuilt. */
-export function Price({ p }: { p: FeedPick }) {
-  const from = p.publishedOdds
-  const moved = from != null && Math.abs(from - p.odds) >= 0.005
-  const down = moved && p.odds < (from as number)
-  return (
-    <Link to={priceHref(p)} className="price-cell" onClick={(e) => e.stopPropagation()} title="Price history and other bookmakers">
-      <span className="mono">@ {fmtOdds(p.odds)}</span>
-      {moved ? <span className={`price-move ${down ? 'down' : 'up'}`}>{down ? '▼' : '▲'} {fmtOdds(from)}</span>
-        : <span className="t3">steady</span>}
-    </Link>
-  )
-}
 
 const minsAgo = (ms?: number) => (ms ? Math.max(1, Math.round((Date.now() - ms) / 60000)) : null)
 

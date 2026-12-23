@@ -2,7 +2,9 @@
 // you vs booker. Series animate on draw-in and support an interactive hover crosshair & floating tooltip.
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { motion } from 'motion/react'
-import { EASE_OUT, useBookerReducedMotion } from './motion'
+import { useReducedMotion } from '../ui/parts'
+
+const EASE_OUT = [0.2, 0, 0, 1] as const
 
 export interface Series { name: string; color: string; points: { x: number; y: number }[]; step?: boolean; dashed?: boolean; width?: number }
 export interface RefLine { y: number; label: string; color: string; dashed?: boolean; shadeAbove?: boolean }
@@ -44,10 +46,10 @@ export function LineChart({ series, refs = [], markers = [], vlines = [], height
   fmtY: (v: number) => string; fmtX: (v: number) => string; empty?: ReactNode; zero?: boolean
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
-  const reduced = useBookerReducedMotion()
+  const reduced = useReducedMotion()
   const [hoverX, setHoverX] = useState<number | null>(null)
   const pts = series.flatMap((s) => s.points)
-  if (pts.length < 2) return <div ref={ref} className="t3" style={{ padding: '24px 0', fontSize: 13 }}>{empty ?? 'Not enough data yet.'}</div>
+  if (pts.length < 2) return <div ref={ref} className="text-ink-soft" style={{ padding: '24px 0', fontSize: 13 }}>{empty ?? 'Not enough data yet.'}</div>
   const W = Math.max(300, width), H = height, L = 48, R = 14, T = 14, B = 26
   const xs = pts.map((p) => p.x), ys = [...pts.map((p) => p.y), ...refs.map((r) => r.y), ...(zero ? [0] : [])]
   const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1)
@@ -81,7 +83,7 @@ export function LineChart({ series, refs = [], markers = [], vlines = [], height
         width="100%"
         role="img"
         aria-label={series.map((s) => s.name).join(', ')}
-        className="lchart"
+        className="relative"
         onMouseMove={onMove}
         onMouseLeave={() => setHoverX(null)}
         style={{ cursor: 'crosshair', display: 'block' }}
@@ -140,23 +142,23 @@ export function LineChart({ series, refs = [], markers = [], vlines = [], height
       </svg>
       {crossX != null && activePts.length > 0 && (
         <div
-          className="chart-tip card"
+          className="pointer-events-none absolute z-10 rounded-panel bg-panel p-3 text-sm font-semibold shadow-lift"
           style={{
             left: `${(crossX / W) * 100}%`,
             transform: tipRight ? 'translate(-108%, 0)' : 'translate(10px, 0)',
           }}
         >
-          <span className="t3" style={{ fontSize: 11 }}>{fmtX(hoverX!)}</span>
+          <span className="text-ink-soft" style={{ fontSize: 11 }}>{fmtX(hoverX!)}</span>
           {activePts.map(({ s, p }) => (
-            <div key={s.name} className="chart-tip-row">
+            <div key={s.name} className="flex items-center gap-2">
               <i style={{ background: s.color }} />
-              <span className="t2">{s.name}</span>
-              <b className="mono">{fmtY(p.y)}</b>
+              <span className="text-ink-soft">{s.name}</span>
+              <b className="tabular-nums">{fmtY(p.y)}</b>
             </div>
           ))}
         </div>
       )}
-      <div className="lchart-legend">
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold text-ink-soft">
         {series.map((s) => <span key={s.name}><i style={{ background: s.color, opacity: s.dashed ? 0.6 : 1 }} />{s.name}</span>)}
         {refs.map((r) => <span key={r.label}><i style={{ background: r.color, height: 2 }} />{r.label}</span>)}
       </div>

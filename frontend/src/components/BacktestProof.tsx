@@ -2,7 +2,6 @@
 // whether "the model said 70%" really happened about 70% of the time. Hidden until a backtest is published.
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
-import { Seg } from './bk'
 
 interface Row { band: string; n: number; predicted: number; actual: number }
 export interface Backtest {
@@ -25,52 +24,67 @@ export function useBacktest(): Backtest | null | undefined {
 }
 
 export function BacktestProof({ bt, title = 'Tested on past matches' }: { bt: Backtest; title?: string }) {
-  // The model's own probabilities run optimistic at the top, so booker saves a correction and applies it to
-  // every pick. Show both: the raw model, and what the site actually puts on screen.
+  // The model's own probabilities run optimistic at the top, so booker saves a correction and applies it
+  // to every pick. Both are here: the raw model, and what the site actually puts on screen.
   const after = (bt.calibrationAfter ?? []).filter((r) => r.n >= 20)
   const [view, setView] = useState<'after' | 'before'>(after.length ? 'after' : 'before')
   const rows = (view === 'after' && after.length ? after : bt.calibration).filter((r) => r.n >= 20)
   const beats = bt.overall.brier < bt.overall.baselineBrier
-  const corrected = !!after.length
+
   return (
-    <section className="card bt-proof" aria-label={title}>
-      <div className="bt-head">
-        <div>
-          <span className="eyebrow">{title}</span>
-          <h3>When the model says 70%, does it happen 70% of the time?</h3>
-          <p className="t2">We replayed {bt.matches.toLocaleString()} finished matches ({day(bt.from)} – {day(bt.to)}) through today’s model,
-            using only what was known before each kick-off: {bt.predictions.toLocaleString()} predictions in all.
-            {beats ? ' It beat simply guessing the average outcome.' : ' It did not beat simply guessing the average outcome, so treat its numbers with care.'}</p>
-        </div>
-      </div>
-      {corrected && (
-        <div className="bt-switch">
-          <Seg<'after' | 'before'> label="Calibration view" value={view} onChange={setView}
-            options={[['after', 'After correction'], ['before', 'Before correction']]} />
-          <span className="t3" style={{ fontSize: 12 }}>
+    <section data-bk aria-label={title} className="rounded-panel bg-panel p-[22px] shadow-panel bk-rise">
+      <p className="font-bold text-ink-soft">{title}</p>
+      <h2 className="mt-1 text-[22px] font-extrabold leading-7 tracking-[-0.02em]">
+        When the model says 70%, does it happen 70% of the time?
+      </h2>
+      <p className="mt-2 font-medium text-ink-soft">
+        booker replayed {bt.matches.toLocaleString()} finished matches ({day(bt.from)} to {day(bt.to)}) through
+        today's model, using only what was known before each kick-off: {bt.predictions.toLocaleString()}{' '}
+        predictions in all.{beats
+          ? ' It beat simply guessing the average outcome.'
+          : ' It did not beat simply guessing the average outcome, so treat its numbers with care.'}
+      </p>
+
+      {after.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div className="flex gap-1 rounded-pill bg-panel-quieter p-1">
+            {([['after', 'After correction'], ['before', 'Before correction']] as const).map(([v, l]) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+                className={`h-[34px] rounded-pill px-3.5 text-sm font-bold ${view === v ? 'bg-deep text-white' : 'text-ink-soft'}`}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <span className="font-medium text-ink-soft">
             {view === 'after'
-              ? 'What the site shows you: the model’s numbers with booker’s saved correction applied.'
-              : `The raw model, before correction${bt.platt?.a ? ` (Platt a=${bt.platt.a.toFixed(2)})` : ''}. booker doesn’t show these numbers.`}
+              ? "What the site shows you, with booker's saved correction applied."
+              : `The raw model${bt.platt?.a ? `, before correction (a=${bt.platt.a.toFixed(2)})` : ', before correction'}.`}
           </span>
         </div>
       )}
-      <div className="bt-rows" role="table" aria-label="Predicted against actual">
-        <div className="bt-row head" role="row"><span role="columnheader">Model said</span><span role="columnheader">Happened</span><span role="columnheader" /><span role="columnheader" className="num">Predictions</span></div>
-        {rows.map((r) => {
-          const gap = r.actual - r.predicted
-          return (
-            <div key={r.band} className="bt-row" role="row">
-              <span role="cell" className="tnum">{r.band.replace('-', '–')}<span className="t3"> (avg {pct(r.predicted)})</span></span>
-              <b role="cell" className={`tnum ${Math.abs(gap) <= 0.05 ? 'pos' : 'wrn'}`}>{pct(r.actual)}</b>
-              <span role="cell" className="bt-bar" title={`Model said ${pct(r.predicted)}, happened ${pct(r.actual)}`}>
-                <i className="act" style={{ width: pct(r.actual) }} /><i className="pred" style={{ left: pct(r.predicted) }} />
-              </span>
-              <span role="cell" className="tnum t3 num">{r.n.toLocaleString()}</span>
-            </div>
-          )
-        })}
+
+      <div className="mt-4 flex flex-col gap-2.5">
+        {rows.map((r) => (
+          <div key={r.band} className="grid items-center gap-3 font-semibold"
+            style={{ gridTemplateColumns: '104px 1fr 96px' }}>
+            <span>{r.band.replace('-', '–')}</span>
+            <span className="relative h-3 rounded-md bg-panel-quieter">
+              <span className="bk-growx block h-3 rounded-md bg-green"
+                style={{ width: pct(Math.max(0, Math.min(1, r.actual))) }} />
+              <span aria-hidden="true" className="absolute inset-y-[-3px] w-0.5 bg-ink"
+                style={{ left: pct(Math.max(0, Math.min(1, r.predicted))) }} />
+            </span>
+            <span className="text-right tabular-nums">
+              {pct(r.actual)} <span className="font-medium text-ink-soft">/ {pct(r.predicted)}</span>
+            </span>
+          </div>
+        ))}
       </div>
-      <p className="t3" style={{ fontSize: 12, margin: 0 }}>Bar: how often it happened. Tick: what the model said. A replay is a test, not a track record: no bets were placed and bookmaker prices aren’t included. The live, graded record takes over as games settle.</p>
+
+      <p className="pt-3 text-[15px] font-medium text-ink-soft">
+        The bar is how often it happened; the tick is what the model said. A replay is a test, not a track
+        record: no bets were placed. The live, graded record takes over as games settle.
+      </p>
     </section>
   )
 }

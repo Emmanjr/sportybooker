@@ -1,17 +1,15 @@
-/* booker's design system.
+/* booker's design system: the only stylesheet the app has.
  *
- * Tailwind 4 is loaded WITHOUT preflight. The app still has 1,300 lines of hand-written CSS behind pages
- * that have not been rebuilt yet, and Tailwind's reset would restyle all of them at once. Each rebuilt page
- * opts in; preflight goes on globally in the last step of the redesign, once nothing needs the old CSS.
- * This is why we do not `@import "tailwindcss"` or `@heroui/styles` wholesale: both pull preflight with them.
+ * Preflight is on. It was off while the redesign ran, because the old hand-written CSS could not survive
+ * it; that CSS is gone now, so every element starts from the same place for everyone.
  *
- * Layer order matters more than source order here. `legacy` holds the 1,300 lines of hand-written CSS the
- * not-yet-rebuilt pages still need; it sits above HeroUI so those pages keep their own .card and .chip, and
- * below `bk` and Tailwind's utilities so a rebuilt component is never overruled by `button { background }`.
+ * Layer order decides who wins: HeroUI's components sit below `bk`, which holds booker's own base rules,
+ * and Tailwind's utilities sit above both, so a class written on an element is always the last word.
  */
-@layer theme, base, components, legacy, bk, utilities;
+@layer theme, base, components, bk, utilities;
 
 @import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @import "tw-animate-css";
@@ -21,9 +19,6 @@
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";
 
-/* The old stylesheets, behind the pages still waiting their turn. */
-@import "../index.css" layer(legacy);
-@import "../design.css" layer(legacy);
 
 @font-face {
   font-family: Figtree;
@@ -81,9 +76,8 @@
   --ease-out-booker: cubic-bezier(.2,0,0,1);
 }
 
-/* HeroUI reads these; keep them pointed at booker's tokens so its components inherit the theme. Scoped
- * to the rebuilt UI so the old pages keep their own --accent and --focus. */
-[data-bk] {
+/* HeroUI reads these; keep them pointed at booker's tokens so its components inherit the theme. */
+:root {
   --background: var(--color-page);
   --foreground: var(--color-ink);
   --surface: var(--color-panel);
@@ -113,27 +107,26 @@
   --out: var(--ease-out-booker);
 }
 
-/* Preflight is off until the last step, so rebuilt UI opts into the small part of it that it actually
- * needs. Scoped to [data-bk], which only the new components carry, so the 27 pages still on the old CSS
- * are untouched. Without this, every list keeps its bullets and 40px indent. It sits in its own layer,
- * above the old CSS and below Tailwind's utilities, so a component's own look always wins. */
+/* What preflight does not do, and booker wants everywhere: lists without bullets, headings that inherit
+ * their panel's colour and size, form controls that look like the buttons around them. */
 @layer bk {
-  [data-bk] :is(ul, ol, menu) { list-style: none; margin: 0; padding: 0; }
-  [data-bk] :is(h1, h2, h3, h4, h5, h6, p, figure, blockquote) {
-    margin: 0; font: inherit; font-size: inherit; font-weight: inherit; color: inherit; letter-spacing: inherit;
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    -webkit-font-smoothing: antialiased;
   }
-  [data-bk] :is(button, input, select, textarea, optgroup) {
-    font: inherit; color: inherit; letter-spacing: inherit;
-    border: 0; border-radius: 0; padding: 0; background-color: transparent; background-image: none;
-  }
-  [data-bk] :is(button, [role="button"]) { cursor: pointer; }
-  [data-bk] :is(input, select, textarea) { width: auto; }
-  [data-bk] :is(button):active:not(:disabled) { transform: none; }
-  [data-bk] :is(img, svg, video, canvas) { display: block; max-width: 100%; }
-  [data-bk] :is(a) { color: inherit; text-decoration: inherit; }
-  [data-bk] :is(table) { border-collapse: collapse; border-spacing: 0; }
-  [data-bk] :is(th, td) { padding: 0; text-align: inherit; font-weight: inherit; }
-  [data-bk] * { box-sizing: border-box; }
+  :is(ul, ol, menu) { list-style: none; margin: 0; padding: 0; }
+  :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; letter-spacing: inherit; }
+  :is(button, [role="button"]) { cursor: pointer; }
+  :is(button):disabled { cursor: not-allowed; }
+  :is(a) { color: inherit; text-decoration: inherit; }
+  :is(th, td) { text-align: inherit; font-weight: inherit; }
+  :focus-visible { outline: 3px solid var(--color-green); outline-offset: 2px; }
+  ::selection { background: var(--color-lime); color: var(--color-deep); }
 
   /* A rebuilt page that needs the full width (the match band, a hero) cancels .main's padding. The two
    * values track design.css lines 209 and 262; when .main goes, so does this. */
@@ -153,12 +146,24 @@
 @keyframes bk-spin { to { transform: rotate(360deg); } }
 @keyframes bk-pulse { 50% { opacity: .35; } }
 @keyframes bk-growx { from { transform: scaleX(0); } }
+@keyframes bk-confetti {
+  0% { transform: translate(0, 0) rotate(0); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(var(--dx), calc(var(--dy) + 260px)) rotate(var(--r)); opacity: 0; }
+}
 
 .bk-rise { animation: bk-rise .55s var(--ease-out-booker) backwards; }
 .bk-pop { animation: bk-pop .7s var(--ease-spring) backwards; }
 .bk-spin { animation: bk-spin 26s linear infinite; }
 .bk-pulse { animation: bk-pulse 1.4s ease-in-out infinite; }
 .bk-growx { transform-origin: left; animation: bk-growx 1s var(--ease-out-booker) backwards; }
+
+/* The confetti a won ticket throws. It is removed from the DOM a moment later. */
+.bk-confetti { position: fixed; inset: 0; pointer-events: none; z-index: 70; overflow: hidden; }
+.bk-confetti i {
+  position: absolute; width: 8px; height: 12px; border-radius: 2px;
+  animation: bk-confetti 1.4s var(--ease-out-booker) forwards;
+}
 
 /* booker's settings switch and the device setting both stop movement. The finished state is what shows. */
 @media (prefers-reduced-motion: reduce) {
@@ -220,6 +225,5 @@
     }
   }
 
-  /* The page itself, so the rebuilt screens sit on booker's own ground and not the browser's. */
-  [data-bk] { color: var(--color-ink); }
+
 }

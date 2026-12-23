@@ -39,16 +39,21 @@ export function slipTotals(legs: Pick[], mode: SlipMode, stake: number): Totals 
   }
 }
 
-/** booker's suggested stake: the whole ticket for one bet, the average of each for separate bets. */
+/** booker's suggested stake: the whole ticket for one bet, or a simultaneous-exposure-capped per-leg
+ *  stake for separate bets so concurrent singles cannot over-bet the bankroll. */
 export function suggestedStake(legs: Pick[], mode: SlipMode, bankroll: number, risk: string | null | undefined): number | null {
   if (!bankroll || !legs.length) return null
   const profile = riskProfile(risk)
   if (mode === 'acca') {
     const win = legs.reduce((a, p) => a * pickWin(p), 1)
-    return suggestStake(bankroll, win, legs.reduce((a, p) => a * p.odds, 1), profile).stake
+    return suggestStake(bankroll, win, legs.reduce((a, p) => a * p.odds, 1), profile, { legs: legs.length }).stake
   }
-  const each = legs.map((p) => suggestStake(bankroll, pickWin(p), p.odds, profile).stake)
-  return Math.floor(each.reduce((a, b) => a + b, 0) / each.length)
+  const each = legs.map((p) => suggestStake(bankroll, pickWin(p), p.odds, profile, { legs: 1 }).stake)
+  const rawAvg = Math.floor(each.reduce((a, b) => a + b, 0) / each.length)
+  // Guard simultaneous bankroll exposure across concurrent singles (at most 2x single cap, max 10% total).
+  const maxConcurrent = Math.floor(bankroll * Math.min(profile.maxStakePct * 2, 0.10))
+  const perLegCap = Math.floor(maxConcurrent / legs.length)
+  return Math.min(rawAvg, perLegCap)
 }
 
 export interface BlockInput {

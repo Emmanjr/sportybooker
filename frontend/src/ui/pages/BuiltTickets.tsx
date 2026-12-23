@@ -25,7 +25,9 @@ function useBook() {
   const risk = account.settings?.risk || 'balanced'
   const advise = (t: Ticket) =>
     bankroll > 0 && t.modelWinProb != null
-      ? suggestStake(bankroll, t.modelWinProb, t.totalOdds, riskProfile(risk))
+      ? suggestStake(bankroll, t.modelWinProb, t.totalOdds, riskProfile(risk), {
+        legs: t.selections.length, relaxed: Boolean(t.relaxed),
+      })
       : null
   const book = async (t: Ticket, region: string, stake?: number): Promise<Ticket> => {
     try {
@@ -171,7 +173,7 @@ export function BuiltSlip({ slip, onChange, onAgain }: {
     number: 1, label: 'Your ticket', legs: slip.legs, totalOdds: slip.totalOdds ?? 0,
     modelWinProb: slip.modelWinProb, bookWinProb: slip.bookWinProb, avgEdge: slip.avgEdge,
     expectedReturn: slip.expectedReturn, selections: slip.selections, booking: null,
-    offTarget: slip.offTarget,
+    offTarget: slip.offTarget, relaxed: slip.relaxed,
   }
   return (
     <div className="flex flex-col gap-5">

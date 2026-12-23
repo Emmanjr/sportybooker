@@ -7,6 +7,7 @@ import { BacktestProof, useBacktest } from '../../components/BacktestProof'
 import { api, errorText } from '../../lib/api'
 import { matchHref, splitTeams } from '../../lib/feed'
 import { fmtOdds } from '../../lib/format'
+import { extractSetAside, isBehindClosing, parseNewsRisk } from '../../lib/recordMetrics'
 import { useStatus } from '../../lib/status'
 import { Blocks, Card, Chip, ProbBar, StatTile, btn } from '../parts'
 import { CrestPair } from './Picks'
@@ -268,11 +269,11 @@ export function Results() {
 }
 
 interface ClosingReport {
-  n: number; avgGain: number | null; beat: number | null; worse: number; same: number; profit: number
+  n: number; avgGain: number | null; avgClvEv?: number | null; beat: number | null; worse: number; same: number; profit: number
   series: { ms: number; expected: number; actual: number }[]
-  byMarket: { k: string; n: number; beat: number; gain: number; read: string }[]
+  byMarket: { k: string; n: number; beat: number; gain: number; clvEv?: number | null; read: string }[]
   histogram: number[]
-  recent: { fixture: string; pick: string; published: number; closed: number; gain: number; result: string; read: string; startMs: number }[]
+  recent: { fixture: string; pick: string; published: number; closed: number; gain: number; clvEv?: number | null; result: string; read: string; startMs: number }[]
 }
 
 const HIST_LABELS = ['Under −6%', '−6 to −4', '−4 to −2', '−2 to 0', '0 to +2', '+2 to +4', '+4 to +6', 'Over +6%']
@@ -295,9 +296,7 @@ export function Closing() {
   }, [period, scanVersion])
 
   const maxBar = useMemo(() => Math.max(1, ...(d?.histogram ?? [1])), [d])
-  const behind = d && d.series.length
-    ? d.series[d.series.length - 1].actual < d.series.reduce((a, s) => a + s.expected, 0)
-    : false
+  const behind = isBehindClosing(d?.series)
 
   return (
     <div className="flex flex-col gap-5">
@@ -330,7 +329,9 @@ export function Closing() {
         <>
           <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))' }}>
             <StatTile tone="lime" value={pct(d.beat)} label="Beat the close" sub="Guessing gets about 50%" />
-            <StatTile tone="mint" delay={0.05} value={signed(d.avgGain)} label="Better than the close" sub="On average" />
+            <StatTile tone="mint" delay={0.05} value={signed(d.avgClvEv ?? d.avgGain)}
+              label={d.avgClvEv != null ? 'Edge over fair close' : 'Price move vs close'}
+              sub={d.avgClvEv != null ? 'After bookmaker margin' : 'Before bookmaker margin'} />
             <StatTile delay={0.1} value={d.n} label="Picks so far"
               sub={d.n < 50 ? 'Too few to be sure' : 'Enough to mean something'} />
           </div>
@@ -355,7 +356,8 @@ export function Closing() {
             <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">Why it matters</h2>
             <p className="mt-2 font-medium">
               The closing price is the last one before kick-off, when everyone knows the most. Beating it again
-              and again is the best sign of real skill, even when results go badly.
+              and again is a good sign that prices moved in your favour, though a pick only beats the bookmaker
+              once that gain is bigger than the bookmaker's built-in margin.
             </p>
           </Card>
 
@@ -411,10 +413,12 @@ export function Closing() {
         <>
           <Card>
             <h2 className="mb-1 text-[22px] font-extrabold leading-7 tracking-[-0.02em]">
-              Profit, and what the prices predicted
+              Profit, and what the prices moved by
             </h2>
             <p className="mb-3 font-medium text-ink-soft">
-              What happened, {d.profit.toFixed(1)} · what prices predicted, {signed(d.avgGain)} per pick.
+              What happened, {d.profit.toFixed(1)} units · average{' '}
+              {d.avgClvEv != null ? `fair closing edge ${signed(d.avgClvEv)}` : `price move ${signed(d.avgGain)} (before bookmaker margin)`}{' '}
+              per pick.
             </p>
             <ProfitLine series={d.series.map((s) => ({ ms: s.ms, units: s.actual }))} />
           </Card>
@@ -472,7 +476,10 @@ interface Perf {
   slips: { n: number; won: number; units: number; byKind: Group[] }
   byMarket: Group[]; byLeague: Group[]; byOdds: Group[]; byEdge: Group[]; calibration: Group[]
   insights: { tone: string; text: string }[]
-  model?: { settled: number; pending: number; overall: Group; calibration: Group[]; byEdge: Group[]; held?: Group; newsRisk?: Group }
+  model?: {
+    settled: number; pending: number; overall: Group; calibration: Group[]; byEdge: Group[]
+    setAside?: Group | null; held?: Group | null; newsRisk?: Group | Group[] | null
+  }
 }
 
 function GroupTable({ title: heading, rows }: { title: string; rows: Group[] }) {
@@ -529,6 +536,8 @@ export function YourPicks() {
 
   const o = d?.overall
   const m = d?.model
+  const setAside = extractSetAside(m)
+  const newsRisk = parseNewsRisk(m?.newsRisk)
 
   return (
     <div className="flex flex-col gap-5">
@@ -588,8 +597,8 @@ export function YourPicks() {
             <StatTile tone="lime" value={m.settled.toLocaleString()} label="Picks rated" sub="Booked or not" />
             <StatTile tone="mint" delay={0.05} value={pct(m.overall.hitRate)} label="Won"
               sub={`${pct(m.overall.expected)} expected`} />
-            {m.held && <StatTile delay={0.1} value={pct(m.held.hitRate)} label="Won when held back"
-              sub={`${m.held.n} settled, ${pct(m.held.expected)} expected`} />}
+            {setAside && setAside.n > 0 && <StatTile delay={0.1} value={pct(setAside.hitRate)} label="Set aside, won"
+              sub={`${setAside.n} settled, ${pct(setAside.expected)} expected`} />}
             <StatTile delay={0.15} value={m.pending.toLocaleString()} label="Still to settle" sub="Graded as they finish" />
           </div>
 
@@ -615,18 +624,28 @@ export function YourPicks() {
             </Card>
           )}
 
-          {m.newsRisk && m.newsRisk.n > 0 && (
+          {(newsRisk.flagged || newsRisk.unflagged) && (
             <Card>
               <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">Did team news matter?</h2>
               <div className="mt-3 grid gap-2.5">
-                <ProbBar label="Marked risky, won" value={m.newsRisk.hitRate} />
-                <ProbBar label="Expected" value={m.newsRisk.expected} tone="var(--color-deep)" />
+                {newsRisk.flagged && (
+                  <>
+                    <ProbBar label={`Flagged risky, won (${newsRisk.flagged.n})`} value={newsRisk.flagged.hitRate} />
+                    <ProbBar label="Expected on flagged" value={newsRisk.flagged.expected} tone="var(--color-deep)" />
+                  </>
+                )}
+                {newsRisk.unflagged && (
+                  <ProbBar label={`Not flagged, won (${newsRisk.unflagged.n})`} value={newsRisk.unflagged.hitRate} />
+                )}
               </div>
               <p className="pt-3 font-medium text-ink-soft">
-                {m.newsRisk.n} pick{m.newsRisk.n === 1 ? '' : 's'} so far.
-                {' '}{(m.newsRisk.diff ?? 0) < -0.05
-                  ? 'Picks the news flagged have done worse, so the flag is telling you something.'
-                  : 'Not so far, so news still does not change the numbers.'}
+                {newsRisk.flagged
+                  ? `${newsRisk.flagged.n} flagged pick${newsRisk.flagged.n === 1 ? '' : 's'} settled so far. ${
+                      (newsRisk.flagged.diff ?? 0) < -0.05
+                        ? 'Picks the news flagged have done worse than expected, so the flag is worth watching.'
+                        : 'Not clearly worse so far, so news still does not change the numbers.'
+                    }`
+                  : `${newsRisk.unflagged?.n ?? 0} researched pick${newsRisk.unflagged?.n === 1 ? '' : 's'} settled so far, none flagged risky yet.`}
               </p>
             </Card>
           )}

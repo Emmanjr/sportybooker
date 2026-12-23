@@ -59,6 +59,18 @@ describe('suggestedStake', () => {
     const greedy = suggestedStake(legs, 'acca', 100_000, 'gluttony')!
     expect(greedy).toBeGreaterThanOrEqual(safe)
   })
+
+  it('caps multi-leg accumulators more tightly than singles', () => {
+    const acca = suggestedStake([leg(2, 0.8), leg(2, 0.8)], 'acca', 100_000, 'gluttony')!
+    expect(acca).toBeLessThanOrEqual(2_000) // max 2% of bankroll on any parlay
+  })
+
+  it('scales down concurrent singles so combined exposure stays bounded', () => {
+    const five = [leg(2, 0.8), leg(2.1, 0.8), leg(2.2, 0.8), leg(2.3, 0.8), leg(2.4, 0.8)]
+    const perLeg = suggestedStake(five, 'singles', 100_000, 'balanced')!
+    // Combined stake across 5 simultaneous bets <= 10% of bankroll (2x balanced 5% cap)
+    expect(perLeg * five.length).toBeLessThanOrEqual(10_000)
+  })
 })
 
 describe('blockReason', () => {

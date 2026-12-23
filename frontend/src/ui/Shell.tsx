@@ -1,0 +1,177 @@
+// The page frame every screen sits in: deep green header, four main sections, search, alerts and the
+// account menu on the right, and a bar across the bottom on phones.
+import { useEffect, useState } from 'react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Icon, ICONS } from '../components/bk'
+
+/** The four sections, and what lives under each. The twelve features the design never drew are placed
+ *  here rather than left homeless: fixtures and league tables under Matches, rollover and check a code
+ *  under Accumulators, closing price and the model lab under Results. */
+export interface Section { id: string; label: string; to: string; owns: string[]; sub: { label: string; to: string }[] }
+
+export const SECTIONS: Section[] = [
+  {
+    id: 'matches', label: 'Matches', to: '/predictions',
+    owns: ['predictions', 'match', 'price', 'fixtures', 'leagues', 'team'],
+    sub: [
+      { label: 'Predictions', to: '/predictions' },
+      { label: 'Fixtures', to: '/fixtures' },
+      { label: 'League tables', to: '/leagues/tables' },
+      { label: 'Teams', to: '/leagues' },
+    ],
+  },
+  {
+    id: 'accumulators', label: 'Accumulators', to: '/accumulators',
+    owns: ['accumulators', 'rollover', 'check'],
+    sub: [
+      { label: 'Ready-made', to: '/accumulators' },
+      { label: 'Build your own', to: '/accumulators/custom' },
+      { label: 'Rollover', to: '/rollover' },
+      { label: 'Check a code', to: '/check' },
+    ],
+  },
+  {
+    id: 'mybets', label: 'My bets', to: '/mybets',
+    owns: ['mybets', 'live'],
+    sub: [
+      { label: 'Your bets', to: '/mybets' },
+      { label: 'Betslips', to: '/mybets/slips' },
+      { label: 'Live', to: '/live' },
+    ],
+  },
+  {
+    id: 'results', label: 'Results', to: '/record',
+    owns: ['record', 'lab', 'how'],
+    sub: [
+      { label: 'Record', to: '/record' },
+      { label: 'Closing price', to: '/record/closing' },
+      { label: 'Your picks', to: '/record/yours' },
+      { label: 'How it works', to: '/how' },
+      { label: 'Model lab', to: '/lab' },
+    ],
+  },
+]
+
+export const sectionFor = (path: string): Section | undefined => {
+  const first = path.replace(/^\/+/, '').split('/')[0]
+  return SECTIONS.find((s) => s.owns.includes(first))
+}
+
+const navLink = 'h-[46px] px-5 grid place-items-center rounded-pill font-bold no-underline transition-transform duration-500'
+
+export function Header({ onSearch, unread = 0, children }: {
+  onSearch: () => void
+  unread?: number
+  children?: React.ReactNode
+}) {
+  const { pathname } = useLocation()
+  const here = sectionFor(pathname)
+  return (
+    <header className="bg-deep text-white">
+      <div className="mx-auto box-border flex max-w-shell flex-wrap items-center gap-x-7 gap-y-2.5 px-8 py-3.5">
+        <Link to="/predictions" className="text-[30px] font-black leading-[34px] tracking-[-0.05em] text-white no-underline">
+          booker
+        </Link>
+        <nav aria-label="Main" className="flex flex-1 flex-wrap gap-0.5">
+          {SECTIONS.map((s) => (
+            <NavLink
+              key={s.id}
+              to={s.to}
+              aria-current={here?.id === s.id ? 'page' : undefined}
+              className={`${navLink} ${here?.id === s.id ? 'bg-lime text-deep' : 'text-white'}`}
+            >
+              {s.label}
+            </NavLink>
+          ))}
+        </nav>
+        <button
+          type="button"
+          onClick={onSearch}
+          className="flex h-[46px] items-center gap-2.5 rounded-pill bg-deep-light pl-4 pr-2 font-semibold text-white"
+        >
+          <Icon d={ICONS.search} size={20} />
+          <span className="hidden sm:inline">Search</span>
+          <kbd className="grid h-7 place-items-center rounded-[9px] bg-deep px-2 text-xs font-bold">⌘K</kbd>
+        </button>
+        <Link to="/alerts" className="relative grid h-[46px] w-[46px] place-items-center rounded-pill bg-deep-light text-white" aria-label={unread ? `Alerts, ${unread} unread` : 'Alerts'}>
+          <Icon d={ICONS.bell} size={20} />
+          {unread > 0 && (
+            <span className="absolute right-1.5 top-1.5 grid h-5 min-w-5 place-items-center rounded-pill bg-lime px-1 text-[11px] font-bold text-deep">
+              {unread > 9 ? '9+' : unread}
+            </span>
+          )}
+        </Link>
+        {children}
+      </div>
+      <SubNav />
+    </header>
+  )
+}
+
+function SubNav() {
+  const { pathname } = useLocation()
+  const here = sectionFor(pathname)
+  if (!here) return null
+  return (
+    <div className="border-t border-white/10">
+      <nav aria-label={here.label} className="mx-auto flex max-w-shell flex-wrap gap-0.5 px-8 pb-2.5">
+        {here.sub.map((item) => {
+          const on = pathname === item.to || pathname.startsWith(`${item.to}/`)
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={`h-10 rounded-pill px-4 text-[15px] font-bold no-underline grid place-items-center ${
+                on ? 'bg-white/15 text-white' : 'text-white/75 hover:text-white'
+              }`}
+            >
+              {item.label}
+            </NavLink>
+          )
+        })}
+      </nav>
+    </div>
+  )
+}
+
+/** On a phone the four sections move to the bottom, as the design's phone screens show. */
+export function BottomBar() {
+  const { pathname } = useLocation()
+  const here = sectionFor(pathname)
+  const icons: Record<string, string> = {
+    matches: ICONS.predictions, accumulators: ICONS.accumulators, mybets: ICONS.mybets, results: ICONS.record,
+  }
+  return (
+    <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden">
+      {SECTIONS.map((s) => (
+        <NavLink
+          key={s.id}
+          to={s.to}
+          className={`flex flex-col items-center gap-1 py-2 text-[11px] font-bold no-underline ${
+            here?.id === s.id ? 'text-deep' : 'text-ink-soft'
+          }`}
+        >
+          <Icon d={icons[s.id]} size={20} />
+          {s.label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
+export function Page({ children }: { children: React.ReactNode }) {
+  return <main className="mx-auto box-border w-full max-w-shell px-8 pb-28 pt-7 md:pb-10">{children}</main>
+}
+
+/** Used by screens that have not been rebuilt yet, so they keep their own styling untouched. */
+export function useBodyTheme(on: boolean) {
+  useEffect(() => {
+    document.body.classList.toggle('bk-new', on)
+    return () => document.body.classList.remove('bk-new')
+  }, [on])
+}
+
+export function useUnread(): number {
+  const [n] = useState(0)
+  return n
+}

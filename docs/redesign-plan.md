@@ -207,6 +207,27 @@ redirect where a page moves.
 | 08-a-page-didnt-load | per page | partial | Each page has its own; needs one shared treatment. |
 | 09-page-not-found | `App.tsx` redirect | partial | Unknown addresses currently redirect to predictions instead of showing a page. |
 
+## Where the twelve orphan features live now
+
+Each is rebuilt in the new design system and placed in the four-section menu rather than left homeless.
+Decided 23 December; `src/ui/Shell.tsx` is the one source for this and a test fails if an address loses its
+section.
+
+| feature | section | address |
+|---|---|---|
+| Fixtures calendar | Matches | `/fixtures` |
+| League tables | Matches | `/leagues/tables` |
+| Price history and bookmaker comparison | Matches | `/price/...`, reached from a pick |
+| Rollover | Accumulators | `/rollover` |
+| Check a code | Accumulators | `/check` |
+| Risk appetite | Accumulators, as one control on Ready-made and Build your own, and in Settings | — |
+| All-leagues scope, multi-sport tickets, relaxed-gates warning, leg rules labels | Accumulators, inside Build your own | `/accumulators/custom` |
+| Closing price | Results | `/record/closing` |
+| Model lab, backtest publishing, before/after calibration | Results | `/lab` |
+| "Did you place this?" | My bets, after a code | `/mybets` |
+| Research panel per leg | wherever a leg is shown | — |
+| `/classic` | dropped from the menu, still served by the backend | — |
+
 ## In the app, not in the design
 
 Everything here must be kept, restyled, and is listed for your decision about where it goes.

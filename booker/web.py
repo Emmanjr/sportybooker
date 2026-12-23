@@ -493,6 +493,9 @@ def _fixture_rows(sport_id: str, region: str, max_pages: int = 8) -> list[dict]:
             "eventId": ev.get("eventId"),
             "home": ev.get("homeTeamName"),
             "away": ev.get("awayTeamName"),
+            # Sportradar competitor ids, so the calendar can show each club's real crest.
+            "homeId": str(ev.get("homeTeamId") or "") or None,
+            "awayId": str(ev.get("awayTeamId") or "") or None,
             "country": country,
             "league": tournament,
             "startMs": start,
@@ -513,7 +516,9 @@ def _main_odds(ev: dict) -> list[dict] | None:
             if o.get("isActive") != 1:
                 continue
             try:
-                out.append({"desc": str(o.get("desc") or ""), "odds": float(o["odds"])})
+                # The outcome id travels with the price so the calendar can add it to a slip.
+                out.append({"id": str(o.get("id") or ""), "desc": str(o.get("desc") or ""),
+                            "odds": float(o["odds"])})
             except (KeyError, TypeError, ValueError):
                 continue
         return out[:3] or None

@@ -7,17 +7,23 @@ import { Icon, ICONS } from '../components/bk'
 /** The four sections, and what lives under each. The twelve features the design never drew are placed
  *  here rather than left homeless: fixtures and league tables under Matches, rollover and check a code
  *  under Accumulators, closing price and the model lab under Results. */
-export interface Section { id: string; label: string; to: string; owns: string[]; sub: { label: string; to: string }[] }
+export interface SubItem {
+  label: string
+  to: string
+  /** Addresses that belong to this tab but are not under it, so the tab stays lit on them. */
+  covers?: string[]
+}
+export interface Section { id: string; label: string; to: string; owns: string[]; sub: SubItem[] }
 
 export const SECTIONS: Section[] = [
   {
     id: 'matches', label: 'Matches', to: '/predictions',
     owns: ['predictions', 'match', 'price', 'fixtures', 'leagues', 'team'],
     sub: [
-      { label: 'Predictions', to: '/predictions' },
+      { label: 'Predictions', to: '/predictions', covers: ['/match', '/price'] },
       { label: 'Fixtures', to: '/fixtures' },
       { label: 'League tables', to: '/leagues/tables' },
-      { label: 'Teams', to: '/leagues' },
+      { label: 'Teams', to: '/leagues', covers: ['/team'] },
     ],
   },
   {
@@ -116,10 +122,11 @@ function SubNav() {
     <div className="border-t border-white/10">
       <nav aria-label={here.label} className="mx-auto flex max-w-shell flex-wrap gap-0.5 px-8 pb-2.5">
         {here.sub.map((item, i) => {
-          // A match or a price page has no tab of its own, so the section's first tab stays lit rather
-          // than leaving the row with nothing selected.
-          const exact = here.sub.some((s) => pathname === s.to || pathname.startsWith(`${s.to}/`))
-          const on = exact ? pathname === item.to || pathname.startsWith(`${item.to}/`) : i === 0
+          // A match or a team page has no tab of its own, so it names the tab it belongs under and that
+          // tab stays lit rather than leaving the row with nothing selected.
+          const under = (to: string) => pathname === to || pathname.startsWith(`${to}/`)
+          const claimed = here.sub.some((s) => under(s.to) || (s.covers ?? []).some(under))
+          const on = claimed ? under(item.to) || (item.covers ?? []).some(under) : i === 0
           return (
             <NavLink
               key={item.to}

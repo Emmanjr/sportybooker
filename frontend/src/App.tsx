@@ -8,8 +8,9 @@ import { Icon, ICONS, PageHead } from './components/bk'
 import { BookingSlip } from './components/BookingSlip'
 import { SlipDrawer } from './ui/slip/SlipDrawer'
 import { BottomBar, Header } from './ui/Shell'
+import { SearchOverlay } from './ui/Search'
 import { SlipBar } from './ui/parts'
-import { BookerMotionProvider, EASE_OUT, SPRING_SNAPPY } from './components/motion'
+import { BookerMotionProvider, SPRING_SNAPPY } from './components/motion'
 import { naira, useAccount } from './lib/account'
 import { useBasket } from './lib/basket'
 import { askToSignIn, useAuth } from './lib/auth'
@@ -33,7 +34,7 @@ import Price from './pages/Price'
 import Record from './pages/Record'
 import Rollover from './pages/Rollover'
 import Settings from './pages/Settings'
-import Teams, { SearchBox } from './pages/Teams'
+import Teams from './pages/Teams'
 
 interface Section { id: string; label: string; mobileLabel?: string; icon: string; title: string; lower?: boolean; risky?: boolean }
 export const SECTIONS: Section[] = [
@@ -200,21 +201,6 @@ function RealityCheck() {
   )
 }
 
-function SearchModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return (
-    <AnimatePresence>
-      {open && (
-        <div className="modal-wrap top" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
-          <motion.div className="scrim" onClick={onClose} aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} />
-          <motion.div className="modal-search" initial={{ opacity: 0, y: -12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }} transition={{ duration: 0.2, ease: EASE_OUT }}>
-            <SearchBox autoFocus onPick={onClose} />
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
-  )
-}
-
 export default function App() {
   const { pathname } = useLocation()
   const { error } = useOptions()
@@ -240,6 +226,12 @@ export default function App() {
     const ask = () => askToSignIn('signup')
     window.addEventListener('booker:signin-needed', ask)
     return () => window.removeEventListener('booker:signin-needed', ask)
+  }, [])
+
+  useEffect(() => {
+    const open = () => setSearch(true)
+    window.addEventListener('booker:search', open)
+    return () => window.removeEventListener('booker:search', open)
   }, [])
 
   useEffect(() => {
@@ -316,7 +308,7 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <SearchModal open={search} onClose={() => setSearch(false)} />
+        <SearchOverlay open={search} onClose={() => setSearch(false)} />
         <RealityCheck />
       </div>
     </BookerMotionProvider>

@@ -18,6 +18,7 @@ from ..selector import OddsSpec, event_in_window, event_league, league_matches
 from ..sports import resolve_leagues, resolve_sport
 from ..stats import MatchResult, StatsClient, TeamStats, sr_numeric_id
 from .markets import resolve_excludes, resolve_markets
+from .. import store
 from .model import CALIBRATION_FILE, EdgeConfig, fit_goal_model
 
 BACKTEST_MARKETS = (
@@ -239,9 +240,8 @@ def main(argv: list[str]) -> int:
         last = datetime.fromtimestamp(max(s.uts for s in samples), tz=timezone.utc).date()
 
         if args.save and cache is not None:
-            path = cache / CALIBRATION_FILE
             data = {"football": {"a": a, "b": b, "matches": rated_matches, "fitted": datetime.now().isoformat(timespec="seconds")}}
-            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            store.write_text(cache / CALIBRATION_FILE, json.dumps(data, indent=2))
 
         if args.json:
             print(json.dumps({

@@ -57,6 +57,10 @@ def configure_pick_mode(args: argparse.Namespace, sport_id: str) -> bool:
     Other sports keep the old safest-by-price default.
     """
     stats_first = sport_id in STATS_FIRST_SPORTS and args.strategy not in ("safest", "random")
+    # Football defaults to "rollover" below. Without remembering that the default was ours and not the
+    # caller's, a chosen risk appetite could never reach the ranking.
+    if getattr(args, "strategy_explicit", None) is None:
+        args.strategy_explicit = args.strategy is not None
     if stats_first:
         if args.strategy is None:
             args.strategy = "rollover"
@@ -577,13 +581,22 @@ RISK_HUNT = {
 }
 
 
+# How far a payout appetite leans toward price once expected value is accounted for. Big enough to break
+# a tie between equal-edge picks, small enough that a bad price cannot buy its way to the top.
+PAYOUT_TILT = 0.25
+
+
 def risk_score_fn(level: str | None) -> Callable[[Candidate], float] | None:
     """How a risk appetite ranks the picks that cleared its gates, or None to leave the ordering alone."""
     hunt = RISK_HUNT.get((level or "").strip().lower())
     if hunt == "likeliest":  # the safest thing that qualifies, regardless of price
         return lambda c: math.log(max(c.win_prob, 1e-9))
     if hunt == "payout":  # the biggest payout the model still rates as worth taking
-        return lambda c: math.log(max(c.win_prob, 1e-9)) + math.log(max(c.odds, 1.01))
+        # Expected value first, so a hopeless long shot is still refused, plus a deliberate tilt toward
+        # price. Without the tilt this is log(1 + edge), which is booker's own value ordering again, and
+        # two picks of equal edge tie however differently they pay.
+        return lambda c: (math.log(max(c.win_prob * c.odds, 1e-9))
+                          + PAYOUT_TILT * math.log(max(c.odds, 1.01)))
     return None  # balanced keeps booker's own value score
 
 
@@ -591,9 +604,11 @@ def slip_score_fn(p: Plan) -> Callable[[Candidate], float]:
     """What `build_slip` maximises inside the odds band for this plan's strategy."""
     if p.args.prefer_early:
         return lambda c: -c.start_ms / 3.6e6  # hours, so the ticket generator's reuse penalty still bites
+    by_risk = risk_score_fn(getattr(p.args, "risk", None))
+    if by_risk is not None and not getattr(p.args, "strategy_explicit", False):
+        return by_risk
     if p.spec.strategy == "rollover":
         return lambda c: math.log(max(c.win_prob, 1e-9))
-    by_risk = risk_score_fn(getattr(p.args, "risk", None))
     if by_risk is not None:
         return by_risk
     return lambda c: c.score

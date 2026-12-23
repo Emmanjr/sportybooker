@@ -43,6 +43,12 @@ class MatchResult:
     season_id: int | None = None
     utid: int | None = None
     tid: int | None = None
+    # The score after extra time or penalties, when the tie went that far. `home_goals`/`away_goals`
+    # stay at 90 minutes, because that is what every football market settles on; this is kept so a
+    # sport where overtime counts can still ask for the real final score.
+    final_home: int | None = None
+    final_away: int | None = None
+    period: str | None = None
 
     def outcome_for(self, uid: int) -> str:
         """'W', 'D' or 'L' from the perspective of `uid`."""
@@ -79,6 +85,23 @@ def sr_numeric_id(sr_id: str) -> int | None:
     return int(tail) if tail.isdigit() else None
 
 
+# Sportradar's period code for a tie decided past 90 minutes: "ot" after extra time, "ap" after penalties.
+PAST_NINETY = ("ot", "ap")
+
+
+def _ninety_minute_score(raw: dict[str, Any], result: dict[str, Any]) -> tuple[int, int]:
+    """The 90-minute score, which is what 1X2, Over/Under, Double Chance, DNB and BTTS all settle on.
+
+    A 1-1 won 6-5 on penalties is a 1-1 draw for betting; `result` carries the shootout total instead.
+    Falls back to `result` when the feed gives no full-time period, since there is nothing better."""
+    if str(result.get("period") or "").lower() not in PAST_NINETY:
+        return int(result["home"]), int(result["away"])
+    ft = (raw.get("periods") or {}).get("ft") or {}
+    if ft.get("home") is None or ft.get("away") is None:
+        return int(result["home"]), int(result["away"])
+    return int(ft["home"]), int(ft["away"])
+
+
 def _parse_match(raw: dict[str, Any]) -> MatchResult | None:
     try:
         teams = raw["teams"]
@@ -87,17 +110,21 @@ def _parse_match(raw: dict[str, Any]) -> MatchResult | None:
             return None
         if raw.get("postponed") or raw.get("canceled") or raw.get("walkover"):
             return None
+        home_goals, away_goals = _ninety_minute_score(raw, result)
         return MatchResult(
             match_id=int(raw["_id"]),
             home_uid=int(teams["home"]["uid"]),
             away_uid=int(teams["away"]["uid"]),
-            home_goals=int(result["home"]),
-            away_goals=int(result["away"]),
+            home_goals=home_goals,
+            away_goals=away_goals,
             uts=int((raw.get("time") or {}).get("uts") or 0),
             neutral=bool(raw.get("neutralground")),
             season_id=int(raw["_seasonid"]) if raw.get("_seasonid") else None,
             utid=int(raw["_utid"]) if raw.get("_utid") else None,
             tid=int(raw["_tid"]) if raw.get("_tid") else None,
+            final_home=int(result["home"]),
+            final_away=int(result["away"]),
+            period=str(result.get("period") or "") or None,
         )
     except (KeyError, TypeError, ValueError):
         return None

@@ -429,10 +429,18 @@ def two_way_outcome_prob(c: Candidate, p_home: float) -> float | None:
 
 
 # ------------------------------------------------------------------------ rating
+# A de-vigged probability times its own offered odds lands just under 1: the shortfall is the margin.
+# That margin genuinely widens with price (around 4.6% at 1.50, around 13% past 4.00), so the floor has
+# to clear real long-shot pricing. Below it sits a different problem: every row in the record under 0.70
+# is Double Chance between 3.10 and 4.90, reporting a 30-57% margin no book charges. The field is
+# describing something other than the combination there, and trusting it invents an enormous edge.
+MIN_OVERROUND, MAX_OVERROUND = 0.70, 1.05
+
+
 def market_probability(c: Candidate) -> float:
-    """SportyBet ships a de-vigged `probability` per outcome; fall back to 1/odds if missing."""
+    """SportyBet ships a de-vigged `probability` per outcome; fall back to 1/odds if it looks wrong."""
     p = c.probability
-    if 0 < p < 1 and p * c.odds <= 1.05:
+    if 0 < p < 1 and MIN_OVERROUND <= p * c.odds <= MAX_OVERROUND:
         return p
     return 1.0 / c.odds
 

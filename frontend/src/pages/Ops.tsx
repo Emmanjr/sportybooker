@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { api, errorText } from '../lib/api'
 import { useStatus } from '../lib/status'
 import { useToast } from '../lib/toast'
+import { usePoll } from '../lib/usePoll'
 import { Card, Chip, StatTile, btn } from '../ui/parts'
 
 interface Source {
@@ -55,9 +56,8 @@ export default function Ops() {
   useEffect(() => {
     document.title = 'Ops · booker'
     load()
-    const id = window.setInterval(load, 60000)
-    return () => window.clearInterval(id)
   }, [load])
+  usePoll(load, 60000)
 
   async function pause(paused: boolean) {
     try {

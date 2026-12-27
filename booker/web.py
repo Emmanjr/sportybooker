@@ -544,7 +544,7 @@ def fixtures(sport: str = "football", region: Region = "ng", days: int = Query(7
     rows = [f for f in rows if start_ms <= f["startMs"] < end_ms]
     if not srl:
         rows = [f for f in rows if not is_simulated(f["country"], f["league"])]
-    picked = {r["event_id"] for r in history.list_feed(since_ms=start_ms) if r["status"] == "published"}
+    picked = {r["event_id"] for r in history.list_feed(since_ms=start_ms, status="published")}
     for f in rows:
         f["predicted"] = f["eventId"] in picked
     counts: dict[str, int] = {}
@@ -565,12 +565,13 @@ def sport_counts(region: Region = "ng") -> list[dict]:
     """How many fixtures each sport has in its cache, so the calendar can show only sports with games.
     Only sports already cached are counted; the rest report null and fill in once opened."""
     out = []
+    counts: dict[str, int | None] = {}  # several names share an id (football and soccer): look each up once
     for name, sid in sorted(KNOWN_SPORTS.items(), key=lambda kv: kv[1]):
-        key = service.CACHE_DIR / f"fixtures_{sid.replace(':', '_')}_{region}.json"
-        cached = store.read_fresh(key, FIXTURES_TTL_S)
-        if cached is None:
-            continue
-        out.append({"sport": name, "count": len(json.loads(cached))})
+        if sid not in counts:
+            cached = store.read_fresh(service.CACHE_DIR / f"fixtures_{sid.replace(':', '_')}_{region}.json", FIXTURES_TTL_S)
+            counts[sid] = None if cached is None else len(json.loads(cached))
+        if counts[sid] is not None:
+            out.append({"sport": name, "count": counts[sid]})
     return out
 
 
@@ -927,10 +928,7 @@ def _feed_payload() -> dict:
     snap = scanner.latest() or {}
     out = {k: v for k, v in snap.items() if k not in ("pool", "priceMap", "fixtureList")}
     out["poolSize"] = len(snap.get("pool", []))
-    # Scans can be hours apart, so a match may kick off while its pick is still in the last one.
-    now = datetime.now(tz=timezone.utc)
-    out["published"] = [p for p in out.get("published") or []
-                        if not p.get("startTime") or datetime.fromisoformat(p["startTime"]) > now]
+    out["published"], out["held"] = (scanner.not_started(snap.get(k) or []) for k in ("published", "held"))
     settings = account.get_settings()
     out["paused"] = {"reason": settings.get("pauseReason") or ""} if settings.get("publishingPaused") else None
     if out["paused"]:
@@ -955,7 +953,7 @@ def _with_movement(published: list[dict], snap: dict) -> tuple[list[dict], list[
 
     now = int(time.time() * 1000)
     feed = {(r["event_id"], r["market_id"], r["specifier"], r["outcome_id"]): r
-            for r in history.list_feed(now - 3 * 86_400_000) if r["status"] == "published"}
+            for r in history.list_feed(now - 3 * 86_400_000, status="published")}
     shown = set()
     out = []
     for p in published:
@@ -1016,7 +1014,7 @@ def model_status() -> dict:
     snap = scanner.latest() or {}
     calib = scanner._calibration_meta(service.CACHE_DIR)
     return {"scan": scanner.STATE.to_dict(), "lastScanMs": snap.get("finishedMs"),
-            "schedule": scanner.schedule_text(), "published": len(snap.get("published", [])), "fixtures": snap.get("fixtures"),
+            "schedule": scanner.schedule_text(), "published": len(scanner.not_started(snap.get("published") or [])), "fixtures": snap.get("fixtures"),
             "calibration": calib, "calibrationStale": calibration_staleness(service.CACHE_DIR, "football"),
             "lastSettle": _settler()["last"]}
 
@@ -1306,7 +1304,7 @@ def price_view(eventId: str, marketId: str, outcomeId: str, specifier: str = "")
 
     snap = scanner.latest() or {}
     k = (eventId, marketId, specifier, outcomeId)
-    feed = next((r for r in history.list_feed(0) if (r["event_id"], r["market_id"], r["specifier"], r["outcome_id"]) == k), None)
+    feed = next(iter(history.list_feed(0, pick=k)), None)
     live = next((p for p in snap.get("published", []) + snap.get("held", [])
                  if (p["eventId"], p["marketId"], p.get("specifier") or "", p["outcomeId"]) == k), None)
     if not feed and not live:
@@ -1408,15 +1406,13 @@ def ops_view() -> dict:
     snap = scanner.latest() or {}
     settings = account.get_settings()
     day0 = int(time.mktime(time.localtime(now / 1000)[:3] + (0, 0, 0, 0, 0, -1)) * 1000)
-    feed_today = [r for r in history.list_feed(0) if (r["at_ms"] or 0) >= day0]
-    slips = history.list_slips(500, all_users=True)
-    codes_today = sum(1 for s in slips if s["created_ms"] >= day0 and s.get("share_code"))
-    unsettled = sum(1 for r in history.list_feed(now - 7 * 86_400_000)
-                    if r["status"] == "published" and r["result"] == "pending" and (r["start_ms"] or now) < now - 3 * 3_600_000)
+    feed_today = history.feed_counts(day0)
+    codes_today, last_code = history.code_counts(day0)
+    unsettled = sum(1 for r in history.list_feed(now - 7 * 86_400_000, status="published")
+                    if r["result"] == "pending" and (r["start_ms"] or now) < now - 3 * 3_600_000)
     odds = oddsapi.status()
     ai_s = ai.status()
     settle = _settler()
-    last_code = max((s["created_ms"] for s in slips if s.get("share_code")), default=None)
     sources = [
         {"name": "Fixtures and odds · SportyBet", **sb},
         {"name": "Results feed", "status": "Down" if settle["error"] else "Healthy" if settle["last"] else "Waiting",
@@ -1456,8 +1452,8 @@ def ops_view() -> dict:
         # Same source as the Predictions page: the latest scan's snapshot.
         "published": len(snap.get("published") or []), "held": len(snap.get("held") or []),
         "fixtures": snap.get("fixtures"),
-        "publishedToday": sum(r["status"] == "published" for r in feed_today),
-        "heldToday": sum(r["status"] == "held" for r in feed_today), "rated": snap.get("rated"),
+        "publishedToday": feed_today.get("published", 0),
+        "heldToday": feed_today.get("held", 0), "rated": snap.get("rated"),
         "codesToday": codes_today, "unsettled": unsettled, "sources": sources, "scans": prices.scans(20),
         "jobs": [
             {"name": "Team ratings", "detail": "refit from season results on every scan (cached 3 h)", "ok": True},
@@ -1512,6 +1508,7 @@ def _cron_authorized(request: Request) -> bool:
 
 
 RETRY_SCAN_WITHIN_S = 90  # leaves the second try, and settling, room inside the 300 s function limit
+RETRY_PAUSE_S = 10
 
 
 @app.api_route("/api/cron/tick", methods=["GET", "POST"], include_in_schema=False)
@@ -1524,6 +1521,7 @@ def cron_tick(request: Request) -> dict:
     t0 = time.time()
     scanned = scanner.start(wait=True)
     if scanned and scanner.STATE.error and time.time() - t0 < RETRY_SCAN_WITHIN_S:
+        time.sleep(RETRY_PAUSE_S)  # whatever refused us needs a moment
         scanned = scanner.start(wait=True)  # the next scheduled run is hours away, so try once more now
     out: dict[str, Any] = {"scanned": scanned, "scan": {k: v for k, v in scanner.STATE.to_dict().items() if k != "log"}}
     out["settle"] = _settle_once()
@@ -1533,6 +1531,14 @@ def cron_tick(request: Request) -> dict:
         out["pruned"] = f"failed: {exc!r}"
     out["seconds"] = round(time.time() - t0, 1)
     return out
+
+
+@app.api_route("/api/cron/settle", methods=["GET", "POST"], include_in_schema=False)
+def cron_settle(request: Request) -> dict:
+    """Settle finished games without scanning: cheap enough to run between scans."""
+    if not _cron_authorized(request):
+        raise HTTPException(401, "Missing or wrong CRON_SECRET")
+    return {"settle": _settle_once()}
 
 
 # Who may call what, once accounts are on (hosted with Supabase Auth). Reading is open: a visitor sees the

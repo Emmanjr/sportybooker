@@ -43,8 +43,8 @@ def search(q: str, limit: int = 12) -> list[dict]:
 
 
 def _booker_on(name: str, path: Path | None = None) -> dict:
-    rows = [r for r in history.list_feed(0, path) if r["status"] == "published"
-            and name.lower() in (r.get("fixture") or "").lower()]
+    rows = [r for r in history.list_feed(0, path, status="published", fixture_has=name)
+            if name.lower() in (r.get("fixture") or "").lower()]
     graded = [r for r in rows if units(r) is not None and r["result"] != "void"]
     won = sum(r["result"] in ("won", "half-won") for r in graded)
     return {"picks": len(rows), "graded": len(graded), "hitRate": won / len(graded) if graded else None,

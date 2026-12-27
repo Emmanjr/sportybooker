@@ -125,7 +125,7 @@ class SnapshotTests(unittest.TestCase):
 
         with mock.patch.object(scanner, "extract_candidates", return_value=rated), \
                 mock.patch.object(scanner, "rate_candidates", side_effect=fake_rate):
-            snap = scanner.run_scan(client=client, stats=mock.Mock(), cache_dir=None, record=True)
+            snap = scanner.run_scan(client=client, stats=mock.Mock(requests=0, refused=0), cache_dir=None, record=True)
         self.assertEqual(len(snap["held"]), 1)
         self.assertIn("Too good", snap["held"][0]["reason"])
         self.assertEqual(len(snap["published"]), 3)

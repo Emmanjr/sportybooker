@@ -12,6 +12,7 @@ uses the scratch functions at the end instead: plain files, on the function's ow
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path, PurePosixPath
 
@@ -68,14 +69,32 @@ def read_newer(path: Path | str, than_ms: int) -> tuple[str, int] | None:
     return (r["body"], int(r["at_ms"])) if r is not None else None
 
 
-def write_text(path: Path | str, text: str) -> None:
+# Hosted, bodies this instance has already downloaded or written, so an unchanged one isn't paid for again.
+_MEMORY: dict[str, tuple[str, int]] = {}
+_MEMORY_MAX = 24
+_MEMORY_LOCK = threading.Lock()
+
+
+def _remember(key: str, text: str, at_ms: int) -> None:
+    with _MEMORY_LOCK:
+        _MEMORY.pop(key, None)
+        _MEMORY[key] = (text, at_ms)
+        while len(_MEMORY) > _MEMORY_MAX:
+            del _MEMORY[next(iter(_MEMORY))]
+
+
+def write_text(path: Path | str, text: str) -> int:
+    """Store the text; returns when it was written, in ms."""
+    at_ms = int(time.time() * 1000)
     if not db.hosted():
         write_scratch(path, text)
-        return
+        return at_ms
     with _db() as con:
         con.execute("INSERT INTO files (path, body, at_ms) VALUES (?, ?, ?) ON CONFLICT(path)"
                     " DO UPDATE SET body = excluded.body, at_ms = excluded.at_ms",
-                    (_key(path), text, int(time.time() * 1000)))
+                    (_key(path), text, at_ms))
+    _remember(_key(path), text, at_ms)
+    return at_ms
 
 
 def mtime(path: Path | str) -> float:
@@ -103,8 +122,13 @@ def read_fresh(path: Path | str, max_age_s: float) -> str | None:
     """The file's text if it was written less than max_age_s ago, else None (one round trip when hosted)."""
     if not db.hosted():
         return read_scratch(path, max_age_s)
-    r = read_newer(path, int((time.time() - max_age_s) * 1000))
-    return r[0] if r is not None else None
+    cut = int((time.time() - max_age_s) * 1000)
+    have = _MEMORY.get(_key(path))
+    newer = read_newer(path, max(cut, have[1] if have else 0))
+    if newer is not None:
+        _remember(_key(path), *newer)
+        return newer[0]
+    return have[0] if have and have[1] > cut else None
 
 
 def prune(prefix: str, older_than_s: float, keep: tuple[str, ...] = ()) -> int:
@@ -133,5 +157,25 @@ def write_scratch(path: Path | str, text: str) -> None:
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(p)
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(p)
+    except OSError:
+        tmp.unlink(missing_ok=True)  # a half-written file would keep a full disk full
+        raise
+
+
+def prune_scratch(folder: Path | str, older_than_s: float) -> int:
+    """Delete plain cache files directly in `folder` that are older than the given age. Hosted only: /tmp is
+    small and an instance can live for days. Local caches are left alone."""
+    if not db.hosted():
+        return 0
+    n, cut = 0, time.time() - older_than_s
+    for p in Path(folder).glob("*"):
+        try:
+            if p.is_file() and p.stat().st_mtime < cut:
+                p.unlink()
+                n += 1
+        except OSError:
+            continue
+    return n

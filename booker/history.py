@@ -210,20 +210,66 @@ def record_feed(rows: list[dict], path: Path | None = None, now_ms: int | None =
         return con.total_changes - before
 
 
-def list_feed(since_ms: int = 0, path: Path | None = None) -> list[dict]:
-    """Feed entries joined with their settled result (from the prediction log), oldest kick-off first."""
+def list_feed(since_ms: int = 0, path: Path | None = None, status: str | None = None, fixture_has: str | None = None,
+              pick: tuple[str, str, str, str] | None = None) -> list[dict]:
+    """Feed entries joined with their settled result (from the prediction log), oldest kick-off first.
+
+    The feed only grows, so narrow it here rather than after: by `status`, by text in the fixture name, or to one
+    `pick` (event, market, specifier, outcome)."""
+    more, args = "", []
+    if status:
+        more, args = more + " AND f.status = ?", [*args, status]
+    if fixture_has:
+        more, args = more + " AND LOWER(f.fixture) LIKE LOWER(?)", [*args, f"%{fixture_has}%"]
+    if pick:
+        more += " AND f.event_id = ? AND f.market_id = ? AND f.specifier = ? AND f.outcome_id = ?"
+        args += pick
     with _db(path) as con:
         return [dict(r) for r in con.execute(
             "SELECT f.*, COALESCE(p.result, 'pending') AS result, p.score AS score FROM feed f"
             " LEFT JOIN predictions p ON p.event_id = f.event_id AND p.market_id = f.market_id"
             " AND p.outcome_id = f.outcome_id AND p.specifier = f.specifier"
-            " WHERE COALESCE(f.start_ms, 0) >= ? ORDER BY f.start_ms, f.at_ms", (since_ms,))]
+            f" WHERE COALESCE(f.start_ms, 0) >= ?{more} ORDER BY f.start_ms, f.at_ms", (since_ms, *args))]
 
 
 def list_predictions(settled_only: bool = True, path: Path | None = None) -> list[dict]:
     q = "SELECT * FROM predictions" + (" WHERE result NOT IN ('pending', 'unknown')" if settled_only else "")
     with _db(path) as con:
         return [dict(r) for r in con.execute(q + " ORDER BY start_ms")]
+
+
+def feed_counts(since_ms: int, path: Path | None = None) -> dict[str, int]:
+    """How many picks entered the feed since then, by status."""
+    with _db(path) as con:
+        return {r["status"]: r["n"] for r in con.execute(
+            "SELECT status, COUNT(*) AS n FROM feed WHERE at_ms >= ? GROUP BY status", (since_ms,))}
+
+
+def code_counts(since_ms: int, path: Path | None = None) -> tuple[int, int | None]:
+    """(booking codes made since then, when the newest one was made), over every user."""
+    with _db(path) as con:
+        r = con.execute("SELECT SUM(CASE WHEN created_ms >= ? THEN 1 ELSE 0 END) AS n, MAX(created_ms) AS last"
+                        " FROM slips WHERE share_code IS NOT NULL AND share_code <> ''", (since_ms,)).fetchone()
+    return int(r["n"] or 0), int(r["last"]) if r["last"] is not None else None
+
+
+def graded_predictions(path: Path | None = None) -> tuple[list[dict], int]:
+    """Every settled prediction with only the columns grading needs, plus how many still wait for a result."""
+    with _db(path) as con:
+        rows = [dict(r) for r in con.execute(
+            "SELECT event_id, market_id, outcome_id, specifier, market, odds, model_prob, edge, anomaly, result"
+            " FROM predictions WHERE result IN (?,?,?,?,?) ORDER BY start_ms", (WON, LOST, VOID, HALF_WON, HALF_LOST))]
+        pending = con.execute("SELECT COUNT(*) FROM predictions WHERE result = ?", (PENDING,)).fetchone()[0]
+    return rows, pending
+
+
+def grading_version(path: Path | None = None) -> list[int]:
+    """Changes whenever `performance.model_report` would: new predictions, new results or new research."""
+    with _db(path) as con:
+        p = con.execute("SELECT COUNT(*) AS n, SUM(CASE WHEN result = 'pending' THEN 1 ELSE 0 END) AS waiting"
+                        " FROM predictions").fetchone()
+        r = con.execute("SELECT COUNT(*) AS n, MAX(at_ms) AS last FROM research").fetchone()
+    return [int(x or 0) for x in (p["n"], p["waiting"], r["n"], r["last"])]
 
 
 def record_research(event_id: str, market_id: str, outcome_id: str, specifier: str, found_news: bool,
@@ -259,14 +305,12 @@ def set_stake(slip_id: int, stake: float | None, path: Path | None = None) -> bo
 # ------------------------------------------------------------------------------------------- read
 
 
-def list_slips(limit: int = 200, path: Path | None = None, all_users: bool = False) -> list[dict]:
-    """The current user's slips, newest first (everyone's with all_users, for site-wide counts)."""
+def list_slips(limit: int = 200, path: Path | None = None, status: str | None = None) -> list[dict]:
+    """The current user's slips, newest first, optionally only those with one status."""
     with _db(path) as con:
-        if all_users:
-            rows = con.execute("SELECT * FROM slips ORDER BY created_ms DESC LIMIT ?", (limit,))
-        else:
-            rows = con.execute("SELECT * FROM slips WHERE user_id = ? ORDER BY created_ms DESC LIMIT ?",
-                               (users.uid(), limit))
+        only, args = (" AND status = ?", (status,)) if status else ("", ())
+        rows = con.execute(f"SELECT * FROM slips WHERE user_id = ?{only} ORDER BY created_ms DESC LIMIT ?",
+                           (users.uid(), *args, limit))
         slips = [dict(r) for r in rows]
         if not slips:
             return []

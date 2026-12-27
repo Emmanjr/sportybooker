@@ -90,14 +90,38 @@ def slip_state(legs: list[dict]) -> str:
     return "in progress"
 
 
+class LiveClient(SportyBetClient):
+    """Remembers each match for a short while, shared by everyone watching: the page asks every 30 seconds, and
+    SportyBet limits how often one server may call."""
+
+    PLAYING_S, OVER_S, NO_ANSWER_S = 25, 300, 60
+    _seen: dict[tuple[str, str, int], tuple[float, dict]] = {}
+
+    def event_detail(self, event_id: str, product_id: int = 3) -> dict:
+        now = time.time()
+        for k in [k for k, (until, _) in list(self._seen.items()) if until <= now]:
+            self._seen.pop(k, None)
+        key = (self.region, event_id, product_id)
+        hit = self._seen.get(key)
+        if hit:
+            return hit[1]
+        try:
+            ev = super().event_detail(event_id, product_id)
+        except SportyBetError:
+            ev = {}
+        keep = self.NO_ANSWER_S if not ev else self.OVER_S if ev.get("status") in (2, 3, 4) else self.PLAYING_S
+        self._seen[key] = (now + keep, ev)
+        return ev
+
+
 def track(
     path: Path | None = None,
     now_ms: int | None = None,
-    client_factory: Callable[[str], SportyBetClient] = lambda region: SportyBetClient(region=region),
+    client_factory: Callable[[str], SportyBetClient] = lambda region: LiveClient(region=region),
 ) -> dict:
     """Every unsettled slip in History with a live view of each leg."""
     now_ms = now_ms or int(time.time() * 1000)
-    slips = [s for s in history.list_slips(500, path) if s["status"] == PENDING]
+    slips = history.list_slips(500, path, status=PENDING)
     wanted = {(s["region"] or "ng", l["event_id"]) for s in slips for l in s["legs"]
               if l["result"] == PENDING and l.get("start_ms") and l["start_ms"] <= now_ms}
     clients: dict[str, SportyBetClient] = {}
@@ -138,8 +162,8 @@ UPCOMING_WINDOW_MS = 3 * 3600 * 1000
 
 def track_predictions(path: Path | None, now_ms: int, client: SportyBetClient) -> list[dict]:
     """Published predictions kicking off within 3 hours either side of now, with their live state."""
-    rows = [r for r in history.list_feed(now_ms - IN_PLAY_WINDOW_MS, path)
-            if r["status"] == "published" and (r["start_ms"] or 0) <= now_ms + UPCOMING_WINDOW_MS]
+    rows = [r for r in history.list_feed(now_ms - IN_PLAY_WINDOW_MS, path, status="published")
+            if (r["start_ms"] or 0) <= now_ms + UPCOMING_WINDOW_MS]
 
     def fetch(r: dict) -> dict | None:
         if not r["start_ms"] or r["start_ms"] > now_ms or r["result"] != PENDING:

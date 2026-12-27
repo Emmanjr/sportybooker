@@ -60,6 +60,9 @@ DEFAULT_INTERVAL_MIN = 15
 # schedule is "0 7,11,17 * * *"; change both together. BOOKER_SCAN_MINUTES only applies to a local server.
 HOSTED_SCAN_HOURS = (8, 12, 18)
 HOSTED_SCAN_TZ = timezone(timedelta(hours=1))
+# A scan that Sportradar refused more than this share of is thrown away rather than published.
+MAX_REFUSED = 0.25
+MIN_REQUESTS_TO_JUDGE = 20
 WEAK_MARKETS = {"29": "both teams to score"}  # the backtest prices BTTS worse than simply guessing
 CONFIDENCE_LABELS = ["", "Very low", "Low", "Medium", "High", "Very high"]
 
@@ -375,7 +378,12 @@ def latest() -> dict | None:
         if _SNAPSHOT is None:
             _STORED_MS[0] = 0
         if _SNAPSHOT is None or _stale_in_memory():
-            newer = store.read_newer(snapshot_path(), _STORED_MS[0])
+            try:
+                newer = store.read_newer(snapshot_path(), _STORED_MS[0])
+            except Exception:  # noqa: BLE001 - a database blip: the copy in memory is still the last scan
+                if _SNAPSHOT is None:
+                    raise
+                newer = None
             _LOADED_AT[0] = time.time()
             if newer is not None:
                 try:
@@ -398,6 +406,13 @@ _LOADED_AT = [0.0]
 _STORED_MS = [0]  # when the stored copy held in memory was written
 
 
+def not_started(rows: list[dict]) -> list[dict]:
+    """The picks still open for betting. Scans can be hours apart, so a match may kick off while its pick is
+    still in the last one."""
+    now = datetime.now(tz=timezone.utc)
+    return [r for r in rows if not r.get("startTime") or datetime.fromisoformat(r["startTime"]) > now]
+
+
 def _stale_in_memory() -> bool:
     return db.hosted() and time.time() - _LOADED_AT[0] > RELOAD_S
 
@@ -406,8 +421,7 @@ def _save(snap: dict) -> None:
     global _SNAPSHOT
     _SNAPSHOT = snap
     try:
-        _STORED_MS[0] = int(time.time() * 1000)
-        store.write_text(snapshot_path(), json.dumps(snap))
+        _STORED_MS[0] = store.write_text(snapshot_path(), json.dumps(snap))
         _LOADED_AT[0] = time.time()
     except Exception:  # noqa: BLE001 - the in-memory copy still serves this instance
         pass
@@ -544,6 +558,10 @@ def run_scan(client: SportyBetClient | None = None, stats: StatsClient | None = 
     STATE.progress = (n_rate, n_rate)
     STATE.details[2] = f"{summary['rated']} rated · {summary['unrated']} without enough data"
     _say(f"rated {summary['rated']} matches ({summary['unrated']} without enough data)")
+    asked, refused = getattr(stats, "requests", 0), getattr(stats, "refused", 0)
+    if asked >= MIN_REQUESTS_TO_JUDGE and refused / asked > MAX_REFUSED:
+        # Publishing now would replace a good set of predictions with a mostly empty one.
+        raise RuntimeError(f"Sportradar refused {refused} of {asked} requests; keeping the previous predictions")
     if record:
         log_rated(rated, _say)
     _check_cancel()

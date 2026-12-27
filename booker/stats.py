@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -162,8 +163,13 @@ class StatsClient:
         self.session = requests.Session()
         self.session.headers.update(_HEADERS)
         self._season_map_cache: tuple[dict[int, int], dict[int, int]] | None = None
+        # Requests made, and how many Sportradar refused or never answered, so a scan can tell "no data for this
+        # team" from "we were cut off".
+        self.requests = self.refused = 0
+        self._count_lock = threading.Lock()
         if cache_dir:
             cache_dir.mkdir(parents=True, exist_ok=True)
+            store.prune_scratch(cache_dir, ttl_seconds)
 
     # ------------------------------------------------------------------ fetch
     def _cache_path(self, path: str) -> Path | None:
@@ -179,11 +185,17 @@ class StatsClient:
                 return json.loads(cached)
             except ValueError:
                 pass
+        with self._count_lock:
+            self.requests += 1
         try:
             resp = self.session.get(f"{BASE}/{path}", timeout=self.timeout)
             resp.raise_for_status()
             body = resp.json()
-        except (requests.RequestException, ValueError):
+        except (requests.RequestException, ValueError) as exc:
+            code = getattr(getattr(exc, "response", None), "status_code", None)
+            if code is None or code in (403, 429) or code >= 500:
+                with self._count_lock:
+                    self.refused += 1
             return None
         docs = body.get("doc") or []
         if not docs or docs[0].get("event") == "exception":

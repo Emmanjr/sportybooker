@@ -335,6 +335,8 @@ The same app runs hosted with no code paths of its own beyond a few switches:
   A slip check asks SportyBet for today's prices of just those matches (`booker/quotes.py`). Locally, with neither variable set, everything stays SQLite and plain files.
 - **Schedule:** there are no background threads when hosted. Supabase's `pg_cron` calls `/api/cron/tick` at
   8am, 12pm and 6pm Lagos time (`0 7,11,17 * * *` in UTC; keep it in step with `HOSTED_SCAN_HOURS` in `booker/scanner.py`) with the `CRON_SECRET` (as an `Authorization: Bearer` header only); that one request scans, settles finished games and prunes old cache rows.
+  `/api/cron/settle` (same secret) settles finished games without scanning. If Sportradar refuses more than a quarter of a
+  scan's requests, the scan is dropped, tried once more, and the previous predictions stay up.
   Jobs (build slip, rollover, backtest, check) run inside their request.
 - **Accounts:** Supabase Auth (Google, or email + password with email confirmation and password reset). The
   frontend gets the project URL and publishable key from `/api/session`; the server checks each request's access

@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
-from . import history, users
+from . import db, history, store, users
 from .history import HALF_LOST, HALF_WON, LOST, VOID, WON
 
 SETTLED_LEG = (WON, LOST, VOID, HALF_WON, HALF_LOST)
@@ -260,12 +260,9 @@ def _insights(overall: dict, markets: list[dict], leagues: list[dict], edges: li
 
 def _prediction_rows(path: Path | None) -> tuple[list[dict], int]:
     """Settled predictions shaped like `_legs` rows, plus how many are still waiting for a result."""
-    rows = history.list_predictions(settled_only=False, path=path)
-    pending = sum(1 for r in rows if r["result"] == history.PENDING)
+    rows, pending = history.graded_predictions(path)
     out = []
     for r in rows:
-        if r["result"] not in SETTLED_LEG:
-            continue
         r["units"] = (history.leg_factor(r["result"], r["odds"] or 1.0) or 0.0) - 1.0
         r["expected"] = r["model_prob"]
         out.append(r)
@@ -277,6 +274,29 @@ def _calibration_rows(rows: list[dict]) -> list[dict]:
         b = min(int(r["model_prob"] * 10), 9)
         return b, f"{b * 10}-{b * 10 + 10}%"
     return _group([r for r in rows if r["model_prob"] is not None and r["result"] != VOID], band, by_order=True)
+
+
+MODEL_REPORT_FILE = ".booker_cache/state/model_report.json"
+
+
+def cached_model_report(path: Path | None = None) -> dict:
+    """`model_report`, worked out once per change when hosted and shared by every visitor: grading reads the whole
+    settled log, which only grows."""
+    if path is not None or not db.hosted():
+        return model_report(path)
+    version = history.grading_version()
+    try:
+        kept = json.loads(store.read_fresh(MODEL_REPORT_FILE, 24 * 3600) or "{}")
+    except ValueError:
+        kept = {}
+    if kept.get("version") == version:
+        return kept["report"]
+    out = model_report()
+    try:
+        store.write_text(MODEL_REPORT_FILE, json.dumps({"version": version, "report": out}))
+    except Exception:  # noqa: BLE001 - saving it only spares the next visitor the work
+        pass
+    return out
 
 
 def model_report(path: Path | None = None) -> dict:
@@ -339,7 +359,7 @@ def report(path: Path | None = None) -> dict:
         "timeline": _timeline(legs, slips),
         "insights": _insights(overall, markets, leagues, edges),
         "history": history.summary(path),
-        "model": model_report(path),
+        "model": cached_model_report(path),
     }
 
 

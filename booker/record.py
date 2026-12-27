@@ -101,9 +101,10 @@ def longest_losing_run(rows: list[dict]) -> int:
     return best
 
 
-def report(period: str = "season", path: Path | None = None, now_ms: int | None = None) -> dict:
+def report(period: str = "season", path: Path | None = None, now_ms: int | None = None,
+           rows: list[dict] | None = None) -> dict:
     now_ms = now_ms or int(time.time() * 1000)
-    rows = history.list_feed(period_start_ms(period), path)
+    rows = history.list_feed(period_start_ms(period), path) if rows is None else rows
     settled = [r for r in rows if r["result"] in SETTLED and (r["start_ms"] or 0) <= now_ms]
     pub = [r for r in settled if r["status"] == "published"]
     held = [r for r in settled if r["status"] == "held"]
@@ -159,9 +160,9 @@ def _market_id(r: dict) -> str:
 
 def summary(path: Path | None = None, now_ms: int | None = None) -> dict:
     """The home page's last-30-days numbers."""
-    rep = report("30", path, now_ms)
-    weekly: dict[int, float] = {}
     rows = history.list_feed(period_start_ms("30"), path)
+    rep = report("30", path, now_ms, rows)
+    weekly: dict[int, float] = {}
     for r in rows:
         if r["status"] == "published" and r["result"] in SETTLED:
             wk = int((r["start_ms"] or 0) // (7 * 86_400_000))

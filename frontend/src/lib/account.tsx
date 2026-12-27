@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { api } from './api'
 import { useAuth } from './auth'
 import { setDisplayPrefs } from './format'
+import { usePoll } from './usePoll'
 
 export type RiskName = 'extra_safe' | 'safe' | 'balanced' | 'greed' | 'gluttony'
 
@@ -96,12 +97,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     } catch { /* optional */ }
   }, [signedIn, who])
 
-  useEffect(() => {
-    refresh(); refreshAlerts()
-    const a = window.setInterval(refresh, 60000)
-    const b = window.setInterval(refreshAlerts, 60000)
-    return () => { window.clearInterval(a); window.clearInterval(b) }
-  }, [refresh, refreshAlerts])
+  useEffect(() => { refresh(); refreshAlerts() }, [refresh, refreshAlerts])
+  usePoll(refresh, 60000)
+  // Browser notifications matter most when the tab is out of sight, so with them on this keeps checking.
+  usePoll(refreshAlerts, 60000, !!settings?.push)
 
   // Time on booker: count a minute for each minute the tab is visible.
   useEffect(() => {

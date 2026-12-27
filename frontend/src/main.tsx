@@ -25,13 +25,13 @@ createRoot(document.getElementById('root') as HTMLElement).render(
     <HashRouter>
       <OptionsProvider>
         <ToastProvider>
-          <StatusProvider>
-            <AuthProvider>
+          <AuthProvider>
+            <StatusProvider>
               <AccountProvider>
                 <App />
               </AccountProvider>
-            </AuthProvider>
-          </StatusProvider>
+            </StatusProvider>
+          </AuthProvider>
         </ToastProvider>
       </OptionsProvider>
     </HashRouter>

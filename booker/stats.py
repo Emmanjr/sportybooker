@@ -173,7 +173,7 @@ class StatsClient:
 
     def _get(self, path: str) -> Any:
         cp = self._cache_path(path)
-        cached = store.read_fresh(cp, self.ttl) if cp else None
+        cached = store.read_scratch(cp, self.ttl) if cp else None  # on disk, never in the database
         if cached is not None:
             try:
                 return json.loads(cached)
@@ -191,7 +191,7 @@ class StatsClient:
         data = docs[0].get("data")
         if cp:
             try:
-                store.write_text(cp, json.dumps(data))
+                store.write_scratch(cp, json.dumps(data))
             except Exception:  # noqa: BLE001 - a cache write must never fail a fetch
                 pass
         return data

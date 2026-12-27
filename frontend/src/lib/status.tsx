@@ -10,7 +10,7 @@ export interface ScanState {
   nextMs: number | null; intervalMin: number
 }
 export interface ModelStatus {
-  scan: ScanState; lastScanMs: number | null; published: number; fixtures: number | null
+  scan: ScanState; lastScanMs: number | null; schedule?: string | null; published: number; fixtures: number | null
   calibration: { fitted?: string; matches?: number; a?: number; b?: number } | null; calibrationStale: string | null
   lastSettle: { at: number } | null
 }

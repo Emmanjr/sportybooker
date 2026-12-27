@@ -329,10 +329,12 @@ The same app runs hosted with no code paths of its own beyond a few switches:
   Town, Mumbai, Singapore all failed a 30-call test in Dec 2026); Frankfurt passed every call.
 - **Database:** Supabase Postgres in Frankfurt. `booker/db.py` switches from SQLite to Postgres whenever
   `BOOKER_DATABASE_URL` or `POSTGRES_URL` is set (the Supabase integration sets the latter), and
-  `booker/store.py` keeps the small state files (calibration, last scan, caches, API budgets) in a `files`
-  table. Locally, with neither variable set, everything stays SQLite and plain files.
-- **Schedule:** there are no background threads when hosted. Supabase's `pg_cron` calls `/api/cron/tick` every
-  15 minutes with the `CRON_SECRET` (as an `Authorization: Bearer` header only); that one request scans, settles finished games and prunes old cache rows.
+  `booker/store.py` keeps the small state files (calibration, last scan, small caches, API budgets) in a `files`
+  table. Sportradar's responses are not stored there: reading them back on every scan is what used up the free
+  plan's bandwidth in Dec 2026. They are fetched when needed and kept only on the function's own `/tmp`.
+  A slip check asks SportyBet for today's prices of just those matches (`booker/quotes.py`). Locally, with neither variable set, everything stays SQLite and plain files.
+- **Schedule:** there are no background threads when hosted. Supabase's `pg_cron` calls `/api/cron/tick` at
+  8am, 12pm and 6pm Lagos time (`0 7,11,17 * * *` in UTC; keep it in step with `HOSTED_SCAN_HOURS` in `booker/scanner.py`) with the `CRON_SECRET` (as an `Authorization: Bearer` header only); that one request scans, settles finished games and prunes old cache rows.
   Jobs (build slip, rollover, backtest, check) run inside their request.
 - **Accounts:** Supabase Auth (Google, or email + password with email confirmation and password reset). The
   frontend gets the project URL and publishable key from `/api/session`; the server checks each request's access

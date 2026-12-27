@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { basket, useBasket } from '../../lib/basket'
 import { dayKey, kickTime, matchHref, splitTeams, type Feed, type FeedPick, type Fixture } from '../../lib/feed'
 import { fmtOdds } from '../../lib/format'
+import { useStatus } from '../../lib/status'
 import { useToast } from '../../lib/toast'
 import { ClubBadge } from '../ClubBadge'
 import { Blocks, DayPicker } from '../parts'
@@ -37,6 +38,7 @@ export function CrestPair({ home, away, homeId, awayId, size = 40 }: {
 export function Picks({ feed, fixtures, loading, day, onDay }: PicksProps) {
   const inSlip = useBasket()
   const toast = useToast()
+  const { status } = useStatus()
   const published = useMemo(() => feed?.published ?? [], [feed])
 
   const days = useMemo(() => {
@@ -105,7 +107,7 @@ export function Picks({ feed, fixtures, loading, day, onDay }: PicksProps) {
           <p className="text-2xl font-black tracking-[-0.03em]">
             No pick for {days.find((d) => d.value === day)?.name ?? 'this day'} yet.
           </p>
-          <p className="mt-1 font-semibold text-ink-soft">booker checks again every 15 minutes.</p>
+          <p className="mt-1 font-semibold text-ink-soft">{status?.schedule ? `booker checks again ${status.schedule}.` : 'booker checks again on its next scan.'}</p>
           {nextDay && (
             <button type="button" onClick={() => onDay(nextDay.value)}
               className="mt-4 h-[52px] rounded-pill bg-deep px-6 text-base font-bold text-white">

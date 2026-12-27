@@ -927,6 +927,10 @@ def _feed_payload() -> dict:
     snap = scanner.latest() or {}
     out = {k: v for k, v in snap.items() if k not in ("pool", "priceMap", "fixtureList")}
     out["poolSize"] = len(snap.get("pool", []))
+    # Scans can be hours apart, so a match may kick off while its pick is still in the last one.
+    now = datetime.now(tz=timezone.utc)
+    out["published"] = [p for p in out.get("published") or []
+                        if not p.get("startTime") or datetime.fromisoformat(p["startTime"]) > now]
     settings = account.get_settings()
     out["paused"] = {"reason": settings.get("pauseReason") or ""} if settings.get("publishingPaused") else None
     if out["paused"]:
@@ -1012,7 +1016,7 @@ def model_status() -> dict:
     snap = scanner.latest() or {}
     calib = scanner._calibration_meta(service.CACHE_DIR)
     return {"scan": scanner.STATE.to_dict(), "lastScanMs": snap.get("finishedMs"),
-            "published": len(snap.get("published", [])), "fixtures": snap.get("fixtures"),
+            "schedule": scanner.schedule_text(), "published": len(snap.get("published", [])), "fixtures": snap.get("fixtures"),
             "calibration": calib, "calibrationStale": calibration_staleness(service.CACHE_DIR, "football"),
             "lastSettle": _settler()["last"]}
 
@@ -1341,6 +1345,9 @@ class SlipCheck(BaseModel):
     legs: list[SlipLeg] = Field(min_length=1, max_length=50)
 
 
+SLIP_PRICE_MAX_AGE_MS = 15 * 60_000  # older than this, a hosted slip check asks SportyBet instead
+
+
 @app.post("/api/slip/check")
 def slip_check(req: SlipCheck) -> dict:
     """Before booking: has any price moved since you added it, and has any match started?"""
@@ -1350,13 +1357,22 @@ def slip_check(req: SlipCheck) -> dict:
     pm = snap.get("priceMap") or {}
     starts = {f["eventId"]: f["startMs"] for f in snap.get("fixtureList") or []}
     now = int(time.time() * 1000)
+    checked = snap.get("finishedMs")
+    fresh: dict[str, tuple[int, dict[str, float]]] = {}
+    if db.hosted() and now - (checked or 0) > SLIP_PRICE_MAX_AGE_MS:
+        from . import quotes
+
+        # Only matches from the last scan: this endpoint is open to visitors and mustn't be a proxy to SportyBet.
+        fresh = quotes.current(leg.eventId for leg in req.legs if starts.get(leg.eventId, 0) > now)
     legs = []
     for leg in req.legs:
-        cur = pm.get(prices.key(leg.eventId, leg.marketId, leg.specifier, leg.outcomeId))
+        k = prices.key(leg.eventId, leg.marketId, leg.specifier, leg.outcomeId)
+        # A match SportyBet answered for uses that answer alone: a price it no longer offers is unknown, not unchanged.
+        at, cur = (fresh[leg.eventId][0], fresh[leg.eventId][1].get(k)) if leg.eventId in fresh else (checked, pm.get(k))
         st = starts.get(leg.eventId)
         legs.append({**leg.model_dump(), "now": cur, "moved": cur is not None and abs(cur - leg.odds) >= 0.005,
-                     "started": bool(st and st <= now), "startMs": st})
-    return {"legs": legs, "checkedMs": snap.get("finishedMs")}
+                     "started": bool(st and st <= now), "startMs": st, "checkedMs": at})
+    return {"legs": legs, "checkedMs": min((x["checkedMs"] for x in legs if x["checkedMs"]), default=None)}
 
 
 @app.get("/api/record/closing")
@@ -1378,7 +1394,6 @@ def _probe_sportybet() -> dict:
         return {"status": "Down", "latencyMs": None, "error": type(exc).__name__, "okMs": None}
 
 
-CRON_EVERY_MIN = 15  # the Supabase pg_cron schedule for /api/cron/tick
 ODDS_CREDITS_WARN = 300
 
 
@@ -1423,9 +1438,8 @@ def ops_view() -> dict:
     last_scan = prices.scans(1)[0] if prices.scans(1) else None
     scan = scanner.STATE.to_dict()
     if db.hosted():
-        # No scan thread on Vercel: Supabase's scheduler calls /api/cron/tick every 15 minutes.
-        scan.update(intervalMin=CRON_EVERY_MIN, scheduled="cron",
-                    nextMs=(last_scan["started_ms"] + CRON_EVERY_MIN * 60_000) if last_scan else None)
+        # No scan thread on Vercel: Supabase's scheduler calls /api/cron/tick (scanner.HOSTED_SCAN_HOURS).
+        scan.update(intervalMin=0, scheduled="cron", nextMs=scanner.next_hosted_scan_ms(now))
     budget = []
     try:  # the API sends its credit count as a header string
         credits = float(odds["remaining"]) if odds.get("remaining") not in (None, "") else None
@@ -1449,8 +1463,8 @@ def ops_view() -> dict:
             {"name": "Team ratings", "detail": "refit from season results on every scan (cached 3 h)", "ok": True},
             {"name": "Calibration", "detail": f"fitted {str(calib.get('fitted', ''))[:10]} · {calib.get('matches')} matches" if calib else "not fitted yet",
              "ok": bool(calib) and not calibration_staleness(service.CACHE_DIR, "football")},
-            {"name": "Settlement sweep", "detail": f"every {SETTLE_EVERY_S // 60} min · {unsettled} waiting", "ok": not settle["error"]},
-            {"name": "Scan", "detail": f"every {CRON_EVERY_MIN} min (scheduled)" if db.hosted()
+            {"name": "Settlement sweep", "detail": f"{'after each scan' if db.hosted() else f'every {SETTLE_EVERY_S // 60} min'} · {unsettled} waiting", "ok": not settle["error"]},
+            {"name": "Scan", "detail": f"{scanner.schedule_text()}" if db.hosted()
              else f"every {scanner.STATE.interval_min} min" if scanner.STATE.interval_min else "manual only",
              "ok": not scanner.STATE.error},
         ],
@@ -1472,8 +1486,8 @@ def ops_pause(req: PauseRequest) -> dict:
 
 # ------------------------------------------------------------------------------------------ hosting
 #
-# Hosted (see booker/db.py), there are no background threads: an outside scheduler calls /api/cron/tick every
-# few minutes with the CRON_SECRET, and that one request scans, settles and tidies the caches. People sign in
+# Hosted (see booker/db.py), there are no background threads: an outside scheduler calls /api/cron/tick three
+# times a day with the CRON_SECRET, and that one request scans, settles and tidies the caches. People sign in
 # with Supabase Auth (booker/users.py); the rules for who may call what are just below. Locally both stay off.
 
 # Everything a model or a published figure is read back from. The prune below clears short-lived scan
@@ -1497,6 +1511,9 @@ def _cron_authorized(request: Request) -> bool:
     return hmac.compare_digest(given.encode(), secret.encode())
 
 
+RETRY_SCAN_WITHIN_S = 90  # leaves the second try, and settling, room inside the 300 s function limit
+
+
 @app.api_route("/api/cron/tick", methods=["GET", "POST"], include_in_schema=False)
 def cron_tick(request: Request) -> dict:
     """Scan for predictions, settle finished games and prune old cache rows. Called by the scheduler."""
@@ -1506,6 +1523,8 @@ def cron_tick(request: Request) -> dict:
         raise HTTPException(401, "Missing or wrong CRON_SECRET")
     t0 = time.time()
     scanned = scanner.start(wait=True)
+    if scanned and scanner.STATE.error and time.time() - t0 < RETRY_SCAN_WITHIN_S:
+        scanned = scanner.start(wait=True)  # the next scheduled run is hours away, so try once more now
     out: dict[str, Any] = {"scanned": scanned, "scan": {k: v for k, v in scanner.STATE.to_dict().items() if k != "log"}}
     out["settle"] = _settle_once()
     try:

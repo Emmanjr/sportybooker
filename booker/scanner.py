@@ -56,6 +56,10 @@ MAX_MATCHES = 250
 SCAN_TIER = os.environ.get("BOOKER_SCAN_TIER", "all").strip().lower() or "all"
 MAX_PAGES = 30
 DEFAULT_INTERVAL_MIN = 15
+# Hosted, Supabase's pg_cron runs the scan at these hours, Lagos time (UTC+1 all year). It works in UTC, so its
+# schedule is "0 7,11,17 * * *"; change both together. BOOKER_SCAN_MINUTES only applies to a local server.
+HOSTED_SCAN_HOURS = (8, 12, 18)
+HOSTED_SCAN_TZ = timezone(timedelta(hours=1))
 WEAK_MARKETS = {"29": "both teams to score"}  # the backtest prices BTTS worse than simply guessing
 CONFIDENCE_LABELS = ["", "Very low", "Low", "Medium", "High", "Very high"]
 
@@ -367,19 +371,31 @@ def _check_cancel() -> None:
 def latest() -> dict | None:
     """The last finished scan (from memory, else from disk)."""
     global _SNAPSHOT
-    if _SNAPSHOT is None or _stale_in_memory():
+    if db.hosted():
+        if _SNAPSHOT is None:
+            _STORED_MS[0] = 0
+        if _SNAPSHOT is None or _stale_in_memory():
+            newer = store.read_newer(snapshot_path(), _STORED_MS[0])
+            _LOADED_AT[0] = time.time()
+            if newer is not None:
+                try:
+                    _SNAPSHOT, _STORED_MS[0] = json.loads(newer[0]), newer[1]
+                except ValueError:
+                    pass
+        return _SNAPSHOT
+    if _SNAPSHOT is None:
         try:
             _SNAPSHOT = json.loads(store.read_text(snapshot_path()))
-            _LOADED_AT[0] = time.time()
         except (ValueError, OSError):
             _SNAPSHOT = None
     return _SNAPSHOT
 
 
 # Hosted, each function instance keeps its own copy while a cron call on another instance writes a new scan,
-# so re-read the stored one at most every RELOAD_S seconds. Locally the in-memory copy is always current.
+# so ask at most every RELOAD_S seconds whether there is a newer one, and download it only then. Locally the in-memory copy is always current.
 RELOAD_S = 30
 _LOADED_AT = [0.0]
+_STORED_MS = [0]  # when the stored copy held in memory was written
 
 
 def _stale_in_memory() -> bool:
@@ -390,6 +406,7 @@ def _save(snap: dict) -> None:
     global _SNAPSHOT
     _SNAPSHOT = snap
     try:
+        _STORED_MS[0] = int(time.time() * 1000)
         store.write_text(snapshot_path(), json.dumps(snap))
         _LOADED_AT[0] = time.time()
     except Exception:  # noqa: BLE001 - the in-memory copy still serves this instance
@@ -708,6 +725,22 @@ def start(client_factory: Callable[[], SportyBetClient] | None = None, wait: boo
     else:
         threading.Thread(target=work, name="booker-scan", daemon=True).start()
     return True
+
+
+def next_hosted_scan_ms(now_ms: int | None = None) -> int:
+    """When the hosted schedule next runs."""
+    now = datetime.fromtimestamp((now_ms or time.time() * 1000) / 1000, HOSTED_SCAN_TZ)
+    runs = [(now + timedelta(days=d)).replace(hour=h, minute=0, second=0, microsecond=0)
+            for d in (0, 1) for h in HOSTED_SCAN_HOURS]
+    return int(next(r for r in runs if r > now).timestamp() * 1000)
+
+
+def schedule_text() -> str | None:
+    """How often the scan runs, for the pages to say. None when it only runs by hand."""
+    if db.hosted():
+        *first, last = [f"{h % 12 or 12}{'am' if h < 12 else 'pm'}" for h in HOSTED_SCAN_HOURS]
+        return f"at {', '.join(first)} and {last} (Lagos time)"
+    return f"every {STATE.interval_min} minutes" if STATE.interval_min else None
 
 
 def cancel() -> bool:

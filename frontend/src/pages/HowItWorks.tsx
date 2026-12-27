@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useBacktest } from '../components/BacktestProof'
 import { api } from '../lib/api'
+import { useStatus } from '../lib/status'
 import { Card, StatTile, btn } from '../ui/parts'
 import { clipPath, SHAPE_ORDER } from '../ui/shapes'
 
@@ -27,10 +28,11 @@ const NOT: string[] = [
   'Not a way to make money. Most bets lose, including good ones.',
 ]
 
+const UPDATED_Q = 'How often are picks updated?'
 const FAQ: [string, string][] = [
   ['Does booker place bets for me?', 'No. It gives you a SportyBet code. You check it and place the bet yourself.'],
   ['Why do good picks lose?', 'A 64% chance still loses about one time in three. Judge booker on hundreds of results, not one weekend.'],
-  ['How often are picks updated?', 'Every 15 minutes. A pick whose price falls below fair is withdrawn, and that is recorded too.'],
+  [UPDATED_Q, 'On every scan. A pick whose price falls below fair is withdrawn, and that is recorded too.'],
   ['Can the record be edited?', 'No. Every pick stays on the record, including the ones that lost.'],
   ['What is the closing price?', "The bookmaker's last price before kick-off. Beating it again and again is the clearest sign of real skill."],
 ]
@@ -41,6 +43,7 @@ export default function HowItWorks() {
   const [rec, setRec] = useState<Rec | null>(null)
   const [close, setClose] = useState<Close | null>(null)
   const bt = useBacktest()
+  const { status } = useStatus()
 
   useEffect(() => {
     api<Rec>('/api/record?period=season').then(setRec).catch(() => setRec(null))
@@ -142,7 +145,7 @@ export default function HowItWorks() {
 
         <section className="flex flex-col gap-3">
           <h2 className="text-[22px] font-extrabold leading-7 tracking-[-0.02em]">Questions</h2>
-          {FAQ.map(([q, a]) => (
+          {FAQ.map(([q, text]) => [q, q === UPDATED_Q && status?.schedule ? text.replace('On every scan', `Scans run ${status.schedule}`) : text]).map(([q, a]) => (
             <Card key={q}>
               <b className="text-lg">{q}</b>
               <p className="mt-1 font-medium text-ink-soft">{a}</p>

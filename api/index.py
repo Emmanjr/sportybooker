@@ -1,8 +1,8 @@
 """Vercel entry point: the whole FastAPI app (API and the built React page) runs as one Python function.
 
 vercel.json sends every path here. The function's own disk is read-only apart from /tmp, so booker works from
-/tmp; anything that must last (the database, caches, calibration, the last scan) lives in Postgres instead,
-see booker/db.py and booker/store.py.
+/tmp; anything that must last (the database, calibration, the last scan) lives in Postgres instead, see
+booker/db.py and booker/store.py. Sportradar responses stay in /tmp and are fetched again when it is gone.
 """
 
 import os
